@@ -458,7 +458,6 @@ x3d-toggle
 
    * Move `PART_DUAL`, `PART_CACHE`, `PART_FREQ`, and `affinity_*` into `include/affinity.h`; move `sysctl_read`, `sysctl_write`, `priority`, `udelay`, and `sysfs.c` declarations into `include/sysfs.h`. Keep only pure POSIX/syscall primitives (including `isatty()`, `poll()`/`POLLIN`, `geteuid()`, `access()`, `clock_gettime()`) in `include/libc.h`.
 
-   * Compile `src/core/`, `src/runtime/`, `src/ipc/`, `src/cli/`, `build/xui.c`, `src/frontend/common/` (including `xui_adapter.c`, `buttons.c`, `cards/`, `card_loader.c`), and `extras/stubs/` **without** `-DGUI_BUILD`, GTK4, GLib, or Qt6 flags. Preload/link `build/xui.c` and `src/frontend/common/xui_adapter.c` directly into the base `bin/x3d-toggle` CLI install so XUI works out-of-the-box with zero GUI dependencies. Apply `-DGUI_BUILD` exclusively on translation units linking GTK4/Adwaita or Qt6.
    * Compile `src/core/`, `src/runtime/`, `src/ipc/`, `src/cli/`, `build/xui.c`, `src/frontend/common/` (including `xui_adapter.c`, `buttons.c`, `cards/`, `card_loader.c`), `extras/dev/diagnostics.c`, and `extras/stubs/` **without** `-DGUI_BUILD`, GTK4, GLib, or Qt6 flags. Preload/link `build/xui.c` and `src/frontend/common/xui_adapter.c` directly into the base `bin/x3d-toggle` CLI install so XUI works out-of-the-box with zero GUI dependencies. Apply `-DGUI_BUILD` exclusively on translation units linking GTK4/Adwaita or Qt6.
 
 2. **Shared `src/frontend/common/` Layer, 25 Built-In Cards, User Drop-In Loader & Consolidated `buttons.{c,h}`:**
