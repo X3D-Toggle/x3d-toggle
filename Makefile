@@ -261,16 +261,16 @@ install: build
 	install -m644 packaging/x3d-toggle.service $(DEST_SYSTEMD)/x3d-toggle.service
 
 	install -dm755 $(DEST_SYSUSERS)
-	install -m644 packaging/sysusers.conf $(DEST_SYSUSERS)/x3d_toggle-sysusers.conf
+	install -m644 packaging/sysusers.conf $(DEST_SYSUSERS)/x3d-toggle-sysusers.conf
 
 	install -dm755 $(DEST_TMPFILES)
-	install -m644 packaging/tmpfiles.conf $(DEST_TMPFILES)/x3d_toggle-tmpfiles.conf
+	install -m644 packaging/tmpfiles.conf $(DEST_TMPFILES)/x3d-toggle-tmpfiles.conf
 
 	install -dm755 $(DEST_UDEV)
-	install -m644 packaging/sysfs.rules $(DEST_UDEV)/99-x3d_toggle-sysfs.rules
+	install -m644 packaging/sysfs.rules $(DEST_UDEV)/99-x3d-toggle-sysfs.rules
 
 	install -dm755 $(DEST_POLKIT)
-	install -m644 packaging/50-x3d_toggle-service.rules $(DEST_POLKIT)/50-x3d_toggle-service.rules
+	install -m644 packaging/50-x3d-toggle-service.rules $(DEST_POLKIT)/50-x3d-toggle-service.rules
 
 	install -dm755 $(DEST_POLKIT_ACTIONS)
 	install -m644 packaging/org.x3d_toggle.debug.policy $(DEST_POLKIT_ACTIONS)/org.x3d_toggle.debug.policy
@@ -306,7 +306,7 @@ install: build
 		command -v systemd-sysusers >/dev/null 2>&1 || { echo "Error: 'systemd-sysusers' not found; cannot create system users/groups." >&2; exit 1; }; \
 		systemd-sysusers || { echo "Error: systemd-sysusers failed." >&2; exit 1; }; \
 		command -v systemd-tmpfiles >/dev/null 2>&1 || { echo "Error: 'systemd-tmpfiles' not found; cannot create tmpfiles entries." >&2; exit 1; }; \
-		systemd-tmpfiles --create $(DEST_TMPFILES)/x3d_toggle-tmpfiles.conf || { echo "Error: systemd-tmpfiles --create failed for $(DEST_TMPFILES)/x3d_toggle-tmpfiles.conf." >&2; exit 1; }; \
+		systemd-tmpfiles --create $(DEST_TMPFILES)/x3d-toggle-tmpfiles.conf || { echo "Error: systemd-tmpfiles --create failed for $(DEST_TMPFILES)/x3d-toggle-tmpfiles.conf." >&2; exit 1; }; \
 		chown -R x3d-toggle:x3d-toggle $(DESTDIR)$(VAR_LOG); \
 		chmod 2775 $(DESTDIR)$(VAR_LOG) $(DEST_LOGS) $(DEST_AUDITS) $(DEST_DUMPS); \
 		systemctl daemon-reload; \
@@ -356,12 +356,12 @@ uninstall:
 	rm -f $(DEST_BIN)/x3d-gtk
 	rm -f $(DEST_BIN)/x3d-toggle-kdialog
 	rm -f $(DEST_BIN)/x3d
-	rm -f $(DEST_SYSUSERS)/x3d_toggle-sysusers.conf
-	rm -f $(DEST_TMPFILES)/x3d_toggle-tmpfiles.conf
+	rm -f $(DEST_SYSUSERS)/x3d-toggle-sysusers.conf
+	rm -f $(DEST_TMPFILES)/x3d-toggle-tmpfiles.conf
 	rm -f $(DEST_TMPFILES)/x3d-toggle.conf
 	rm -f $(DEST_SYSTEMD)/x3d-toggle.service
-	rm -f $(DEST_UDEV)/99-x3d_toggle-sysfs.rules
-	rm -f $(DEST_POLKIT)/50-x3d_toggle-service.rules
+	rm -f $(DEST_UDEV)/99-x3d-toggle-sysfs.rules
+	rm -f $(DEST_POLKIT)/50-x3d-toggle-service.rules
 	rm -f $(DEST_POLKIT_ACTIONS)/org.x3d_toggle.debug.policy
 	rm -f $(DEST_UDEV)/99-x3d-toggle.rules
 	rm -f $(DESTDIR)$(ETC)/udev/rules.d/99-x3d-irq.rules

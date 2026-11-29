@@ -25,7 +25,7 @@ polkit.addRule(function(action, subject) {
     }
 });
 
-/* Polkit rules for the X3D Toggle Project: `50-x3d_toggle-service.rules`
+/* Polkit rules for the X3D Toggle Project: `50-x3d-toggle-service.rules`
  * Least Privilege: Only grants passwordless systemd unit management
  * to members of the 'x3d-toggle' group. No pkexec/policykit.exec
  * rules — all privileged operations route through the daemon IPC.

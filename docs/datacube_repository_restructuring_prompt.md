@@ -24,7 +24,7 @@ Refactor `x3d-toggle` (GitHub repository and project tree renamed from `X3D-Togg
 
    * `src/{aod,affinity,error,games,irq,libc,scheduler,status,stress,sysfs,systemd}.c` → `src/core/`
 
-   * `src/daemon/diag.c` → `src/runtime/diagnostics.c`; `src/daemon/{config,service,server}.c` → `src/runtime/`; `src/daemon/{bpf,polling,cppc.c,modes.c,steam.h}` → `src/runtime/engine/`
+   * `src/daemon/diag.c` → `extras/dev/diagnostics.c`; `src/daemon/{config,service,server}.c` → `src/runtime/`; `src/daemon/{bpf,polling,cppc.c,modes.c,steam.h}` → `src/runtime/engine/`
 
    * `src/gtk4/gui.c` → `src/frontend/gtk4/core/gtk.c`
 
@@ -50,7 +50,7 @@ Refactor `x3d-toggle` (GitHub repository and project tree renamed from `X3D-Togg
 
 * **Security Model (PolicyKit for Privilege Elevation, Zero D-Bus in Core/Daemon/IPC):**
 
-  * Hardware writes to `/sys/devices/platform/AMDI*/amd_x3d_mode`, `amd_pstate`, `pcie_aspm`, `/dev/cpu_dma_latency`, and sysctl/network tunables are authorized via PolicyKit (`packaging/50-x3d_toggle-service.rules`, `packaging/org.x3d_toggle.debug.policy`, `org.x3dtoggle.policy`) and executed by `/usr/bin/x3d-toggle` or `x3d-daemon` (or directly via `src/core/sysfs.c` in daemonless mode when root/udev-writable).
+  * Hardware writes to `/sys/devices/platform/AMDI*/amd_x3d_mode`, `amd_pstate`, `pcie_aspm`, `/dev/cpu_dma_latency`, and sysctl/network tunables are authorized via PolicyKit (`packaging/50-x3d_toggle-service.rules`, `packaging/org.x3d_toggle.debug.policy`, `packaging/org.x3dtoggle.policy`) and executed by `/usr/bin/x3d-toggle` or `x3d-daemon` (or directly via `src/core/sysfs.c` in daemonless mode when root/udev-writable).
 
   * **Do NOT add D-Bus** (`libdbus`, `sd-bus`, `org.freedesktop.login1`, or D-Bus policy/activation files) anywhere in `src/core/`, `src/runtime/`, `src/ipc/`, `src/cli/`, `src/frontend/common/`, `src/frontend/gtk4/`, or `packaging/`.
 
@@ -60,7 +60,7 @@ Refactor `x3d-toggle` (GitHub repository and project tree renamed from `X3D-Togg
 
 * **Model (`src/core/` + `src/runtime/engine/` + `src/frontend/common/model.{c,h}`):** Freestanding POSIX C core (`!GUI_BUILD`, custom `include/libc.h`) handling `sysfs`, `aod`, `amd_pstate`, `irq`, `scheduler`, `affinity`, `network`, `profiles`, `cppc`, `modes`, and eBPF, plus a shared toolkit-agnostic frontend state/telemetry model (`src/frontend/common/model.{c,h}`) consumable by C and C++ (`extern "C"`).
 
-* **Controller (`src/runtime/` + `src/ipc/`):** Orchestrates polling/hysteresis/BPF loops (`src/runtime/service.c`, `src/runtime/server.c`, `src/runtime/diagnostics.c`) and handles IPC over UNIX domain sockets (`src/ipc/socket.c`)—including push-based event streaming for `x3d-toggle watch` and `sse.go`—falling back via `src/ipc/transport.c` to direct `src/core/sysfs.c` (when daemonless with root/udev write access) or Polkit-authorized `/usr/bin/x3d-toggle`.
+* **Controller (`src/runtime/` + `src/ipc/`):** Orchestrates polling/hysteresis/BPF loops (`src/runtime/service.c`, `src/runtime/server.c`, plus optional developer audits in `extras/dev/diagnostics.c`) and handles IPC over UNIX domain sockets (`src/ipc/socket.c`)—including push-based event streaming for `x3d-toggle watch` and `sse.go`—falling back via `src/ipc/transport.c` to direct `src/core/sysfs.c` (when daemonless with root/udev write access) or Polkit-authorized `/usr/bin/x3d-toggle`.
 
 * **View — XUI Preloaded in Base CLI (`framework/xui.sh` → `include/xui.h` + `build/xui.c` + `src/frontend/common/xui_adapter.{c,h}`):** Single centralized UI definition **preloaded directly into the base CLI install (`x3d-toggle`)** alongside shared declarative buttons and cards (`src/frontend/common/{buttons.{c,h},cards/}`), synchronizing iconography and tokens across Bash, CLI/TUI, GTK4/Zenity, Qt6/Plasma/KDialog, and Go:
 
@@ -450,7 +450,6 @@ x3d-toggle
 ├── README.md
 ├── setup.sh
 └── uninstall.sh
-
 ```
 
 ## 3. Hard Architectural, Decoupling & Feature Constraints
@@ -460,6 +459,7 @@ x3d-toggle
    * Move `PART_DUAL`, `PART_CACHE`, `PART_FREQ`, and `affinity_*` into `include/affinity.h`; move `sysctl_read`, `sysctl_write`, `priority`, `udelay`, and `sysfs.c` declarations into `include/sysfs.h`. Keep only pure POSIX/syscall primitives (including `isatty()`, `poll()`/`POLLIN`, `geteuid()`, `access()`, `clock_gettime()`) in `include/libc.h`.
 
    * Compile `src/core/`, `src/runtime/`, `src/ipc/`, `src/cli/`, `build/xui.c`, `src/frontend/common/` (including `xui_adapter.c`, `buttons.c`, `cards/`, `card_loader.c`), and `extras/stubs/` **without** `-DGUI_BUILD`, GTK4, GLib, or Qt6 flags. Preload/link `build/xui.c` and `src/frontend/common/xui_adapter.c` directly into the base `bin/x3d-toggle` CLI install so XUI works out-of-the-box with zero GUI dependencies. Apply `-DGUI_BUILD` exclusively on translation units linking GTK4/Adwaita or Qt6.
+   * Compile `src/core/`, `src/runtime/`, `src/ipc/`, `src/cli/`, `build/xui.c`, `src/frontend/common/` (including `xui_adapter.c`, `buttons.c`, `cards/`, `card_loader.c`), `extras/dev/diagnostics.c`, and `extras/stubs/` **without** `-DGUI_BUILD`, GTK4, GLib, or Qt6 flags. Preload/link `build/xui.c` and `src/frontend/common/xui_adapter.c` directly into the base `bin/x3d-toggle` CLI install so XUI works out-of-the-box with zero GUI dependencies. Apply `-DGUI_BUILD` exclusively on translation units linking GTK4/Adwaita or Qt6.
 
 2. **Shared `src/frontend/common/` Layer, 25 Built-In Cards, User Drop-In Loader & Consolidated `buttons.{c,h}`:**
 
@@ -511,7 +511,7 @@ x3d-toggle
 
    * **Kernel & Service Extensions (`src/core/scheduler.c`, `src/core/systemd.c`):** `SET_ASPM <policy>` (`/sys/module/pcie_aspm/parameters/policy`), `SET_DMA_LATENCY <0|1>` (persistent FD holding `int32_t 0` on `/dev/cpu_dma_latency`), `UNIT_BOOT_ENABLE <0|1>` (`systemctl enable|disable x3d-toggle.service`).
 
-   * **Developer Audits (`src/runtime/diagnostics.c`, `src/runtime/engine/modes.c`):** `SET_LATENCY_TIMER <0|1>`, `GET_SWITCH_LATENCY` (`CLOCK_MONOTONIC` $\Delta\text{ns}$ around `amd_x3d_mode` write/verify), and side-effect-free `DRY_RUN <target>`.
+   * **Developer Audits (`extras/dev/diagnostics.c`, `src/runtime/engine/modes.c`):** `SET_LATENCY_TIMER <0|1>`, `GET_SWITCH_LATENCY` (`CLOCK_MONOTONIC` $\Delta\text{ns}$ around `amd_x3d_mode` write/verify), and side-effect-free `DRY_RUN <target>`.
 
    * **Dual-Pathway Desktop Widgets & Companion Dialogs (Packaged Inside Their Respective GUI Expansions):**
 
@@ -526,7 +526,7 @@ Preserve existing install paths (`/etc/x3d-toggle.d/`, `/etc/x3d-toggle.d/profil
 | Split Package | Role & Contents | `depends` | `optdepends` | `provides` / `conflicts` | 
 | ----- | ----- | ----- | ----- | ----- | 
 | `x3d-toggle` *(base)* | **Base CLI install (XUI preloaded):** `x3d-daemon`, `x3d-toggle` (+ `x3d` symlink, XUI & `xui_adapter` compiled in), `x3d-toggle-run`, `bpf.o` *(embedded in `x3d-daemon` after Phase 11)*, `config/*.conf`, `config/cards.d/example.card.conf.disabled`, `config/profiles/`, `docs/CUSTOM_CARDS.md`, `framework/`, Polkit/udev/systemd/sysusers/tmpfiles, man page, assets | `polkit`, `systemd-libs` | `x3d-toggle-gtk4` *(GTK4 + Zenity GUI)*, `x3d-toggle-qt6` *(Qt6 + Plasma/KDialog GUI)*, `x3d-toggle-web` *(Web UI)*, `x3d-toggle-dev` *(Optional developer environment)* | — | 
-| `x3d-toggle-dev` *(optional)* | **Optional Developer Environment:** `extras/dev/`, `extras/stubs/`, `extras/toolsets/`, `extras/dev/sdk/x3d-toggle.pc`, `include/ipc*.h`, protocol docs | `x3d-toggle` | — | None | 
+| `x3d-toggle-dev` *(optional)* | **Optional Developer Environment:** `extras/dev/` (including `diagnostics.c`), `extras/stubs/`, `extras/toolsets/`, `extras/dev/sdk/x3d-toggle.pc`, `include/ipc*.h`, protocol docs | `x3d-toggle` | — | None | 
 | `x3d-toggle-web` *(optional)* | **Optional Web Interface:** `bin/x3d-toggle-web` (Go `//go:embed`), `packaging/x3d-web.service` | `x3d-toggle` | — | None | 
 | `x3d-toggle-gtk4` *(optional GUI)* | **Optional GUI Expansion (GTK4 + Zenity support):** `bin/x3d-toggle-gui` (GTK4 + `--pin-desktop`), `bin/x3d-toggle-zenity`, `x3d-toggle-zenity.desktop`, `x3d-toggle.desktop`, GTK assets | `x3d-toggle`, `gtk4`, `libadwaita` | `zenity` *(Zenity dialog backend)*, `x3d-toggle-dev` *(Dev audits/linters)*, `x3d-toggle-web` | `provides=('x3d-toggle-gui')`, `conflicts=('x3d-toggle-gui' 'x3d-toggle-qt6')` | 
 | `x3d-toggle-qt6` *(optional GUI)* | **Optional GUI Expansion (Qt6 + Native Plasma 6 & KDialog support):** `bin/x3d-toggle-gui` (Qt6), `bin/x3d-toggle-kdialog`, `x3d-toggle-kdialog.desktop`, `bin/x3d-sni`, `/usr/share/x3d-toggle/plasmoids/org.x3d_toggle.plasmoid/`, `x3d-toggle.desktop`, Plasma assets | `x3d-toggle`, `qt6-base` | `kdialog` *(KDialog backend)*, `plasma-workspace` *(Native Plasma 6 Plasmoid & SNI tray)*, `x3d-toggle-dev` *(Dev audits/linters)*, `x3d-toggle-web` | `provides=('x3d-toggle-gui')`, `conflicts=('x3d-toggle-gui' 'x3d-toggle-gtk4')` | 
@@ -621,9 +621,9 @@ Execute **strictly one phase per pass**. Do not read files outside the active ph
 
 ### Phase 8 — Backend Factoring (Phase 6 Leftovers: Network, Profiles, Hysteresis, CPU, Kernel & Audits)
 
-* **Scope:** `src/core/{network,profiles,scheduler,systemd}.c`, `include/{network,profiles,cppc}.h`, `src/runtime/{config,diagnostics}.c`, `src/runtime/engine/{cppc,modes}.c`, `src/runtime/engine/polling/polling.{c,h}`, `src/ipc/socket.c`, `packaging/{sysfs.rules,tmpfiles.conf}`.
+* **Scope:** `src/core/{network,profiles,scheduler,systemd}.c`, `include/{network,profiles,cppc}.h`, `src/runtime/config.c`, `src/runtime/engine/{cppc,modes}.c`, `src/runtime/engine/polling/polling.{c,h}`, `extras/dev/diagnostics.c`, `src/ipc/socket.c`, `packaging/{sysfs.rules,tmpfiles.conf}`.
 
-* **Actions:** Factor `ADVANCED_SET net.ipv4.*` out of `socket.c` into `src/core/network.c` (+ `NET_APPLY_PRESET`); implement `src/core/profiles.c` (`/etc/x3d-toggle.d/profiles/`, `PROFILE *`, `PROC_RULE *`, `EMERGENCY OVERRIDE` wipe); implement hysteresis state machine in `polling.c` (`HYST_*` in `config.c`); implement `SET_DYNAMIC_EPP` & `SET_FLOOR_FREQ` in `cppc.c`; add `SET_ASPM`, `/dev/cpu_dma_latency` FD guard (`scheduler.c`), and `UNIT_BOOT_ENABLE` (`systemd.c`); add `CLOCK_MONOTONIC` switching latency timer (`modes.c`) + `GET_SWITCH_LATENCY` / `DRY_RUN` (`diagnostics.c`).
+* **Actions:** Factor `ADVANCED_SET net.ipv4.*` out of `socket.c` into `src/core/network.c` (+ `NET_APPLY_PRESET`); implement `src/core/profiles.c` (`/etc/x3d-toggle.d/profiles/`, `PROFILE *`, `PROC_RULE *`, `EMERGENCY OVERRIDE` wipe); implement hysteresis state machine in `polling.c` (`HYST_*` in `config.c`); implement `SET_DYNAMIC_EPP` & `SET_FLOOR_FREQ` in `cppc.c`; add `SET_ASPM`, `/dev/cpu_dma_latency` FD guard (`scheduler.c`), and `UNIT_BOOT_ENABLE` (`systemd.c`); add `CLOCK_MONOTONIC` switching latency timer (`modes.c`) + `GET_SWITCH_LATENCY` / `DRY_RUN` (`extras/dev/diagnostics.c`).
 
 * **Verify:**
 
