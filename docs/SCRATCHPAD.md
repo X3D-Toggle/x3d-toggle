@@ -1,5 +1,15 @@
 # Scratchpad for brainstorming, debugging notes, etc
 
+### REFACTOR GTK: Isolate external libraries as much as possible
+  * Isolate GTK4 headers: Keep #include <gtk/gtk.h> and #include <adwaita.h> strictly inside ui_gtk4.c, and strip gtk4 / libadwaita-1 pkg-config cflags from stubs_core.c in your build rules so accidental leaks fail at compile time.
+
+  * Fix malformed types and dead parameters: Replace gtkWIDGET, gtkWINDOW, and gtkBUTTON with official GtkWidget, GtkWindow, and GtkButton inside ui_gtk4.c, rename gtkIPC to a toolkit-neutral IPC type, and drop the unused parent / main_win arguments.
+
+  * Abstract the polling timer: Wrap g_timeout_add_seconds and g_source_remove behind ui_timer_add / ui_timer_remove in ui_shim.h (or keep the polling timer inside the UI layer) so GLib main-loop handles do not bleed into core state.
+
+  * Decouple toasts: Replace AdwToastOverlay * in stubs_core.c with a void (*)(const char *msg, void *userdata) notifier callback registered by the GUI frontend at startup.
+
+  * Preserve the GUI_BUILD guard: Keep -DGUI_BUILD enabled on every translation unit linking against libgtk-4.so so libc.h routes to system headers instead of interposing custom malloc/free/open symbols into GLib.
 
 ### ISSUE: CPU OVERHEAD is noisy
 
@@ -26,6 +36,7 @@
 
 ### ISSUE: PPT live telemetry on main dashboard shows null value
   * FIX: Plug same telemetry value from AOD widget which shows live value
+
 
 ## Ensure Configuration option changes are persistent after exiting any UI.
 
@@ -116,41 +127,39 @@
 
 
 
-
+---
 ---
 # Step-by-Step Release & AUR Push Guide
 
-> **Shell Note:** All commands below are Fish-compatible. Your main repo (`x3d-toggle-main`) is treated as the single source of truth for `PKGBUILD`, which is then copied over to your AUR repo.
-
----
+> **Shell Note:** All commands below are Fish-compatible. The main repo (`x3d-toggle-main`) is treated as the single source of truth for `PKGBUILD`, which is then copied over to the AUR repo.
 
 ## Phase 1: Bump Version, Tag, and Push to GitHub
 
-### Step 1: Check your main repo status
+### Step 1: Check main repo status
 
-Move into your main source repo and make sure you know what is modified or untracked:
+Move into main source repo and make sure you know what is modified or untracked:
 
-```fish
-cd ~/path/to/x3d-toggle-main
+```
+cd ~/Development/X3D-Toggle-Main/x3d-toggle-main
 git status
 ```
 
 ### Step 2: Update version strings and `PKGBUILD` in the main repo
 
-1. Search for any remaining hardcoded `2.x.x` references in your source tree (skip if you already wired up dynamic `-DX3D_VERSION`):
-   ```fish
+1. Search for any remaining hardcoded `2.x.x` references in the source tree (skip if `-DX3D_VERSION` is wired already):
+   ```
    grep -rn "2\.x\.x" src/ Makefile packaging/ PKGBUILD
    ```
-2. Open your main repo's `PKGBUILD` (adjust path if it's in `packaging/PKGBUILD`) and update these two lines:
-   ```bash
+2. Open the main repo's `packaging/PKGBUILD` and update these two lines:
+   ```
    pkgver=2.x.x
    pkgrel=x
    ```
-   *(Always reset `pkgrel` to `1` whenever `pkgver` increases. Leave `sha256sums` alone until Step 6—the GitHub tarball doesn't exist until you push the tag.)*
+   *(Always reset `pkgrel` to `1` whenever `pkgver` increases. Leave `sha256sums` alone until Step 6—the GitHub tarball doesn't exist until the tag is pushed.)*
 
 ### Step 3: Stage and commit your v2.x.x changes
 
-```fish
+```
 git add -A
 git commit -m "xxxtitlexxx"
 ```
@@ -159,23 +168,21 @@ git commit -m "xxxtitlexxx"
 
 Use an annotated tag so GitHub generates the release tarball cleanly:
 
-```fish
+```
 git tag -a v2.x.x -m "X3D Toggle v2.x.x"
 ```
 
 ### Step 5: Push both the commit and the tag to GitHub
 
-```fish
+```
 git push origin main
 git push origin v2.x.x
 ```
 
-* **Verification:** Confirm the tag tarball URL resolves before running `updpkgsums` (you should see `HTTP/2 200` or `302`):
-  ```fish
+* **Verification:** Confirm the tag tarball URL resolves before running `updpkgsums` (should see `HTTP/2 200` or `302`):
+  ```
   curl -sI https://github.com/X3D-Toggle/x3d-toggle-main/archive/refs/tags/v2.x.x.tar.gz | head -n 5
   ```
-
----
 
 ## Phase 2: Regenerate `sha256sums` in the Main Repo & Copy to AUR
 
@@ -183,18 +190,17 @@ git push origin v2.x.x
 
 Still inside `~/path/to/x3d-toggle-main` (or `cd packaging/` if `PKGBUILD` lives there), run:
 
-```fish
+```
 updpkgsums
 ```
 
-* *(If Fish says `Unknown command: updpkgsums`, install it with `sudo pacman -S pacman-contrib`, then re-run.)*
 * **Verification:** Run `git diff PKGBUILD` and confirm `sha256sums` has been updated to the new hash.
 
 ### Step 7: Commit and push the updated `PKGBUILD` to GitHub
 
 > **Important:** Commit this on `main` and **do not** move or re-create the `v2.x.x` tag. Moving the tag would make GitHub regenerate `v2.x.x.tar.gz` with a different hash.
 
-```fish
+```
 git add PKGBUILD
 git commit -m "chore: update PKGBUILD sha256sums for v2.x.x"
 git push origin main
@@ -205,46 +211,45 @@ git push origin main
 1. Open `https://github.com/X3D-Toggle/x3d-toggle-main/releases/new` (or go to **Tags → `v2.x.x` → Create release**).
 2. Select the `v2.x.x` tag, add your release title (`X3D Toggle v2.x.x`) and changelog notes, and click **Publish release** so GitHub builds and publishes the release tarballs.
 
-### Step 9: Copy the updated `PKGBUILD` into your AUR repo
+### Step 9: Copy the updated `PKGBUILD` into the AUR repo
 
-```fish
-cp PKGBUILD ~/path/to/aur-x3d-toggle/PKGBUILD
+```
+cp PKGBUILD ~/aur/x3d-toggle/PKGBUILD
 ```
 
-*(If you also edited `x3d-toggle.install`, copy it over too: `cp x3d-toggle.install ~/path/to/aur-x3d-toggle/`.)*
+*(If `x3d-toggle.install` was also edited, copy it over too: `cp x3d-toggle.install ~/aur/x3d-toggle/`.)*
 
 ---
 
-## Phase 3: Build and Test with `makepkg` in the AUR Repo
+### Phase 3: Build and Test with `makepkg` in the AUR Repo
 
-### Step 10: Switch to your AUR repo and pull latest
+### Step 10: Switch to the AUR repo and pull latest
 
-```fish
-cd ~/path/to/aur-x3d-toggle
+```
+cd ~/aur/x3d-toggle
 git pull
 ```
 
 ### Step 11: Clean-build (and install) the packages
 
-To build both `x3d-toggle` and `x3d-toggle-gui` from scratch and immediately install them to test on your machine:
+To build both `x3d-toggle` and `x3d-toggle-gui` from scratch and immediately install them to test on host machine:
 
-```fish
+```
 makepkg -sricf
 ```
 
 * **Flags explained:**
   * `-s` — install any missing `makedepends`
   * `-r` — remove build-only deps afterward
-  * `-i` — install the built `.pkg.tar.zst` packages
+  * `-i` — install the built `.pkg.tar.zst` packages *optional*
   * `-c` — clean up `src/` and `pkg/` build folders after building
   * `-f` — overwrite if a package file already exists
-* *(If you only want to build without installing, use `makepkg -srcf` instead.)*
 
 ### Step 12: Run quick sanity checks (Optional, recommended for Chaotic-AUR)
 
 Lint the `PKGBUILD` and both built `.pkg.tar.zst` files:
 
-```fish
+```
 namcap PKGBUILD x3d-toggle-2.x.x-x-x86_64.pkg.tar.zst x3d-toggle-gui-x.x.x-x-x86_64.pkg.tar.zst
 ```
 
@@ -254,12 +259,10 @@ namcap PKGBUILD x3d-toggle-2.x.x-x-x86_64.pkg.tar.zst x3d-toggle-gui-x.x.x-x-x86
 
 **Never push `.tar.gz` or `.pkg.tar.zst` files to the AUR.** Delete them before committing:
 
-```fish
+```
 rm -f *.tar.gz *.pkg.tar.zst
 rm -rf src/ pkg/
 ```
-
----
 
 ## Phase 4: Regenerate `.SRCINFO` and Push to the AUR
 
@@ -267,21 +270,21 @@ rm -rf src/ pkg/
 
 The AUR web interface and helpers (`paru`, `yay`, Octopi) read `.SRCINFO`, **not** `PKGBUILD`. Always regenerate it after any `PKGBUILD` change:
 
-```fish
+```
 makepkg --printsrcinfo > .SRCINFO
 ```
 
 ### Step 14: Verify your AUR repo is clean
 
-```fish
+```
 git status
 ```
 
-* **Verification:** You should **only** see `PKGBUILD` and `.SRCINFO` (plus `x3d-toggle.install` if edited) under modified files—no tarballs, no `src/`, no `pkg/`.
+* **Verification:** Should **only** see `PKGBUILD` and `.SRCINFO` (plus `x3d-toggle.install` if edited) under modified files—no tarballs, no `src/`, no `pkg/`.
 
 ### Step 15: Commit and push to the AUR
 
-```fish
+```
 git add PKGBUILD .SRCINFO
 git commit -m "Update to v2.x.x"
 git push origin master
@@ -293,7 +296,7 @@ git push origin master
 
 Wait ~10–15 seconds, then check with `paru`:
 
-```fish
+```
 paru -Si x3d-toggle x3d-toggle-gui
 ```
 
@@ -301,14 +304,14 @@ paru -Si x3d-toggle x3d-toggle-gui
 
 ---
 
-## Emergency Undo (If You Typo a Tag Before Pushing to AUR)
+## Emergency Undo (If Typo a Tag Before Pushing to AUR)
 
-If you realize you forgot a commit right after tagging `v2.x.x` on GitHub:
+If a commit was skippped right after tagging `v2.x.x` on GitHub:
 
-```fish
+```
 cd ~/path/to/x3d-toggle-main
 git tag -d v2.x.x
 git push origin :refs/tags/v2.x.x
 ```
 
-Fix your commit, then re-run **Steps 4–8** to re-tag, regenerate `sha256sums` in the main repo, and copy the fresh `PKGBUILD` over to the AUR folder.
+Fix commit, then re-run **Steps 4–8** to re-tag, regenerate `sha256sums` in the main repo, and copy the fresh `PKGBUILD` over to the AUR folder.

@@ -117,7 +117,7 @@ For developers or those wanting to compile directly from the absolute latest com
 
 ```bash
 git clone https://github.com/X3D-Toggle/x3d-toggle-main.git
-cd x3d-toggle-main/packaging
+cd x3d-toggle/packaging
 makepkg -si
 ```
 
@@ -127,7 +127,7 @@ If you are running a non-Arch distro without `pacman` or `makepkg`:
 
 ```bash
 git clone https://github.com/X3D-Toggle/x3d-toggle-main.git
-cd x3d-toggle-main
+cd x3d-toggle
 make
 sudo make install setup
 # Optional: build/install bin/x3d-gui directly when gtk4 + libadwaita dev headers are present
@@ -202,7 +202,7 @@ X3D Toggle supports AMD's new Linux **AMD Overclocking Driver (`amd-wmi-aod`)**,
 To uninstall all binaries and assets, run the following:
 
 ```bash
-cd /path/to/x3d-toggle-main
+cd /path/to/x3d-toggle
 sudo make purge
 ```
 

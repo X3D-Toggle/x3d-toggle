@@ -21,7 +21,7 @@ if ! command -v pkg-config >/dev/null 2>&1 || ! pkg-config --exists gtk4 libadwa
     exit 1
 fi
 
-if [ -n "${X3D_TOGGLE:-}" ] && [ -f "$X3D_TOGGLE/src/gtk4/gui.c" ]; then
+if [ -n "${X3D_TOGGLE:-}" ] && [ -f "$X3D_TOGGLE/src/gui/gtk4/gui.c" ]; then
     cd "$X3D_TOGGLE" || exit 1
 fi
 
@@ -29,9 +29,9 @@ printf_step "2,${HAMMER} Compiling and Installing GTK4 Frontend"
 
 mkdir -p bin build
 
-if ! glib-compile-resources --sourcedir=src/gtk4 \
-    --generate-source --target=build/x3d-gui-resources.c \
-    src/gtk4/x3d-toggle-gui.gresource.xml; then
+if ! glib-compile-resources --sourcedir=src/gui/gtk4 \
+    --generate-source --target=build/x3d-gtk-resources.c \
+    src/gui/gtk4/x3d-toggle-gtk.gresource.xml; then
     printf_step "2,${XOUT} Error: GResource Compilation Failed"
     exit 1
 fi
@@ -39,25 +39,25 @@ fi
 # shellcheck disable=SC2046,SC2086
 if ! clang $(pkg-config --cflags gtk4 libadwaita-1 gio-unix-2.0) \
     -Wall -Wextra -Werror=implicit-function-declaration -O2 \
-    -Ibuild -Iinclude -Isrc/gtk4 -Isrc/gtk4/pages -Isrc/gtk4/popups \
+    -Ibuild -Iinclude -Isrc/gui/gtk4 -Isrc/gui/gtk4/pages -Isrc/gui/gtk4/popups \
     -DGUI_BUILD -DLIBC_NO_BOOTSTRAP \
-    src/gtk4/*.c src/gtk4/pages/*.c src/gtk4/popups/*.c build/x3d-gui-resources.c \
+    src/gui/gtk4/*.c src/gui/gtk4/pages/*.c src/gui/gtk4/popups/*.c build/x3d-gtk-resources.c \
     src/libc.c src/worker.c build/xui.c src/error.c src/cli/misc.c \
-    -o bin/x3d-gui \
+    -o bin/x3d-gtk \
     $(pkg-config --libs gtk4 libadwaita-1 gio-unix-2.0) -lm; then
     printf_step "2,${XOUT} Error: Compilation Failed"
-    rm -f build/x3d-gui-resources.c
+    rm -f build/x3d-gtk-resources.c
     exit 1
 fi
 
 if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ]; then
-    chown "$SUDO_USER:$(id -gn "$SUDO_USER")" bin/x3d-gui 2>/dev/null || true
+    chown "$SUDO_USER:$(id -gn "$SUDO_USER")" bin/x3d-gtk 2>/dev/null || true
 fi
 
 if [ "$(id -u)" -eq 0 ]; then
-    install -Dm755 bin/x3d-gui "${DESTDIR:-}${USR_BIN:-/usr/bin}/x3d-gui"
+    install -Dm755 bin/x3d-gtk "${DESTDIR:-}${USR_BIN:-/usr/bin}/x3d-gtk"
 else
-    printf_step "2,${WARN} Warning: Root privileges required for installation (built locally at bin/x3d-gui)."
+    printf_step "2,${WARN} Warning: Root privileges required for installation (built locally at bin/x3d-gtk)."
     printf_step "2,Run with sudo to finalize installation."
 fi
 
@@ -67,7 +67,7 @@ patch_desktop() {
         _tmp="${_file}.tmp"
         while IFS= read -r line; do
             case "$line" in
-                Exec=*) printf "Exec=x3d-gui\n" ;;
+                Exec=*) printf "Exec=x3d-gtk\n" ;;
                 *)      printf "%s\n" "$line" ;;
             esac
         done < "$_file" > "$_tmp"
@@ -95,8 +95,8 @@ fi
 if [ "$(id -u)" -eq 0 ]; then
     printf_step "2,${ALRIGHT} GTK4 GUI installed successfully"
 else
-    printf_step "2,${ALRIGHT} GTK4 GUI built locally (bin/x3d-gui)"
+    printf_step "2,${ALRIGHT} GTK4 GUI built locally (bin/x3d-gtk)"
 fi
 exit 0
 
-## end of GUI.SH
+## end of GTK.SH

@@ -9,7 +9,7 @@ When the user invokes `/aurgit`, trigger the `aur-deploy.yml` GitHub Actions wor
 
 ## Steps
 
-1. Check `git status` in `/home/pyro/Development/X3D-Toggle-Main/x3d-toggle-main` to verify there are no uncommitted changes to `packaging/PKGBUILD` or `packaging/x3d-toggle.install` (if there are, warn the user before triggering so they don't deploy stale files).
+1. Check `git status` in `/home/pyro/Development/x3d-toggle` to verify there are no uncommitted changes to `packaging/PKGBUILD` or `packaging/x3d-toggle.install` (if there are, warn the user before triggering so they don't deploy stale files).
 2. Read `pkgver` and `pkgrel` from `packaging/PKGBUILD` and confirm the target release tag exists on `origin`.
 3. Trigger the GitHub Actions workflow:
    ```bash

@@ -1,18 +1,18 @@
 /* GTK4 Frontend Core IPC Transport & Global Capability Implementation
- * `gui_ipc.c`
+ * `gtk_ipc.c`
  * Pure UNIX domain socket transport (socket_send), reactive GObject capability
- * properties, desktop launchers, and user GUI theme preferences.
+ * properties, desktop launchers, and user theme preferences.
  * Zero GTK widget dependencies.
  */
 
-#include "gui_ipc.h"
+#include "gtk_ipc.h"
 #include <stdio.h>
 #include <unistd.h>
 
 extern int socket_send(const char *cmd, char *response, size_t resp_len);
 extern int printf_sn(char *buf, size_t size, const char *fmt, ...);
 
-struct _X3dGuiIpc {
+struct _gtkIPC {
   GObject parent_instance;
 
   uint64_t caps;
@@ -38,11 +38,11 @@ enum {
 
 static GParamSpec *obj_props[N_PROPS] = {NULL};
 
-G_DEFINE_TYPE(X3dGuiIpc, x3d_gui_ipc, G_TYPE_OBJECT)
+G_DEFINE_TYPE(gtkIPC, gtk_ipc, G_TYPE_OBJECT)
 
-static void x3d_gui_ipc_get_property(GObject *object, guint prop_id,
+static void ipc_get_property(GObject *object, guint prop_id,
                                      GValue *value, GParamSpec *pspec) {
-  const X3dGuiIpc *self = X3D_GUI_IPC(object);
+  const gtkIPC *self = GTK_IPC(object);
   switch (prop_id) {
   case PROP_CAPS:
     g_value_set_uint64(value, self->caps);
@@ -71,30 +71,30 @@ static void x3d_gui_ipc_get_property(GObject *object, guint prop_id,
   }
 }
 
-static void x3d_gui_ipc_set_property(GObject *object, guint prop_id,
+static void ipc_set_property(GObject *object, guint prop_id,
                                      const GValue *value, GParamSpec *pspec) {
-  X3dGuiIpc *self = X3D_GUI_IPC(object);
+  gtkIPC *self = GTK_IPC(object);
   switch (prop_id) {
   case PROP_CAPS:
-    x3d_gui_ipc_set_caps(self, g_value_get_uint64(value));
+    ipc_set_caps(self, g_value_get_uint64(value));
     break;
   case PROP_FORCE_UNSUPPORTED:
-    x3d_gui_ipc_set_force_unsupported(self, g_value_get_boolean(value));
+    ipc_set_force_unsupported(self, g_value_get_boolean(value));
     break;
   case PROP_ADV_ENABLED:
-    x3d_gui_ipc_set_adv_enabled(self, g_value_get_boolean(value));
+    ipc_set_adv_enabled(self, g_value_get_boolean(value));
     break;
   case PROP_DEV_ENABLED:
-    x3d_gui_ipc_set_dev_enabled(self, g_value_get_boolean(value));
+    ipc_set_dev_enabled(self, g_value_get_boolean(value));
     break;
   case PROP_AOD_SUPPORTED:
-    x3d_gui_ipc_set_aod_supported(self, g_value_get_boolean(value));
+    ipc_set_aod_supported(self, g_value_get_boolean(value));
     break;
   case PROP_AOD_REBOOT_PENDING:
-    x3d_gui_ipc_set_aod_reboot_pending(self, g_value_get_boolean(value));
+    ipc_set_aod_reboot_pending(self, g_value_get_boolean(value));
     break;
   case PROP_UPDATE_INTERVAL_MS:
-    x3d_gui_ipc_set_update_interval_ms(self, g_value_get_uint(value));
+    ipc_set_update_interval_ms(self, g_value_get_uint(value));
     break;
   default:
     G_OBJECT_WARN_INVALID_PROPERTY_ID(object, prop_id, pspec);
@@ -102,10 +102,10 @@ static void x3d_gui_ipc_set_property(GObject *object, guint prop_id,
   }
 }
 
-static void x3d_gui_ipc_class_init(X3dGuiIpcClass *klass) {
+static void ipc_class_init(gtkIPCClass *klass) {
   GObjectClass *gcls = G_OBJECT_CLASS(klass);
-  gcls->get_property = x3d_gui_ipc_get_property;
-  gcls->set_property = x3d_gui_ipc_set_property;
+  gcls->get_property = ipc_get_property;
+  gcls->set_property = ipc_set_property;
 
   obj_props[PROP_CAPS] = g_param_spec_uint64(
       "caps", "Capabilities",
@@ -136,95 +136,95 @@ static void x3d_gui_ipc_class_init(X3dGuiIpcClass *klass) {
   g_object_class_install_properties(gcls, N_PROPS, obj_props);
 }
 
-static void x3d_gui_ipc_init(X3dGuiIpc *self) {
+static void ipc_init(gtkIPC *self) {
   self->caps = 0;
   self->update_interval_ms = 500;
 }
 
-X3dGuiIpc *x3d_gui_ipc_new(void) {
-  X3dGuiIpc *self = g_object_new(X3D_TYPE_GUI_IPC, NULL);
-  X3dGuiThemePrefs prefs;
-  x3d_ipc_load_theme_prefs(&prefs);
+gtkIPC *ipc_new(void) {
+  gtkIPC *self = g_object_new(TYPE_GTK_IPC, NULL);
+  ThemePrefs prefs;
+  ipc_load_theme_prefs(&prefs);
   self->update_interval_ms = prefs.update_interval_ms;
 
-  self->adv_enabled = atoi(x3d_ipc_config_get("ADVANCED_CONFIG_ENABLE")) != 0;
-  self->dev_enabled = atoi(x3d_ipc_config_get("DEV_ENABLE")) != 0;
+  self->adv_enabled = atoi(ipc_config_get("ADVANCED_CONFIG_ENABLE")) != 0;
+  self->dev_enabled = atoi(ipc_config_get("DEV_ENABLE")) != 0;
   self->force_unsupported =
-      atoi(x3d_ipc_config_get("FORCE_UNSUPPORTED_DISPLAY")) != 0;
+      atoi(ipc_config_get("FORCE_UNSUPPORTED_DISPLAY")) != 0;
   return self;
 }
 
-uint64_t x3d_gui_ipc_get_caps(const X3dGuiIpc *self) {
+uint64_t ipc_get_caps(const gtkIPC *self) {
   return self ? self->caps : 0;
 }
 
-void x3d_gui_ipc_set_caps(X3dGuiIpc *self, uint64_t caps) {
+void ipc_set_caps(gtkIPC *self, uint64_t caps) {
   if (!self || self->caps == caps)
     return;
   self->caps = caps;
   g_object_notify_by_pspec(G_OBJECT(self), obj_props[PROP_CAPS]);
 }
 
-gboolean x3d_gui_ipc_get_force_unsupported(const X3dGuiIpc *self) {
+gboolean ipc_get_force_unsupported(const gtkIPC *self) {
   return self ? self->force_unsupported : FALSE;
 }
 
-void x3d_gui_ipc_set_force_unsupported(X3dGuiIpc *self, gboolean force) {
+void ipc_set_force_unsupported(gtkIPC *self, gboolean force) {
   if (!self || self->force_unsupported == force)
     return;
   self->force_unsupported = force;
   g_object_notify_by_pspec(G_OBJECT(self), obj_props[PROP_FORCE_UNSUPPORTED]);
 }
 
-gboolean x3d_gui_ipc_get_adv_enabled(const X3dGuiIpc *self) {
+gboolean ipc_get_adv_enabled(const gtkIPC *self) {
   return self ? self->adv_enabled : FALSE;
 }
 
-void x3d_gui_ipc_set_adv_enabled(X3dGuiIpc *self, gboolean enabled) {
+void ipc_set_adv_enabled(gtkIPC *self, gboolean enabled) {
   if (!self || self->adv_enabled == enabled)
     return;
   self->adv_enabled = enabled;
   g_object_notify_by_pspec(G_OBJECT(self), obj_props[PROP_ADV_ENABLED]);
 }
 
-gboolean x3d_gui_ipc_get_dev_enabled(const X3dGuiIpc *self) {
+gboolean ipc_get_dev_enabled(const gtkIPC *self) {
   return self ? self->dev_enabled : FALSE;
 }
 
-void x3d_gui_ipc_set_dev_enabled(X3dGuiIpc *self, gboolean enabled) {
+void ipc_set_dev_enabled(gtkIPC *self, gboolean enabled) {
   if (!self || self->dev_enabled == enabled)
     return;
   self->dev_enabled = enabled;
   g_object_notify_by_pspec(G_OBJECT(self), obj_props[PROP_DEV_ENABLED]);
 }
 
-gboolean x3d_gui_ipc_get_aod_supported(const X3dGuiIpc *self) {
+gboolean ipc_get_aod_supported(const gtkIPC *self) {
   return self ? self->aod_supported : FALSE;
 }
 
-void x3d_gui_ipc_set_aod_supported(X3dGuiIpc *self, gboolean supported) {
+void ipc_set_aod_supported(gtkIPC *self, gboolean supported) {
   if (!self || self->aod_supported == supported)
     return;
   self->aod_supported = supported;
   g_object_notify_by_pspec(G_OBJECT(self), obj_props[PROP_AOD_SUPPORTED]);
 }
 
-gboolean x3d_gui_ipc_get_aod_reboot_pending(const X3dGuiIpc *self) {
+gboolean ipc_get_aod_reboot_pending(const gtkIPC *self) {
   return self ? self->aod_reboot_pending : FALSE;
 }
 
-void x3d_gui_ipc_set_aod_reboot_pending(X3dGuiIpc *self, gboolean pending) {
+void ipc_set_aod_reboot_pending(gtkIPC *self, gboolean pending) {
   if (!self || self->aod_reboot_pending == pending)
     return;
   self->aod_reboot_pending = pending;
   g_object_notify_by_pspec(G_OBJECT(self), obj_props[PROP_AOD_REBOOT_PENDING]);
 }
 
-guint x3d_gui_ipc_get_update_interval_ms(const X3dGuiIpc *self) {
+guint ipc_get_update_interval_ms(const gtkIPC *self) {
   return self ? self->update_interval_ms : 500;
 }
 
-void x3d_gui_ipc_set_update_interval_ms(X3dGuiIpc *self, guint ms) {
+void ipc_set_update_interval_ms(gtkIPC *self, guint ms) {
   if (!self)
     return;
   guint clamped = (guint)CLAMP((int)ms, 250, 5000);
@@ -234,7 +234,7 @@ void x3d_gui_ipc_set_update_interval_ms(X3dGuiIpc *self, guint ms) {
   g_object_notify_by_pspec(G_OBJECT(self), obj_props[PROP_UPDATE_INTERVAL_MS]);
 }
 
-gboolean x3d_gui_ipc_has_cap(const X3dGuiIpc *self, uint64_t cap_mask) {
+gboolean ipc_has_cap(const gtkIPC *self, uint64_t cap_mask) {
   if (!self || cap_mask == 0)
     return TRUE;
   if (self->force_unsupported)
@@ -244,7 +244,7 @@ gboolean x3d_gui_ipc_has_cap(const X3dGuiIpc *self, uint64_t cap_mask) {
 
 /* ── IPC Framing & Transport ──────────────────────────────────── */
 
-gboolean x3d_ipc_kv_get(const char *haystack, const char *key, char sep,
+gboolean ipc_kv_get(const char *haystack, const char *key, char sep,
                         char *out, size_t out_sz) {
   if (!haystack || !key || !out || out_sz == 0)
     return FALSE;
@@ -269,11 +269,11 @@ gboolean x3d_ipc_kv_get(const char *haystack, const char *key, char sep,
   return FALSE;
 }
 
-int x3d_ipc_send(const char *cmd, char *resp, size_t resp_len) {
+int ipc_send(const char *cmd, char *resp, size_t resp_len) {
   return socket_send(cmd, resp, resp_len);
 }
 
-gboolean x3d_ipc_cmd_ok(const char *cmd) {
+gboolean ipc_cmd_ok(const char *cmd) {
   if (!cmd || !cmd[0])
     return FALSE;
   char resp[64] = {0};
@@ -281,7 +281,7 @@ gboolean x3d_ipc_cmd_ok(const char *cmd) {
          strncmp(resp, "OK", 2) == 0;
 }
 
-const char *x3d_ipc_config_get(const char *key) {
+const char *ipc_config_get(const char *key) {
   static char val[256];
   val[0] = '\0';
   if (!key)
@@ -297,15 +297,15 @@ const char *x3d_ipc_config_get(const char *key) {
   return val;
 }
 
-gboolean x3d_ipc_config_set(const char *key, const char *value) {
+gboolean ipc_config_set(const char *key, const char *value) {
   if (!key || !value)
     return FALSE;
   char cmd[256];
   printf_sn(cmd, sizeof(cmd), "SET_CONFIG %s %s", key, value);
-  return x3d_ipc_cmd_ok(cmd);
+  return ipc_cmd_ok(cmd);
 }
 
-gboolean x3d_ipc_advanced_get(const char *sysctl_key, char *out,
+gboolean ipc_advanced_get(const char *sysctl_key, char *out,
                               size_t out_sz) {
   if (!sysctl_key || !out || out_sz == 0)
     return FALSE;
@@ -320,15 +320,15 @@ gboolean x3d_ipc_advanced_get(const char *sysctl_key, char *out,
   return FALSE;
 }
 
-gboolean x3d_ipc_advanced_set(const char *sysctl_key, const char *value) {
+gboolean ipc_advanced_set(const char *sysctl_key, const char *value) {
   if (!sysctl_key || !value)
     return FALSE;
   char cmd[256];
   printf_sn(cmd, sizeof(cmd), "ADVANCED_SET %s %s", sysctl_key, value);
-  return x3d_ipc_cmd_ok(cmd);
+  return ipc_cmd_ok(cmd);
 }
 
-void x3d_ipc_read_aod_live(AodLiveStats *out) {
+void ipc_read_aod_live(AodLiveStats *out) {
   if (!out)
     return;
   memset(out, 0, sizeof(*out));
@@ -338,22 +338,22 @@ void x3d_ipc_read_aod_live(AodLiveStats *out) {
     return;
   }
   char v[64];
-  if (x3d_ipc_kv_get(resp, "WMI", '|', v, sizeof(v)))
+  if (ipc_kv_get(resp, "WMI", '|', v, sizeof(v)))
     out->wmi_online = atoi(v);
-  if (x3d_ipc_kv_get(resp, "PPT", '|', v, sizeof(v)))
+  if (ipc_kv_get(resp, "PPT", '|', v, sizeof(v)))
     (void)sscanf(v, "%d,%lf,%lf", &out->has_ppt, &out->ppt_val_w,
                  &out->ppt_lim_w);
-  if (x3d_ipc_kv_get(resp, "TDC", '|', v, sizeof(v)))
+  if (ipc_kv_get(resp, "TDC", '|', v, sizeof(v)))
     (void)sscanf(v, "%d,%lf,%lf", &out->has_tdc, &out->tdc_val_a,
                  &out->tdc_lim_a);
-  if (x3d_ipc_kv_get(resp, "EDC", '|', v, sizeof(v)))
+  if (ipc_kv_get(resp, "EDC", '|', v, sizeof(v)))
     (void)sscanf(v, "%d,%lf,%lf", &out->has_edc, &out->edc_val_a,
                  &out->edc_lim_a);
-  if (x3d_ipc_kv_get(resp, "MEM", '|', v, sizeof(v)))
+  if (ipc_kv_get(resp, "MEM", '|', v, sizeof(v)))
     (void)sscanf(v, "%d,%d", &out->has_mem, &out->mem_mhz);
 }
 
-int x3d_ipc_read_topology_masks(char *cache_out, size_t cache_sz,
+int ipc_read_topology_masks(char *cache_out, size_t cache_sz,
                                 char *freq_out, size_t freq_sz,
                                 int *ccd1_start, int *total_cores) {
   if (cache_out && cache_sz > 0)
@@ -372,29 +372,29 @@ int x3d_ipc_read_topology_masks(char *cache_out, size_t cache_sz,
   }
 
   if (cache_out && cache_sz > 0)
-    x3d_ipc_kv_get(resp, "CACHE", ';', cache_out, cache_sz);
+    ipc_kv_get(resp, "CACHE", ';', cache_out, cache_sz);
   if (freq_out && freq_sz > 0)
-    x3d_ipc_kv_get(resp, "FREQ", ';', freq_out, freq_sz);
+    ipc_kv_get(resp, "FREQ", ';', freq_out, freq_sz);
 
   char num[32] = {0};
-  if (ccd1_start && x3d_ipc_kv_get(resp, "CCD1", ';', num, sizeof(num)))
+  if (ccd1_start && ipc_kv_get(resp, "CCD1", ';', num, sizeof(num)))
     *ccd1_start = atoi(num);
-  if (total_cores && x3d_ipc_kv_get(resp, "TOTAL", ';', num, sizeof(num)))
+  if (total_cores && ipc_kv_get(resp, "TOTAL", ';', num, sizeof(num)))
     *total_cores = atoi(num);
   return 0;
 }
 
-int x3d_ipc_read_topology(char *mask_out, size_t mask_sz, int *ccd1_start,
+int ipc_read_topology(char *mask_out, size_t mask_sz, int *ccd1_start,
                           int *total_cores) {
   if (!mask_out || mask_sz == 0)
     return -1;
   char hw_cache[128] = {0}, hw_freq[128] = {0};
-  if (x3d_ipc_read_topology_masks(hw_cache, sizeof(hw_cache), hw_freq,
+  if (ipc_read_topology_masks(hw_cache, sizeof(hw_cache), hw_freq,
                                   sizeof(hw_freq), ccd1_start,
                                   total_cores) != 0) {
     return -1;
   }
-  const char *saved = x3d_ipc_config_get("AFFINITY_MASK");
+  const char *saved = ipc_config_get("AFFINITY_MASK");
   if (saved[0] && strcmp(saved, "none") != 0 && strcmp(saved, "ERR") != 0)
     snprintf(mask_out, mask_sz, "%s", saved);
   else
@@ -404,7 +404,7 @@ int x3d_ipc_read_topology(char *mask_out, size_t mask_sz, int *ccd1_start,
 
 /* ── Desktop-Session Process & Tool Launchers ─────────────────── */
 
-void x3d_ipc_spawn(char **args, char **env) {
+void ipc_spawn(char **args, char **env) {
   gchar **new_env = g_get_environ();
   if (env) {
     for (int i = 0; env[i] != NULL; i++) {
@@ -423,7 +423,7 @@ void x3d_ipc_spawn(char **args, char **env) {
   g_strfreev(new_env);
 }
 
-void x3d_ipc_spawn_terminal(const char *cmd_str) {
+void ipc_spawn_terminal(const char *cmd_str) {
   static const char *const terms[] = {
       "ptyxis", "kgx",  "gnome-terminal", "konsole", "alacritty",
       "kitty",  "foot", "xfce4-terminal", "xterm",   NULL};
@@ -440,24 +440,24 @@ void x3d_ipc_spawn_terminal(const char *cmd_str) {
     return;
   g_free(found_path);
 
-  char *env[] = {(char *)"X3D_EXEC=1", (char *)"X3D_GUI_TERM=1", NULL};
+  char *env[] = {(char *)"EXEC=1", (char *)"GTK_TERM=1", NULL};
   if (strcmp(found, "gnome-terminal") == 0 || strcmp(found, "ptyxis") == 0) {
     char *args[] = {(char *)found, (char *)"--",    (char *)"/bin/sh",
                     (char *)"-c",  (char *)cmd_str, NULL};
-    x3d_ipc_spawn(args, env);
+    ipc_spawn(args, env);
   } else if (strcmp(found, "xfce4-terminal") == 0) {
     gchar *xfce_cmd = g_strdup_printf("/bin/sh -c \"%s\"", cmd_str);
     char *args[] = {(char *)found, (char *)"-e", xfce_cmd, NULL};
-    x3d_ipc_spawn(args, env);
+    ipc_spawn(args, env);
     g_free(xfce_cmd);
   } else {
     char *args[] = {(char *)found, (char *)"-e",    (char *)"/bin/sh",
                     (char *)"-c",  (char *)cmd_str, NULL};
-    x3d_ipc_spawn(args, env);
+    ipc_spawn(args, env);
   }
 }
 
-gboolean x3d_ipc_is_tool_available(const char *bin_name,
+gboolean ipc_is_tool_available(const char *bin_name,
                                    const char *desktop_id) {
   gchar *bin = g_find_program_in_path(bin_name);
   if (bin) {
@@ -472,7 +472,7 @@ gboolean x3d_ipc_is_tool_available(const char *bin_name,
   return FALSE;
 }
 
-void x3d_ipc_launch_desktop_tool(const char *bin_name, const char *arg1,
+void ipc_launch_desktop_tool(const char *bin_name, const char *arg1,
                                  const char *desktop_id) {
   gchar *bin = g_find_program_in_path(bin_name);
   if (bin) {
@@ -494,9 +494,9 @@ void x3d_ipc_launch_desktop_tool(const char *bin_name, const char *arg1,
   }
 }
 
-/* ── User GUI Preferences (~/.config/x3d-toggle/gui.conf) ─────── */
+/* ── User Preferences (~/.config/x3d-toggle/gtk.conf) ─────── */
 
-void x3d_ipc_load_theme_prefs(X3dGuiThemePrefs *prefs) {
+void ipc_load_theme_prefs(ThemePrefs *prefs) {
   if (!prefs)
     return;
   prefs->theme_idx = 0;
@@ -506,7 +506,7 @@ void x3d_ipc_load_theme_prefs(X3dGuiThemePrefs *prefs) {
   prefs->update_interval_ms = 500;
 
   gchar *conf_path =
-      g_build_filename(g_get_user_config_dir(), "x3d-toggle", "gui.conf", NULL);
+      g_build_filename(g_get_user_config_dir(), "x3d-toggle", "gtk.conf", NULL);
   gchar *contents = NULL;
   if (g_file_get_contents(conf_path, &contents, NULL, NULL) && contents) {
     gchar **lines = g_strsplit(contents, "\n", -1);
@@ -542,7 +542,7 @@ void x3d_ipc_load_theme_prefs(X3dGuiThemePrefs *prefs) {
   g_free(conf_path);
 }
 
-gboolean x3d_ipc_save_theme_prefs(const X3dGuiThemePrefs *prefs) {
+gboolean ipc_save_theme_prefs(const ThemePrefs *prefs) {
   if (!prefs)
     return FALSE;
   static const char *const k_theme_ids[] = {"obsidian", "imperial", "lact",
@@ -555,7 +555,7 @@ gboolean x3d_ipc_save_theme_prefs(const X3dGuiThemePrefs *prefs) {
   gchar *conf_dir =
       g_build_filename(g_get_user_config_dir(), "x3d-toggle", NULL);
   if (g_mkdir_with_parents(conf_dir, 0755) == 0) {
-    gchar *conf_path = g_build_filename(conf_dir, "gui.conf", NULL);
+    gchar *conf_path = g_build_filename(conf_dir, "gtk.conf", NULL);
     gchar *body = g_strdup_printf(
         "THEME=%s\nCOLOR_IDX=%u\nFONT_IDX=%u\nFONT_SIZE=%d\n"
         "UPDATE_INTERVAL_MS=%u\n",

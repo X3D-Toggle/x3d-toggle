@@ -1,0 +1,27 @@
+{
+  "entries": [],
+  "inherits": [],
+  "exclude": [
+    "google-cloud-storage-fuse",
+    "google-cloud-storage-basics",
+    "building-data-apps",
+    "bigquery-data-transfer-service",
+    "dataform-bigquery",
+    "gcp-spark-troubleshooting",
+    "dbt-bigquery",
+    "gcp-spark-observability",
+    "notebook-guidance",
+    "gcp-data-pipelines",
+    "cloud-databases-onboarding",
+    "google-cloud-storage-bucket-architect",
+    "gcp-pipeline-resource-provisioning",
+    "discovering-gcp-data-assets",
+    "gcs-security-assessment",
+    "gcp-pipeline-orchestration",
+    "gcp-spark",
+    "gcp-dataflow",
+    "data-autocleaning",
+    "enforcing-resource-attribution"
+  ],
+  "include_only": []
+}
