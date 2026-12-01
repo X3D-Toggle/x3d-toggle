@@ -63,7 +63,7 @@ fi
 
 printf_step "${RELOAD} Syncing system identity and hardware permissions..."
 systemd-sysusers
-systemd-tmpfiles --create "/usr/lib/tmpfiles.d/x3d_toggle-tmpfiles.conf"
+systemd-tmpfiles --create "/usr/lib/tmpfiles.d/x3d-toggle-tmpfiles.conf"
 udevadm control --reload-rules
 udevadm trigger
 systemctl daemon-reload

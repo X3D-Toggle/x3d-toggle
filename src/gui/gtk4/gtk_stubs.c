@@ -1,20 +1,20 @@
 /* Quarantined Phase 6 Feature Addon Stubs Implementation
- * `gui_stubs.c`
+ * `gtk_stubs.c`
  */
 
-#include "gui_stubs.h"
+#include "gtk_stubs.h"
 #include <stdio.h>
 
-static X3dStubState g_stubs;
+static StubState g_stubs;
 static AdwToastOverlay *g_toast_overlay = NULL;
 static guint g_pinned_poll_id = 0;
-static GtkWidget *g_pinned_lbl_status = NULL;
+static gtkWIDGET *g_pinned_lbl_status = NULL;
 
-void x3d_stubs_set_toast_overlay(AdwToastOverlay *overlay) {
+void stubs_set_toast_overlay(AdwToastOverlay *overlay) {
   g_toast_overlay = overlay;
 }
 
-void x3d_stubs_toast(const char *msg) {
+void stubs_toast(const char *msg) {
   if (!g_toast_overlay || !msg)
     return;
   AdwToast *t = adw_toast_new(msg);
@@ -22,7 +22,7 @@ void x3d_stubs_toast(const char *msg) {
   adw_toast_overlay_add_toast(g_toast_overlay, t);
 }
 
-X3dStubState *x3d_stubs_get(void) { return &g_stubs; }
+StubState *stubs_get(void) { return &g_stubs; }
 
 static gboolean probe_systemd_boot_enabled(void) {
   gint exit_status = 1;
@@ -36,7 +36,7 @@ static gboolean probe_systemd_boot_enabled(void) {
   return FALSE;
 }
 
-void x3d_stubs_init(X3dGuiIpc *ipc) {
+void stubs_init(gtkIPC *ipc) {
   memset(&g_stubs, 0, sizeof(g_stubs));
 
   for (int i = 0; i < 64; i++)
@@ -55,14 +55,14 @@ void x3d_stubs_init(X3dGuiIpc *ipc) {
   g_ptr_array_add(g_stubs.saved_profiles, g_strdup("llm-compute"));
   g_ptr_array_add(g_stubs.saved_profiles, g_strdup("silent-desktop"));
 
-  x3d_stub_hysteresis_reset_defaults();
-  x3d_stub_network_addons_reset_defaults(ipc);
-  x3d_stub_kernel_addons_reset_defaults();
-  x3d_stub_kde_sni_reset_defaults();
-  x3d_stub_desktop_widgets_reset_defaults();
+  stub_hysteresis_reset_defaults();
+  stub_network_addons_reset_defaults(ipc);
+  stub_kernel_addons_reset_defaults();
+  stub_kde_sni_reset_defaults();
+  stub_desktop_widgets_reset_defaults();
 }
 
-void x3d_stubs_shutdown(void) {
+void stubs_shutdown(void) {
   if (g_pinned_poll_id != 0) {
     g_source_remove(g_pinned_poll_id);
     g_pinned_poll_id = 0;
@@ -81,33 +81,33 @@ void x3d_stubs_shutdown(void) {
   }
 }
 
-void x3d_stub_cpu_save_profile(GtkWindow *parent) {
+void stub_cpu_save_profile(gtkWINDOW *parent) {
   (void)parent;
-  x3d_stubs_toast("Stub: Save Profile queued for Phase 6 Profile Manager wiring");
+  stubs_toast("Stub: Save Profile queued for Phase 6 Profile Manager wiring");
 }
 
-void x3d_stub_cpu_load_profile(GtkWindow *parent) {
+void stub_cpu_load_profile(gtkWINDOW *parent) {
   (void)parent;
-  x3d_stubs_toast("Stub: Load Profile queued for Phase 6 Profile Manager wiring");
+  stubs_toast("Stub: Load Profile queued for Phase 6 Profile Manager wiring");
 }
 
-void x3d_stub_apply_dynamic_epp(gboolean enabled) {
+void stub_apply_dynamic_epp(gboolean enabled) {
   g_stubs.dynamic_epp_staged = enabled;
 }
 
-void x3d_stub_apply_floor_freq(void) {
-  x3d_stubs_toast(
+void stub_apply_floor_freq(void) {
+  stubs_toast(
       "Stub: Per-core amd_pstate_floor_freq staged (Phase 6 IPC pending)");
 }
 
-void x3d_stub_toggle_systemd_persistence(gboolean enabled) {
+void stub_toggle_systemd_persistence(gboolean enabled) {
   g_stubs.systemd_boot_persist = enabled;
-  x3d_stubs_toast(enabled
+  stubs_toast(enabled
                       ? "Stub: Systemd unit boot persistence -> ENABLED"
                       : "Stub: Systemd unit boot persistence -> DISABLED");
 }
 
-void x3d_stub_process_rule_add(const char *proc_name, const char *policy) {
+void stub_process_rule_add(const char *proc_name, const char *policy) {
   if (!proc_name || !proc_name[0] || !g_stubs.process_rules)
     return;
   g_ptr_array_add(g_stubs.process_rules,
@@ -115,13 +115,13 @@ void x3d_stub_process_rule_add(const char *proc_name, const char *policy) {
                                   policy ? policy : "Cache CCD"));
 }
 
-void x3d_stub_process_rule_remove(guint idx) {
+void stub_process_rule_remove(guint idx) {
   if (!g_stubs.process_rules || idx >= g_stubs.process_rules->len)
     return;
   g_ptr_array_remove_index(g_stubs.process_rules, idx);
 }
 
-void x3d_stub_profile_mgmt_action(const char *action,
+void stub_profile_mgmt_action(const char *action,
                                   const char *profile_name) {
   const char *name = (profile_name && profile_name[0]) ? profile_name : "default";
   if (g_strcmp0(action, "save") == 0 || g_strcmp0(action, "overwrite") == 0) {
@@ -144,11 +144,11 @@ void x3d_stub_profile_mgmt_action(const char *action,
   }
   gchar *msg = g_strdup_printf("Stub: Profile '%s' (%s) — Phase 6 IPC pending",
                                action ? action : "op", name);
-  x3d_stubs_toast(msg);
+  stubs_toast(msg);
   g_free(msg);
 }
 
-void x3d_stub_hysteresis_reset_defaults(void) {
+void stub_hysteresis_reset_defaults(void) {
   g_stubs.hyst_start_stop = 3;
   g_stubs.hyst_bearing = 50.0;
   g_stubs.hyst_up_threshold = 65;
@@ -157,14 +157,14 @@ void x3d_stub_hysteresis_reset_defaults(void) {
   g_stubs.hyst_sample_ms = 250;
 }
 
-void x3d_stub_hysteresis_apply(void) {
-  x3d_stubs_toast("Stub: Load / Polling Hysteresis parameters staged (Phase 6)");
+void stub_hysteresis_apply(void) {
+  stubs_toast("Stub: Load / Polling Hysteresis parameters staged (Phase 6)");
 }
 
-void x3d_stub_network_addons_reset_defaults(X3dGuiIpc *ipc) {
+void stub_network_addons_reset_defaults(gtkIPC *ipc) {
   (void)ipc;
   char cur[32] = {0};
-  if (!x3d_ipc_advanced_get("net.ipv4.tcp_congestion_control", cur,
+  if (!ipc_advanced_get("net.ipv4.tcp_congestion_control", cur,
                             sizeof(cur))) {
     snprintf(cur, sizeof(cur), "cubic");
   }
@@ -176,31 +176,31 @@ void x3d_stub_network_addons_reset_defaults(X3dGuiIpc *ipc) {
   g_stubs.tcp_5g_keepalive = FALSE;
 }
 
-void x3d_stub_network_addons_apply(void) {
+void stub_network_addons_apply(void) {
   /* Net-new TCP/buffer tunables stubbed for Phase 6 sysctl wiring */
 }
 
-void x3d_stub_kernel_addons_reset_defaults(void) {
+void stub_kernel_addons_reset_defaults(void) {
   g_stubs.pcie_aspm_idx = 0;
   g_stubs.cpu_dma_latency_guard = FALSE;
 }
 
-void x3d_stub_kernel_addons_apply(void) {
+void stub_kernel_addons_apply(void) {
   /* PCIe ASPM & /dev/cpu_dma_latency stubbed for Phase 6 daemon wiring */
 }
 
-void x3d_stub_kde_sni_reset_defaults(void) {
+void stub_kde_sni_reset_defaults(void) {
   g_stubs.kde_sni_enabled = FALSE;
   g_stubs.kde_sni_style_idx = 0;
   g_stubs.kde_sni_show_badge = TRUE;
   g_stubs.kde_sni_rich_tooltip = TRUE;
 }
 
-void x3d_stub_kde_sni_apply(void) {
-  x3d_stubs_toast("Stub: KDE6 SNI tray addon settings staged (Phase 6)");
+void stub_kde_sni_apply(void) {
+  stubs_toast("Stub: KDE6 SNI tray addon settings staged (Phase 6)");
 }
 
-void x3d_stub_desktop_widgets_reset_defaults(void) {
+void stub_desktop_widgets_reset_defaults(void) {
   g_stubs.widget_gtk_pinned = FALSE;
   g_stubs.widget_kde_plasmoid = FALSE;
   g_stubs.widget_mod_switcher = TRUE;
@@ -219,14 +219,14 @@ static gboolean pinned_desktop_poll_cb(gpointer data) {
   char vcache[32] = "N/A", dstate[32] = "STOPPED";
   char ccd0[32] = "N/A", ccd1[32] = "N/A";
   char ppt[64] = "N/A", tdc[64] = "N/A";
-  if (x3d_ipc_send("STATUS", resp, sizeof(resp)) == 0 && resp[0] &&
+  if (ipc_send("STATUS", resp, sizeof(resp)) == 0 && resp[0] &&
       strcmp(resp, "ERR") != 0) {
-    x3d_ipc_kv_get(resp, "VCACHE", '|', vcache, sizeof(vcache));
-    x3d_ipc_kv_get(resp, "DAEMON", '|', dstate, sizeof(dstate));
-    x3d_ipc_kv_get(resp, "CCD0", '|', ccd0, sizeof(ccd0));
-    x3d_ipc_kv_get(resp, "CCD1", '|', ccd1, sizeof(ccd1));
-    x3d_ipc_kv_get(resp, "PPT", '|', ppt, sizeof(ppt));
-    x3d_ipc_kv_get(resp, "TDC", '|', tdc, sizeof(tdc));
+    ipc_kv_get(resp, "VCACHE", '|', vcache, sizeof(vcache));
+    ipc_kv_get(resp, "DAEMON", '|', dstate, sizeof(dstate));
+    ipc_kv_get(resp, "CCD0", '|', ccd0, sizeof(ccd0));
+    ipc_kv_get(resp, "CCD1", '|', ccd1, sizeof(ccd1));
+    ipc_kv_get(resp, "PPT", '|', ppt, sizeof(ppt));
+    ipc_kv_get(resp, "TDC", '|', tdc, sizeof(tdc));
   }
 
   GString *s = g_string_new("<span font_family=\"monospace\">");
@@ -245,15 +245,15 @@ static gboolean pinned_desktop_poll_cb(gpointer data) {
   return G_SOURCE_CONTINUE;
 }
 
-static void on_pinned_mode_btn_clicked(GtkButton *btn, gpointer data) {
+static void on_pinned_mode_btn_clicked(gtkBUTTON *btn, gpointer data) {
   (void)btn;
   const char *mode = (const char *)data;
   char cmd[64];
   snprintf(cmd, sizeof(cmd), "SET_MODE %s", mode);
-  x3d_ipc_cmd_ok(cmd);
+  ipc_cmd_ok(cmd);
 }
 
-static gboolean on_pinned_win_close_req(GtkWindow *win, gpointer data) {
+static gboolean on_pinned_win_close_req(gtkWINDOW *win, gpointer data) {
   (void)win;
   (void)data;
   if (g_pinned_poll_id != 0) {
@@ -266,7 +266,7 @@ static gboolean on_pinned_win_close_req(GtkWindow *win, gpointer data) {
   return FALSE;
 }
 
-void x3d_stub_sync_pinned_window(GtkWindow *main_win, X3dGuiIpc *ipc) {
+void stub_sync_pinned_window(gtkWINDOW *main_win, gtkIPC *ipc) {
   (void)main_win;
   if (!g_stubs.widget_gtk_pinned) {
     if (g_pinned_poll_id != 0) {
@@ -287,22 +287,22 @@ void x3d_stub_sync_pinned_window(GtkWindow *main_win, X3dGuiIpc *ipc) {
     return;
   }
 
-  GtkWidget *win = gtk_window_new();
-  gtk_window_set_title(GTK_WINDOW(win), "X3D Pinned Desktop Widget");
+  gtkWIDGET *win = gtk_window_new();
+  gtk_window_set_title(GTK_WINDOW(win), "Pinned Desktop Widget");
   gtk_window_set_default_size(GTK_WINDOW(win), 320, -1);
   gtk_window_set_resizable(GTK_WINDOW(win), FALSE);
   gtk_window_set_decorated(GTK_WINDOW(win), FALSE);
 
-  GtkWidget *handle = gtk_window_handle_new();
-  GtkWidget *root = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
-  gtk_widget_add_css_class(root, "x3d-pinned-desktop");
+  gtkWIDGET *handle = gtk_window_handle_new();
+  gtkWIDGET *root = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+  gtk_widget_add_css_class(root, "pinned-desktop");
 
-  GtkWidget *hdr = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-  GtkWidget *title = gtk_label_new("X3D DESKTOP WIDGET (STUB)");
-  gtk_widget_add_css_class(title, "x3d-widget-title");
+  gtkWIDGET *hdr = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+  gtkWIDGET *title = gtk_label_new("DESKTOP WIDGET (STUB)");
+  gtk_widget_add_css_class(title, "widget-title");
   gtk_widget_set_hexpand(title, TRUE);
   gtk_label_set_xalign(GTK_LABEL(title), 0.0f);
-  GtkWidget *close_btn = gtk_button_new_with_label("×");
+  gtkWIDGET *close_btn = gtk_button_new_with_label("×");
   g_signal_connect_swapped(close_btn, "clicked",
                            G_CALLBACK(gtk_window_close), win);
   gtk_box_append(GTK_BOX(hdr), title);
@@ -310,18 +310,18 @@ void x3d_stub_sync_pinned_window(GtkWindow *main_win, X3dGuiIpc *ipc) {
   gtk_box_append(GTK_BOX(root), hdr);
 
   g_pinned_lbl_status = gtk_label_new("Polling...");
-  gtk_widget_add_css_class(g_pinned_lbl_status, "x3d-value");
+  gtk_widget_add_css_class(g_pinned_lbl_status, "value");
   gtk_label_set_xalign(GTK_LABEL(g_pinned_lbl_status), 0.0f);
   gtk_box_append(GTK_BOX(root), g_pinned_lbl_status);
 
   if (g_stubs.widget_mod_switcher) {
-    GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    gtkWIDGET *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     gtk_box_set_homogeneous(GTK_BOX(row), TRUE);
     static const char *const modes[] = {"cache", "frequency", "dual", "auto"};
     static const char *const labels[] = {"Cache", "Freq", "Dual", "Auto"};
     for (int i = 0; i < 4; i++) {
-      GtkWidget *b = gtk_button_new_with_label(labels[i]);
-      gtk_widget_add_css_class(b, "x3d-toggle-pill");
+      gtkWIDGET *b = gtk_button_new_with_label(labels[i]);
+      gtk_widget_add_css_class(b, "toggle-pill");
       g_signal_connect(b, "clicked", G_CALLBACK(on_pinned_mode_btn_clicked),
                        (gpointer)modes[i]);
       gtk_box_append(GTK_BOX(row), b);
@@ -340,36 +340,36 @@ void x3d_stub_sync_pinned_window(GtkWindow *main_win, X3dGuiIpc *ipc) {
   gtk_window_present(GTK_WINDOW(win));
 }
 
-void x3d_stub_desktop_widgets_apply(GtkWindow *main_win, X3dGuiIpc *ipc) {
-  x3d_stub_sync_pinned_window(main_win, ipc);
+void stub_desktop_widgets_apply(gtkWINDOW *main_win, gtkIPC *ipc) {
+  stub_sync_pinned_window(main_win, ipc);
   if (g_stubs.widget_kde_plasmoid) {
-    x3d_stubs_toast("Stub: KDE6 Plasmoid registration queued for Phase 6 "
+    stubs_toast("Stub: KDE6 Plasmoid registration queued for Phase 6 "
                     "(kdialog addon / kpackagetool6)");
   } else {
-    x3d_stubs_toast("Desktop Widget pathways updated");
+    stubs_toast("Desktop Widget pathways updated");
   }
 }
 
-void x3d_stub_toggle_latency_timer(gboolean enabled) {
+void stub_toggle_latency_timer(gboolean enabled) {
   g_stubs.audit_latency_timer = enabled;
-  x3d_stubs_toast(
+  stubs_toast(
       enabled ? "Stub: Switching Latency Timer armed (Phase 6 backend pending)"
               : "Stub: Switching Latency Timer disarmed");
 }
 
-gchar *x3d_stub_run_dry_run_simulation(const X3dGuiIpc *ipc,
+gchar *stub_run_dry_run_simulation(const gtkIPC *ipc,
                                        const char *target_action) {
   char resp[1024] = {0};
   char vcache[32] = "N/A", dstate[32] = "STOPPED", drv[32] = "N/A",
        epp[32] = "N/A";
   const char *ipc_s = "SOCKET OFFLINE";
-  if (x3d_ipc_send("STATUS", resp, sizeof(resp)) == 0 && resp[0] &&
+  if (ipc_send("STATUS", resp, sizeof(resp)) == 0 && resp[0] &&
       strcmp(resp, "ERR") != 0) {
     ipc_s = "SOCKET ONLINE";
-    x3d_ipc_kv_get(resp, "VCACHE", '|', vcache, sizeof(vcache));
-    x3d_ipc_kv_get(resp, "DAEMON", '|', dstate, sizeof(dstate));
-    x3d_ipc_kv_get(resp, "DRIVER", '|', drv, sizeof(drv));
-    x3d_ipc_kv_get(resp, "EPP", '|', epp, sizeof(epp));
+    ipc_kv_get(resp, "VCACHE", '|', vcache, sizeof(vcache));
+    ipc_kv_get(resp, "DAEMON", '|', dstate, sizeof(dstate));
+    ipc_kv_get(resp, "DRIVER", '|', drv, sizeof(drv));
+    ipc_kv_get(resp, "EPP", '|', epp, sizeof(epp));
   }
   return g_strdup_printf(
       "[DRY RUN SIMULATION — NO SYSFS / CGROUP WRITES COMMITTED]\n"
@@ -381,10 +381,10 @@ gchar *x3d_stub_run_dry_run_simulation(const X3dGuiIpc *ipc,
       "Capabilities    : 0x%06llx\n"
       "Validation      : PASS (Stub — full dry-run validator scheduled in Phase 6)\n",
       target_action ? target_action : "mode cache", vcache, dstate, ipc_s, drv,
-      epp, (unsigned long long)x3d_gui_ipc_get_caps(ipc));
+      epp, (unsigned long long)ipc_get_caps(ipc));
 }
 
-void x3d_stub_emergency_override_execute(X3dGuiIpc *ipc) {
+void stub_emergency_override_execute(gtkIPC *ipc) {
   (void)ipc;
   if (g_stubs.saved_profiles)
     g_ptr_array_set_size(g_stubs.saved_profiles, 0);
@@ -392,8 +392,8 @@ void x3d_stub_emergency_override_execute(X3dGuiIpc *ipc) {
     g_ptr_array_set_size(g_stubs.process_rules, 0);
 
   char *args[] = {(char *)"/usr/bin/x3d-toggle", (char *)"reset", NULL};
-  x3d_ipc_spawn(args, NULL);
-  x3d_stubs_toast(
+  ipc_spawn(args, NULL);
+  stubs_toast(
       "EMERGENCY OVERRIDE executed: driver control restored & profiles cleared");
 }
 

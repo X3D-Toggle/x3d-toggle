@@ -60,35 +60,47 @@ export SRC_CLI      ?= $(SRC)/cli
 export SRC_IPC      ?= $(SRC)
 export SRC_POLLING  ?= $(SRC_DAEMON)/polling
 export SRC_BPF      ?= $(SRC_DAEMON)/bpf
+export SRC_QT6      ?= $(SRC)/gui/qt6
+export QT6_BUILD    ?= $(SRC_QT6)/build
+export SRC_GTK4     ?= $(SRC)/gui/gtk4
 
 NAME_CLI         = x3d-toggle
 NAME_DAEMON      = x3d-daemon
 NAME_WRAPPER     = x3d-run
 NAME_GUI         = x3d-gui
+NAME_GTK         = x3d-gtk
 
 DIR_BUILD        = build
 TARGET_CLI       = $(BIN)/$(NAME_CLI)
 TARGET_DAEMON    = $(BIN)/$(NAME_DAEMON)
 TARGET_WRAPPER   = $(BIN)/$(NAME_WRAPPER)
-TARGET_GUI_BIN   = $(BIN)/$(NAME_GUI)
-TARGET_GUI_RES   = $(DIR_BUILD)/x3d-gui-resources.c
+TARGET_QT6_BIN   = $(BIN)/$(NAME_GUI)
+TARGET_GTK_BIN   = $(BIN)/$(NAME_GTK)
+TARGET_GTK_RES   = $(DIR_BUILD)/x3d-gtk-resources.c
 TARGET_CCD       = $(DIR_BUILD)/ccd.c $(DIR_BUILD)/ccd.h
 TARGET_UI        = $(DIR_BUILD)/xui.c $(DIR_BUILD)/xui.h
 TARGET_FRAMEWORK = $(DIR_BUILD)/.framework_synced
 TARGET_CONFIG    = $(DIR_BUILD)/config.h
 
+HAS_QT6         := $(shell command -v cmake >/dev/null 2>&1 && pkg-config --exists Qt6Widgets 2>/dev/null && [ -f $(SRC_QT6)/CMakeLists.txt ] && echo 1 || echo 0)
+ifeq ($(HAS_QT6),1)
+OPT_QT6_TARGET   = $(TARGET_QT6_BIN)
+else
+OPT_QT6_TARGET   =
+endif
+
 HAS_GTK4        := $(shell pkg-config --exists gtk4 libadwaita-1 gio-unix-2.0 2>/dev/null && echo 1 || echo 0)
 GTK4_PKG_CFLAGS  = $(shell pkg-config --cflags gtk4 libadwaita-1 gio-unix-2.0 2>/dev/null)
 GTK4_PKG_LIBS    = $(shell pkg-config --libs gtk4 libadwaita-1 gio-unix-2.0 2>/dev/null)
-GTK4_CFLAGS      = -Wall -O2 -Wextra -Werror=implicit-function-declaration -Ibuild -Iinclude -Isrc/gtk4 -Isrc/gtk4/pages -Isrc/gtk4/popups -DGUI_BUILD -DLIBC_NO_BOOTSTRAP
-SRCS_GTK4        = $(wildcard $(SRC)/gtk4/*.c) \
-                   $(wildcard $(SRC)/gtk4/pages/*.c) \
-                   $(wildcard $(SRC)/gtk4/popups/*.c)
+GTK4_CFLAGS      = -Wall -O2 -Wextra -Werror=implicit-function-declaration -Ibuild -Iinclude -I$(SRC_GTK4) -I$(SRC_GTK4)/pages -I$(SRC_GTK4)/popups -DGUI_BUILD -DLIBC_NO_BOOTSTRAP
+SRCS_GTK4        = $(wildcard $(SRC_GTK4)/*.c) \
+                   $(wildcard $(SRC_GTK4)/pages/*.c) \
+                   $(wildcard $(SRC_GTK4)/popups/*.c)
 SRCS_GTK4_DEPS   = $(SRC)/libc.c $(SRC)/worker.c $(DIR_BUILD)/xui.c $(SRC)/error.c $(SRC_CLI)/misc.c
 ifeq ($(HAS_GTK4),1)
-OPT_GUI_TARGET   = $(TARGET_GUI_BIN)
+OPT_GTK_TARGET   = $(TARGET_GTK_BIN)
 else
-OPT_GUI_TARGET   =
+OPT_GTK_TARGET   =
 endif
 
 SRCS_CORE       = $(DIR_BUILD)/xui.c \
@@ -148,11 +160,11 @@ DEST_SYSUSERS   = $(DESTDIR)$(SYS_SYSUSERS)
 DEST_TMPFILES   = $(DESTDIR)$(SYS_TMPFILES)
 DEST_APPS       = $(DESTDIR)$(USR_APPS)
 DEST_PIXMAPS    = $(DESTDIR)$(USR_PIXMAPS)
-DEST_FONTS          = $(DESTDIR)$(USR_FONTS)
+DEST_FONTS      = $(DESTDIR)$(USR_FONTS)
 
 SRCS_WRAPPER    = $(SRC)/run.c $(SRC)/status.c $(SRCS_CORE)
 
-.PHONY: all clean uninstall purge prep build install framework setup deploy gui kdialog
+.PHONY: all clean uninstall purge prep build install framework setup deploy gui gtk qt6 kdialog
 
 all: build
 
@@ -167,16 +179,24 @@ $(DIR_BUILD)/bpf.o: $(SRC_BPF)/bpf.c $(TARGET_FRAMEWORK) | prep
 	$(CC) $(CFLAGS) $(USER_CFLAGS) -g -target bpf -c $< -o $@
 
 $(TARGET_UI) $(TARGET_CCD) $(TARGET_CONFIG): $(TARGET_FRAMEWORK)
-build: $(TARGET_CLI) $(TARGET_DAEMON) $(TARGET_WRAPPER) $(DIR_BUILD)/bpf.o $(OPT_GUI_TARGET)
+build: $(TARGET_CLI) $(TARGET_DAEMON) $(TARGET_WRAPPER) $(DIR_BUILD)/bpf.o $(OPT_QT6_TARGET) $(OPT_GTK_TARGET)
 	@if [ -n "$$SUDO_USER" ] && [ "$$SUDO_USER" != "root" ]; then \
-		chown -R "$$SUDO_USER:$$(id -gn "$$SUDO_USER")" $(BIN) $(DIR_BUILD) 2>/dev/null || true; \
+		chown -R "$$SUDO_USER:$$(id -gn "$$SUDO_USER")" $(BIN) $(DIR_BUILD) $(QT6_BUILD) 2>/dev/null || true; \
 	fi
 
-$(TARGET_GUI_RES): $(SRC)/gtk4/x3d-toggle-gui.gresource.xml $(wildcard $(SRC)/gtk4/*.ui) $(wildcard $(SRC)/gtk4/*.css) | prep
-	glib-compile-resources --sourcedir=$(SRC)/gtk4 --generate-source --target=$(TARGET_GUI_RES) $(SRC)/gtk4/x3d-toggle-gui.gresource.xml
+$(TARGET_QT6_BIN): $(SRC_QT6)/CMakeLists.txt $(wildcard $(SRC_QT6)/src/*.cpp) $(wildcard $(SRC_QT6)/src/*.hpp) | prep
+	cmake -B $(QT6_BUILD) -S $(SRC_QT6) \
+		-DCMAKE_BUILD_TYPE=None \
+		-DCMAKE_INSTALL_PREFIX=$(USR) \
+		-Wno-author
+	cmake --build $(QT6_BUILD)
+	install -m755 $(QT6_BUILD)/$(NAME_GUI) $(TARGET_QT6_BIN)
 
-$(TARGET_GUI_BIN): $(SRCS_GTK4) $(SRCS_GTK4_DEPS) $(TARGET_GUI_RES) $(TARGET_UI) $(TARGET_CONFIG) $(TARGET_FRAMEWORK)
-	$(CC) $(GTK4_PKG_CFLAGS) $(GTK4_CFLAGS) $(SRCS_GTK4) $(TARGET_GUI_RES) $(SRCS_GTK4_DEPS) -o $(TARGET_GUI_BIN) $(GTK4_PKG_LIBS) -lm
+$(TARGET_GTK_RES): $(SRC_GTK4)/x3d-toggle-gtk.gresource.xml $(wildcard $(SRC_GTK4)/*.ui) $(wildcard $(SRC_GTK4)/*.css) | prep
+	glib-compile-resources --sourcedir=$(SRC_GTK4) --generate-source --target=$(TARGET_GTK_RES) $(SRC_GTK4)/x3d-toggle-gtk.gresource.xml
+
+$(TARGET_GTK_BIN): $(SRCS_GTK4) $(SRCS_GTK4_DEPS) $(TARGET_GTK_RES) $(TARGET_UI) $(TARGET_CONFIG) $(TARGET_FRAMEWORK)
+	$(CC) $(GTK4_PKG_CFLAGS) $(GTK4_CFLAGS) $(SRCS_GTK4) $(TARGET_GTK_RES) $(SRCS_GTK4_DEPS) -o $(TARGET_GTK_BIN) $(GTK4_PKG_LIBS) -lm
 
 $(TARGET_CLI): $(SRCS_CLI) $(SRCS_GUI) $(TARGET_UI) $(TARGET_CCD) $(TARGET_FRAMEWORK)
 	$(CC) $(CFLAGS) $(USER_CFLAGS) $(CLI) $(INCLUDES) $(SRCS_CLI) $(SRCS_GUI) -o $(TARGET_CLI) $(LIBS)
@@ -190,8 +210,12 @@ $(TARGET_WRAPPER): $(SRCS_WRAPPER) $(TARGET_UI) $(TARGET_CCD) $(TARGET_FRAMEWORK
 prep:
 	mkdir -p bin $(DIR_BUILD)
 
+qt6: $(TARGET_QT6_BIN)
+
+gtk: $(TARGET_GTK_BIN)
+
 gui: build
-	X3D_EXEC=1 sh ./scripts/framework/gui.sh
+	X3D_EXEC=1 sh ./scripts/framework/gtk.sh
 
 kdialog: build
 	X3D_EXEC=1 sh ./scripts/framework/kdialog.sh
@@ -237,16 +261,16 @@ install: build
 	install -m644 packaging/x3d-toggle.service $(DEST_SYSTEMD)/x3d-toggle.service
 
 	install -dm755 $(DEST_SYSUSERS)
-	install -m644 packaging/sysusers.conf $(DEST_SYSUSERS)/x3d_toggle-sysusers.conf
+	install -m644 packaging/sysusers.conf $(DEST_SYSUSERS)/x3d-toggle-sysusers.conf
 
 	install -dm755 $(DEST_TMPFILES)
-	install -m644 packaging/tmpfiles.conf $(DEST_TMPFILES)/x3d_toggle-tmpfiles.conf
+	install -m644 packaging/tmpfiles.conf $(DEST_TMPFILES)/x3d-toggle-tmpfiles.conf
 
 	install -dm755 $(DEST_UDEV)
-	install -m644 packaging/sysfs.rules $(DEST_UDEV)/99-x3d_toggle-sysfs.rules
+	install -m644 packaging/sysfs.rules $(DEST_UDEV)/99-x3d-toggle-sysfs.rules
 
 	install -dm755 $(DEST_POLKIT)
-	install -m644 packaging/50-x3d_toggle-service.rules $(DEST_POLKIT)/50-x3d_toggle-service.rules
+	install -m644 packaging/50-x3d-toggle-service.rules $(DEST_POLKIT)/50-x3d-toggle-service.rules
 
 	install -dm755 $(DEST_POLKIT_ACTIONS)
 	install -m644 packaging/org.x3d_toggle.debug.policy $(DEST_POLKIT_ACTIONS)/org.x3d_toggle.debug.policy
@@ -282,7 +306,7 @@ install: build
 		command -v systemd-sysusers >/dev/null 2>&1 || { echo "Error: 'systemd-sysusers' not found; cannot create system users/groups." >&2; exit 1; }; \
 		systemd-sysusers || { echo "Error: systemd-sysusers failed." >&2; exit 1; }; \
 		command -v systemd-tmpfiles >/dev/null 2>&1 || { echo "Error: 'systemd-tmpfiles' not found; cannot create tmpfiles entries." >&2; exit 1; }; \
-		systemd-tmpfiles --create $(DEST_TMPFILES)/x3d_toggle-tmpfiles.conf || { echo "Error: systemd-tmpfiles --create failed for $(DEST_TMPFILES)/x3d_toggle-tmpfiles.conf." >&2; exit 1; }; \
+		systemd-tmpfiles --create $(DEST_TMPFILES)/x3d-toggle-tmpfiles.conf || { echo "Error: systemd-tmpfiles --create failed for $(DEST_TMPFILES)/x3d-toggle-tmpfiles.conf." >&2; exit 1; }; \
 		chown -R x3d-toggle:x3d-toggle $(DESTDIR)$(VAR_LOG); \
 		chmod 2775 $(DESTDIR)$(VAR_LOG) $(DEST_LOGS) $(DEST_AUDITS) $(DEST_DUMPS); \
 		systemctl daemon-reload; \
@@ -299,7 +323,7 @@ setup:
 	./setup.sh
 
 clean:
-	rm -rf $(BIN) $(DIR_BUILD)
+	rm -rf $(BIN) $(DIR_BUILD) $(QT6_BUILD)
 	mkdir -p $(BIN) $(DIR_BUILD)
 	@if [ -n "$$SUDO_USER" ] && [ "$$SUDO_USER" != "root" ]; then \
 		chown -R "$$SUDO_USER:$$(id -gn "$$SUDO_USER")" $(BIN) $(DIR_BUILD) 2>/dev/null || true; \
@@ -311,8 +335,11 @@ uninstall:
 	-systemctl reset-failed x3d-toggle.service 2>/dev/null || true
 	-killall -q -9 x3d-daemon
 	-killall -q -9 x3d-gui
+	-killall -q -9 x3d-gtk
 	-killall -q -9 bin/x3d-gui
+	-killall -q -9 bin/x3d-gtk
 	-killall -q -9 /usr/bin/x3d-gui
+	-killall -q -9 /usr/bin/x3d-gtk
 
 	rm -f $(DEST_RUN)/x3d-toggle.ipc
 	rm -f $(DEST_RUN)/x3d-toggle.pid
@@ -326,14 +353,15 @@ uninstall:
 	rm -f $(DEST_BIN)/x3d-daemon
 	rm -f $(DEST_BIN)/x3d-run
 	rm -f $(DEST_BIN)/x3d-gui
+	rm -f $(DEST_BIN)/x3d-gtk
 	rm -f $(DEST_BIN)/x3d-toggle-kdialog
 	rm -f $(DEST_BIN)/x3d
-	rm -f $(DEST_SYSUSERS)/x3d_toggle-sysusers.conf
-	rm -f $(DEST_TMPFILES)/x3d_toggle-tmpfiles.conf
+	rm -f $(DEST_SYSUSERS)/x3d-toggle-sysusers.conf
+	rm -f $(DEST_TMPFILES)/x3d-toggle-tmpfiles.conf
 	rm -f $(DEST_TMPFILES)/x3d-toggle.conf
 	rm -f $(DEST_SYSTEMD)/x3d-toggle.service
-	rm -f $(DEST_UDEV)/99-x3d_toggle-sysfs.rules
-	rm -f $(DEST_POLKIT)/50-x3d_toggle-service.rules
+	rm -f $(DEST_UDEV)/99-x3d-toggle-sysfs.rules
+	rm -f $(DEST_POLKIT)/50-x3d-toggle-service.rules
 	rm -f $(DEST_POLKIT_ACTIONS)/org.x3d_toggle.debug.policy
 	rm -f $(DEST_UDEV)/99-x3d-toggle.rules
 	rm -f $(DESTDIR)$(ETC)/udev/rules.d/99-x3d-irq.rules
@@ -352,6 +380,7 @@ uninstall:
 	ACTUAL_USER="$${SUDO_USER:-$$USER}"; \
 	USER_HOME=$$(getent passwd "$$ACTUAL_USER" | cut -d: -f6); \
 	rm -f "$$USER_HOME/.local/bin/x3d-gui"; \
+	rm -f "$$USER_HOME/.local/bin/x3d-gtk"; \
 	rm -f "$$USER_HOME/.local/bin/x3d-toggle-kdialog"; \
 	rm -f "$$USER_HOME/.local/share/applications/x3d-toggle.desktop"; \
 	rm -f "$$USER_HOME/.local/share/applications/x3d-toggle-kdialog.desktop"; \

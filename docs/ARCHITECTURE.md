@@ -6,7 +6,7 @@
 
 * Pure POSIX C implementation for backend
 * Modular Structure
-  * Achieved by Model-View-Controller Hierarchy
+  * Achieved by vertical Model-View-Controller Hierarchy
 * Policy of Least Privilege (udev via MAC)
 * Mode switching is automated via Daemon which compliments the native CPPC
     driver
@@ -18,65 +18,107 @@
   * XUI - CLI environment
   * Logging Ability
 * UNIX Domain Socket for IPC
+* Polkit for fallback conditions
 
 ```text
 x3d-toggle-main
-├── assets
-│   ├── amd.svg
-│   ├── ryzen.jpeg
-│   ├── ryzen.jpg
-│   ├── ryzenlogo.svg
-│   ├── ryzen.svg
+├── assets /
+│   ├── x3d-amd.svg
+│   ├── x3d-ryzen.jpeg
+│   ├── x3d-ryzen.jpg
+│   ├── x3d-ryzenlogo.svg
+│   ├── x3d-ryzen.svg
 │   ├── x3d-toggle.jpg
 │   ├── x3d-toggle.png
-│   └── x3d-toggle.svg
-├── bin (Compiled Binaries)
-│   ├── x3d-daemon
-│   ├── x3d-gui (Optional GTK4/libadwaita Frontend; packaged in x3d-toggle-gui)
-│   ├── x3d-run
-│   └── x3d-toggle
-├── build (Build Artifacts)
-│   ├── bpf.h
+│   ├── x3d-hero.png
+│   ├── x3d-toggle.svg
+│   └── fonts /
+│       ├── Cinzel-VariableFont_wght.ttf
+│       ├── Inter-Italic-VariableFont_opsz,wght.ttf       
+│       ├── Inter-VariableFont_opsz,wght.ttf
+│       └── ShareTechMono-Regular.ttf
+│
+├── bin / * .gitignore individual files              # Compiled Binaries
+│   ├── x3d-daemon                                        Daemon (Controller) Binary
+│   ├── x3d-toggle-gui                                    GTK/Qt6 Frontend Binary (optional + conflict check)
+│   ├── x3d-toggle-kdialog                                KDialog Frontend Binary (optional)
+│   ├── x3d-toggle-zenity                                 Zenity Frontend Binary (optional)             
+│   ├── x3d-toggle-run                                    Runner Binary
+│   ├── x3d-toggle                                        Toggle Binary
+│   └── x3d-toggle-web                                    Web Interface Binary (optional)
+│   
+├── build / * .gitignore individual files            # Build / Generated Artifacts
 │   ├── bpf.o
+│   ├── bpf.skel.h
+│   ├── bpf.skel.c
+│   ├── bpf.skel.lo
 │   ├── ccd.c
 │   ├── ccd.h
 │   ├── config.h
+│   ├── server.json
 │   ├── daemon.conf
 │   ├── irq_rules.stamp
-│   ├── vmlinux.h
-│   ├── xui.c
-│   └── xui.h
-├── CODE_OF_CONDUCT.md
-├── compile_commands.json
-├── config
-│   ├── games.conf
+│   ├── vmlinux.h                                    # Ensure -Ibuild is passed 
+│   ├── tokens.json                                  # XUI Token
+│   ├── gtk_resources.c
+│   ├── xui.c                                        # Preloaded/compiled into base x3d-toggle CLI & shared by frontends
+│   ├── frontends /
+│   │   ├── xui.json                                 # Generated from webserver.sh (symlinked to staged file in webserver/core)
+│   │   ├── xui.h                                    # Core XUI abstraction
+│   │   ├── gtk /                                    # Out-of-tree GTK4 build objects
+│   │   └── qt6 /                                    # Out-of-tree Qt6 CMake build dir
+│   │
+│   └── tarballs /                                    # Compiled Tarballs and source archives
+│   
+├── config /                                          # Daemon Default Configurations (/etc/x3d-toggle.d/)
+│   ├── games.conf
 │   ├── irq.conf
+│   ├── networking.conf
+│   ├── advanced.conf
 │   └── settings.conf
-├── CONTRIBUTING.md
-├── deploy.sh
-├── dev
-│   ├── dev-install.sh
-│   ├── dev-README.md
-│   ├── dev-uninstall.sh
-│   ├── logging
-│   │   ├── audits
-│   │   ├── coredump
-│   │   └── logs
-│   ├── sandbox //future implementation
-│   │   └── ide-install.json
-│   └── toolsets
-│       └── codeql
+│   
+├── extras /   
+│   ├── dev /                                         # Developer Environment (optional)
+│   │   ├── dev-install.sh
+│   │   ├── dev-README.md
+│   │   ├── dev-uninstall.sh
+│   │   ├── logging /   .gitignore individual files   # Journaling and Auditing Dumps
+│   │   │   ├── audits /
+│   │   │   ├── coredump /
+│   │   │   └── logs /
+│   │   │
+│   │   ├── sandbox /                                 # Sandboxed Installation Environment (optional)
+│   │   │   └── ide-install.json
+│   │   │
+│   │   └── sdk /                                     # [NEW] x3d-toggle.pc.in, IPC protocol docs
+│   │    
+│   ├── stubs /                                       # [NEW] Toolkit-agnostic Phase 6 stubs & dry-run harness
+│   │    └──  stubs_core.c / stubs_core.h
+│   │
+│   └── toolsets /                                    # Toolbox - assortment of developer toolsets
+│       ├── archive.sh
+│       ├── coredump.sh
+│       ├── debug.sh
+│       ├── linter.sh
+│       ├── reset.sh
+│       ├── rotate.sh
+│       ├── networking.sh
+│       └── codeql /    .gitignore folder
 │           ├── codeql-config.yml
 │           └── install-deps.sh
-├── docs
+│    
+├── docs /                                            # Documentation Vault
 │   ├── ARCHITECTURE.md
 │   ├── CHANGELOG.md
 │   ├── DISCLAIMER
+│   ├── LAYOUT.md
 │   ├── ROADMAP.md
-│   ├── SCRATCHPAD.md
+│   ├── SCRATCHPAD.md   .gitignore file
 │   ├── x3d-toggle.1
 │   └── x3d-toggle.1.md
-├── include
+│
+├── include /                                         # Public & Core Headers
+│   ├── aod.h
 │   ├── ccd.h -> ../build/ccd.h
 │   ├── cli.h
 │   ├── cppc.h
@@ -84,93 +126,253 @@ x3d-toggle-main
 │   ├── error.h
 │   ├── games.h
 │   ├── ipc.h
+│   ├── ipc_proto.h
 │   ├── irq.h
 │   ├── libc.h
 │   ├── misc.h
 │   ├── modes.h
 │   ├── scheduler.h
+│   ├── server.h
 │   ├── status.h
 │   ├── systemd.h
+│   ├── sysfs.h
 │   └── xui.h -> ../build/xui.h
-├── install.sh
-├── LICENSE
-├── Makefile
-├── meson.build
-├── packaging
-│   ├── 50-x3d_toggle-service.rules
+│   
+├── packaging /                                       # System Integration
+│   ├── 50-x3d-service.rules
+│   ├── org.x3d.debug.policy  
 │   ├── PKGBUILD
 │   ├── sysfs.rules
 │   ├── sysusers.conf
 │   ├── tmpfiles.conf
 │   ├── x3d-toggle.desktop
-│   └── x3d-toggle.service
-├── README.md
-├── scripts
-│   ├── framework
-│   │   ├── assets.sh
-│   │   ├── ccd.sh
-│   │   ├── config.sh
-│   │   ├── ebpftool.sh
-│   │   ├── framework.sh
-│   │   ├── gui.sh
-│   │   ├── irq.sh
-│   │   ├── policies.sh
-│   │   └── xui.sh
-│   └── tools
-│       ├── archive.sh
-│       ├── coredump.sh
-│       ├── debug.sh
-│       ├── linter.sh
-│       ├── reset.sh
-│       └── rotate.sh
-├── setup.sh
-├── src
-│   ├── affinity.c
-│   ├── cli
+│   ├── x3d-toggle.install           
+│   ├── x3d-toggle-web.service
+│   ├── x3d-toggle.service
+│   
+├── framework /                                       # Scripts to build and generate aspects of program
+│   ├── assets.sh
+│   ├── ccd.sh
+│   ├── config.sh
+│   ├── ebpftool.sh
+│   ├── framework.sh                                  # Master Orchestator of Scripts
+│   ├── kdialog.sh
+│   ├── qt6.sh
+│   ├── gtk.sh
+│   ├── webserver.sh
+│   ├── irq.sh
+│   ├── policies.sh
+│   └── xui.sh
+│      
+├── src /
+│   ├── core /                                        # Freestanding Model Backend
+│   │   ├── aod.c
+│   │   ├── affinity.c
+│   │   ├── error.c
+│   │   ├── games.c
+│   │   ├── irq.c
+│   │   ├── libc.c
+│   │   ├── scheduler.c
+│   │   ├── status.c
+│   │   ├── stress.c
+│   │   ├── sysfs.c
+│   │   └── systemd.c
+│   │   
+│   ├── cli /                                         # Command Line Interface Base
 │   │   ├── cli.c
-│   │   ├── dialog.c
-│   │   └── misc.c
-│   ├── daemon
-│   │   ├── bpf
-│   │   │   ├── bpf.c
-│   │   │   ├── bpf.h -> ../../../build/bpf.h
-│   │   │   ├── bpf-user.c
-│   │   │   ├── bpf-user.h
-│   │   │   └── vmlinux.h
+│   │   ├── dialog.c                                  (might be depreciated or replace as linker for xui tokens)
+│   │   ├── misc.c
+│   │   ├── toggle.c
+│   │   └── run.c
+│   │   
+│   ├── ipc /                                         # Privilege Elevation Subsystem
+│   │   ├── socket.c                                      (UNIX domain socket)
+│   │   ├── transport.c                                   (layer/fallback)
+│   │   └── worker.c                                      (unified IPC client)
+│   │   
+│   ├── runtime /                                     # Automation Daemon Backend
+│   │   ├── engine
+│   │   │   ├── bpf /
+│   │   │   │   ├── bpf.{c,h}                             -> ../../../../framework/ebpftool.sh
+│   │   │   │   ├── bpf-user.{c,h}                    # Uses -Ibuild from bpf.skel.h
+│   │   │   │   └── vmlinux.h
+│   │   │   │ 
+│   │   │   ├── polling /
+│   │   │   │   └── polling.{c,h}
+│   │   │   │
+│   │   │   ├── cppc.c
+│   │   │   ├── modes.c
+│   │   │   └── steam.h
+│   │   │       
 │   │   ├── config.c
-│   │   ├── cppc.c
-│   │   ├── daemon.c
-│   │   ├── diag.c
-│   │   ├── modes.c
-│   │   ├── polling
-│   │   │   ├── polling.c
-│   │   │   └── polling.h
-│   │   └── steam.h
-│   ├── error.c
-│   ├── games.c
-│   ├── gtk4
-│   │   ├── gui.c
-│   │   ├── gui_controller.c / gui_controller.h
-│   │   ├── gui_model.c / gui_model.h
-│   │   ├── gui_popups.c / gui_popups.h
-│   │   ├── gui_stubs.c / gui_stubs.h
-│   │   ├── gui_view.c / gui_view.h
-│   │   ├── gui_widgets.c / gui_widgets.h
-│   │   ├── stubs.c
-│   │   ├── theme.css / theme-imperial.css / theme-lact.css / theme-adaptive.css
-│   │   ├── x3d-toggle-gui.gresource.xml
-│   │   └── x3d-toggle.ui
-│   ├── irq.c
-│   ├── libc.c
-│   ├── run.c
-│   ├── scheduler.c
-│   ├── socket.c
-│   ├── status.c
-│   ├── stress.c
-│   ├── sysfs.c
-│   ├── systemd.c
-│   ├── toggle.c
-│   └── worker.c
+│   │   ├── service.c
+│   │   ├── server.c                    # Headless CLI backend server- UNIX socket
+│   │   └── diagnostics.c
+│   │   
+│   └── frontend /
+│       ├── common /
+│       │   ├── model.{c,h}
+│       │   ├── cards /
+│       │   │   ├── cards.{c,h}
+│       │   │   ├── card_switcher.{c,h}
+│       │   │   ├── card_gpu.c                        # GPU Dashboard
+│       │   │   ├── card_cpu.c                        # CPU Dashboard / Hardware Status
+│       │   │   ├── card_irq_top.c                    # Pinning / Affinity Topology Map
+│       │   │   ├── card_aod.c                        # AOD-WMI Interface
+│       │   │   ├── card_status.c                     # Daemon Service Status
+│       │   │   ├── card_system.c                     # System Profile
+│       │   │   ├── card_about.c                      # Program and Author Information
+│       │   │   ├── card_modes.c                      # Manual CCD Hardware Mode Control
+│       │   │   ├── card_vectors.c                    # IRQ Vector Control
+│       │   │   ├── card_cpu_top.c                    # CCD / Die Topology Map
+│       │   │   ├── card_verification.c               # Live IRQ / CCD Readout
+│       │   │   ├── card_behavior.c                   # Daemon Service Behavior Settings
+│       │   │   ├── card_lifecycles.c                 # Daemon Service Lifecycle Modes
+│       │   │   ├── card_networking.c                 # Network / Server Settings
+│       │   │   ├── card_hysteresis.c                 # Load / Poling Hysteresis Logic
+│       │   │   ├── card_kernel.c                     # Kernel Settings
+│       │   │   ├── card_clang.c                      # Clang Static Analysis
+│       │   │   ├── card_valgrind.c                   # Valgrind Runtime Analsys
+│       │   │   ├── card_cppcheck.c                   # Bug Hunter  
+│       │   │   ├── card_logger.c                     # Journal Maintenance/Rotation Settings/Audits
+│       │   │   ├── card_games.c                      # Game Detection Profile Management
+│       │   │   ├── card_manager.c                    # System Process Profile / Snapshot Management
+│       │   │   ├── card_interface.c                  # Theme Manager
+│       │   │   └── card_options.c                    # Widgets / SNI +conflict check
+│       │   │
+│       │   ├── buttons.{c,h}                         # Reset, External, Systemd Unit / Service Boot Persistence, Advanced Options, Developer Options, UI Override
+│       │   │
+│       │   └── xui_adapter.{c,h}                     # XUI frontend for CLI (Standard base package)
+│       │
+│       ├── gtk4 /                                    # GTK4 Frontend Package (Optional)
+│       │   ├── core /                                # Toolkit-agnostic C views/controllers (api_headers.h + xui_adapter.h)
+│       │   │   ├── gtk.c
+│       │   │   ├── controller.{c,h}
+│       │   │   ├── popups.{c,h}
+│       │   │   ├── linker.{c,h}
+│       │   │   ├── viewer.{c,h}
+│       │   │   ├── detached.{c,h}
+│       │   │   ├── widgets.{c,h}
+│       │   │   └── gtk_stubs.c (only if needed)
+│       │   │
+│       │   ├── api /                                 # ONLY dir allowed to include gtk4/adwaita/glib headers
+│       │   │   ├── api_headers.h                     # Pure C opaque facade API (stdlib headers only)
+│       │   │   ├── api_gtk4.c                        # App lifecycle, windows, toasts, timers, CSS, signals
+│       │   │   ├── api_widgets.c                     # Widget builders
+│       │   │   └── api_popups.c                      # Dialogs + optional zenity 
+│       │   │   
+│       │   ├── pages /
+│       │   │   ├── pg_config.{c,h}
+│       │   │   ├── pg_cpu.{c,h}
+│       │   │   ├── pg_service.{c,h}
+│       │   │   ├── pg_dashboard.{c,h}
+│       │   │   ├── pg_dev.{c,h}
+│       │   │   ├── pg_extras.{c,h}
+│       │   │   ├── pg_gpu.{c,h}
+│       │   │   ├── pg_profile.{c,h}
+│       │   │   ├── pg_thread.{c,h}
+│       │   │   └── pg_widgets.{c,h}
+│       │   │
+│       │   ├── popups /
+│       │   │   ├── baselines.{c,h}
+│       │   │   ├── docs.{c,h}
+│       │   │   ├── profiles.{c,h}
+│       │   │   ├── style.{c,h}
+│       │   │   └── topology.{c,h}
+│       │   │
+│       │   └── resources/           
+│       │       ├── theme.css 
+│       │       ├── theme_imperial.css
+│       │       ├── theme_lact.css
+│       │       ├── theme_adaptive.css
+│       │       ├── gtk.gresource.xml
+│       │       └── x3d-toggle.ui
+│       │
+│       ├── qt6/                                      # KDE/Plasma Qt6 Frontend (Generated from build/qt6/)
+│       │   ├── lib/
+│       │   │   ├── main.cpp
+│       │   │   ├── qt_controller.cpp
+│       │   │   ├── qt_controller.hpp
+│       │   │   ├── qt_view.cpp
+│       │   │   ├── qt_view.hpp
+│       │   │   ├── qt_widgets.cpp                    # [NEW] Universal formatter parsing common/{cards,buttons}/ natively
+│       │   │   └── qt_widgets.hpp
+│       │   │
+│       │   ├── pages/                                # [NEW] page containers mounting common/{cards,buttons}/ via qt_widgets.hpp
+│       │   │   ├── pg_config.cpp
+│       │   │   ├── pg_config.hpp
+│       │   │   ├── pg_cpu.cpp
+│       │   │   ├── pg_cpu.hpp
+│       │   │   ├── pg_service.cpp
+│       │   │   ├── pg_service.hpp
+│       │   │   ├── pg_dashboard.cpp
+│       │   │   ├── pg_dashboard.hpp
+│       │   │   ├── pg_dev.cpp
+│       │   │   ├── pg_dev.hpp
+│       │   │   ├── pg_extras.cpp
+│       │   │   ├── pg_extras.hpp
+│       │   │   ├── pg_gpu.cpp
+│       │   │   ├── pg_gpu.hpp
+│       │   │   ├── pg_profile.cpp
+│       │   │   ├── pg_profile.hpp
+│       │   │   ├── pg_thread.cpp
+│       │   │   ├── pg_thread.hpp
+│       │   │   ├── pg_widgets.cpp
+│       │   │   └── pg_widgets.hpp
+│       │   │
+│       │   ├── popups/                               # [NEW] Modular Qt6 dialogs mirroring gtk4/popups/
+│       │   │   ├── baselines.cpp
+│       │   │   ├── baselines.hpp
+│       │   │   ├── docs.cpp
+│       │   │   ├── docs.hpp
+│       │   │   ├── profiles.cpp
+│       │   │   ├── profiles.hpp
+│       │   │   ├── style.cpp
+│       │   │   ├── style.hpp
+│       │   │   ├── topology.cpp
+│       │   │   └── topology.hpp
+│       │   │
+│       │   └── CMakeLists.txt
+│       │
+│       ├── kdialog/                                  # Optional KDE/Plasma KDialog helper
+│       │   ├── x3d-toggle-kdialog.desktop
+│       │   ├── qt_kdialog.cpp
+│       │   └── qt_kdialog.hpp
+│       │
+│       ├── zenity/                                   # Optional Non-KDE Zenity helper (Pure C)
+│       │   ├── x3d-toggle-zenity.desktop
+│       │   ├── gtk_zenity.c
+│       │   └── gtk_zenity.h
+│       │
+│       └── webserver/                                # Pure-Go //go:embed Web Server, zero cgo
+│           ├── go.mod
+│           ├── cmd/
+│           │   └── x3d-toggle-web/
+│           │       └── main.go                       # Thin CLI/server bootstrapper ONLY
+│           ├── web/                                  # [NEW] Embedded static frontend assets (//go:embed)
+│           │   ├── embed.go
+│           │   ├── index.html
+│           │   ├── app.css
+│           │   └── app.js
+│           └── core/
+│               ├── tokens.go                         # Uses //go:embed xui.json
+│               ├── xui.json                          # * .gitignore file (staged from build/xui.json by framework/webserver.sh)
+│               ├── http/                             # [NEW] HTTP route handlers, JSON API & SSE telemetry stream
+│               │   ├── router.go
+│               │   ├── handlers.go
+│               │   └── sse.go
+│               └── translation/                      # Direct UNIX socket + /usr/bin/x3d-toggle Polkit fallback              
+│   
+├── CODE_OF_CONDUCT.md
+├── compile_commands.json
+├── CONTRIBUTING.md
+├── deploy.sh
+├── install.sh
+├── LICENSE
+├── Makefile
+├── meson.build
+├── README.md
+├── setup.sh
 └── uninstall.sh
 ```
     
@@ -178,22 +380,26 @@ x3d-toggle-main
 
 #### **1. Backend (Model)**
 
-The Backend handles all raw interactions with the Linux kernel via the `amd-x3d-vcache` sysfs nodes. It consists of the `x3d-daemon` (which uses eBPF for zero-latency process detection) and low-level shell scripts for the final hardware write-ops.
+  * The Backend handles all raw interactions with the Linux kernel via the `amd-x3d-vcache` sysfs nodes. It consists of the `x3d-daemon` (which uses eBPF for zero-latency process detection) and utilizing UNIX socket and `sysfs.c` for the final hardware write-ops.
 
 #### **2. Conductor / Daemon (Controller)**
 
-The daemon acts as the centralized brain (Controller). It listens for local IPC requests from frontends and monitors system heuristics (via `src/daemon/polling/`) or BPF events. It decides when to swap CCD priority based on detected "Gaming" vs "Compute" intents.
+  *The daemon acts as the centralized brain (Controller). It listens for local IPC requests from frontends and monitors system heuristics (via `src/runtime/engine/polling/`) or BPF events. It decides when to swap CCD priority based on detected "Gaming" vs "Compute" intents.
 
 #### **3. Failsafe & Emergency Restoration**
 
-A critical safety layer implemented in `sysfs.c` and enforced by `systemd.c` and `error.c`. If the daemon crashes or encounters terminal hardware state loss, an **async-signal-safe** routine forces the CPU back to "Balanced/Auto" mode using low-level syscalls.
+  * A critical safety layer implemented in `sysfs.c` and enforced by `systemd.c` and `error.c`. If the daemon crashes or encounters terminal hardware state loss, an **async-signal-safe** routine forces the CPU back to "Balanced/Auto" mode using low-level syscalls.
 
 #### **4. XUI (Shared View Layer)**
 
-A unique feature of V2 is the **XUI** system. To ensure that the CLI, Daemon, and future WebUI all speak the same "visual language," the UI tokens (icons, colors, and step-formatting) are defined once in `x3d-xui.sh`. During compilation, these are injected into shared C headers and source files.
+  * A unique feature of V2 is the **XUI** system. To ensure that the CLI, Daemon, and future WebUI all speak the same "visual language," the UI tokens (icons, colors, and step-formatting) are defined once in `xui.sh`. During compilation, these are injected into shared C headers and source files and the `webserver.sh` transforms/stages the artifacts for Go.
 
 #### **5. Frontend (View)**
 
-Frontends are modular and interchangeable. The primary `x3d-toggle` CLI routes commands through an IPC socket (`socket.c`) to the active daemon, ensuring that manual overrides are handled gracefully and persistently.
+  * Frontends are modular and interchangeable. The primary `x3d-toggle` CLI routes commands through an IPC socket (`socket.c`) to the active daemon, ensuring that manual overrides are handled gracefully and persistently.
+
+#### **6. God-File Mode**
+
+  * DISABLED!
 
 #### **Copyright ©️ 2026 Pyrotiger - License: GPLv3**

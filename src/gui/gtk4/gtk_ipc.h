@@ -1,12 +1,12 @@
 /* GTK4 Frontend Core IPC Transport & Global Capability Layer
- * `gui_ipc.h`
+ * `gtk_ipc.h`
  * Pure UNIX domain socket transport to x3d-daemon, global capability flags
  * (X3D_CAP_*), reactive GObject state, and desktop process launchers.
  * Strictly zero GTK widget dependencies.
  */
 
-#ifndef X3D_GUI_IPC_H
-#define X3D_GUI_IPC_H
+#ifndef GTK_IPC_H
+#define GTK_IPC_H
 
 #include "../../build/config.h"
 #include "../../include/aod.h"
@@ -36,15 +36,15 @@
 #endif
 
 /* Global Capability Aliases mapped directly to daemon-probed CAP_* bits */
-#define X3D_CAP_DYNAMIC_EPP   CAP_DYNAMIC_EPP
-#define X3D_CAP_FLOOR_FREQ    CAP_FLOOR_FREQ
-#define X3D_CAP_PREFCORE_RANK CAP_PREFCORE_RANK
-#define X3D_CAP_TCP_CONG      CAP_TCP_CONG
-#define X3D_CAP_PCIE_ASPM     CAP_PCIE_ASPM
-#define X3D_CAP_CPU_DMA_LAT   CAP_CPU_DMA_LAT
+#define CAP_DYNAMIC_EPP   CAP_DYNAMIC_EPP
+#define CAP_FLOOR_FREQ    CAP_FLOOR_FREQ
+#define CAP_PREFCORE_RANK CAP_PREFCORE_RANK
+#define CAP_TCP_CONG      CAP_TCP_CONG
+#define CAP_PCIE_ASPM     CAP_PCIE_ASPM
+#define CAP_CPU_DMA_LAT   CAP_CPU_DMA_LAT
 
-#define X3D_TYPE_GUI_IPC (x3d_gui_ipc_get_type())
-G_DECLARE_FINAL_TYPE(X3dGuiIpc, x3d_gui_ipc, X3D, GUI_IPC, GObject)
+#define TYPE_GTK_IPC (ipc_get_type())
+G_DECLARE_FINAL_TYPE(gtkIPC, gtk_ipc, X3D, GTK_IPC, GObject)
 
 typedef struct {
   guint theme_idx; /* 0=Obsidian, 1=Imperial, 2=LACT, 3=Light, 4=Dark, 5=System */
@@ -52,55 +52,55 @@ typedef struct {
   guint font_idx;  /* 0=Theme Default, 1..4=Font overrides */
   int font_size_pt;
   guint update_interval_ms; /* 250..5000 ms (default 500) */
-} X3dGuiThemePrefs;
+}ThemePrefs;
 
-X3dGuiIpc *x3d_gui_ipc_new(void);
+gtkIPC *ipc_new(void);
 
 /* GObject Reactive Property Accessors */
-uint64_t x3d_gui_ipc_get_caps(const X3dGuiIpc *self);
-void x3d_gui_ipc_set_caps(X3dGuiIpc *self, uint64_t caps);
-gboolean x3d_gui_ipc_get_force_unsupported(const X3dGuiIpc *self);
-void x3d_gui_ipc_set_force_unsupported(X3dGuiIpc *self, gboolean force);
-gboolean x3d_gui_ipc_get_adv_enabled(const X3dGuiIpc *self);
-void x3d_gui_ipc_set_adv_enabled(X3dGuiIpc *self, gboolean enabled);
-gboolean x3d_gui_ipc_get_dev_enabled(const X3dGuiIpc *self);
-void x3d_gui_ipc_set_dev_enabled(X3dGuiIpc *self, gboolean enabled);
-gboolean x3d_gui_ipc_get_aod_supported(const X3dGuiIpc *self);
-void x3d_gui_ipc_set_aod_supported(X3dGuiIpc *self, gboolean supported);
-gboolean x3d_gui_ipc_get_aod_reboot_pending(const X3dGuiIpc *self);
-void x3d_gui_ipc_set_aod_reboot_pending(X3dGuiIpc *self, gboolean pending);
-guint x3d_gui_ipc_get_update_interval_ms(const X3dGuiIpc *self);
-void x3d_gui_ipc_set_update_interval_ms(X3dGuiIpc *self, guint ms);
-gboolean x3d_gui_ipc_has_cap(const X3dGuiIpc *self, uint64_t cap_mask);
+uint64_t ipc_get_caps(const gtkIPC *self);
+void ipc_set_caps(gtkIPC *self, uint64_t caps);
+gboolean ipc_get_force_unsupported(const gtkIPC *self);
+void ipc_set_force_unsupported(gtkIPC *self, gboolean force);
+gboolean ipc_get_adv_enabled(const gtkIPC *self);
+void ipc_set_adv_enabled(gtkIPC *self, gboolean enabled);
+gboolean ipc_get_dev_enabled(const gtkIPC *self);
+void ipc_set_dev_enabled(gtkIPC *self, gboolean enabled);
+gboolean ipc_get_aod_supported(const gtkIPC *self);
+void ipc_set_aod_supported(gtkIPC *self, gboolean supported);
+gboolean ipc_get_aod_reboot_pending(const gtkIPC *self);
+void ipc_set_aod_reboot_pending(gtkIPC *self, gboolean pending);
+guint ipc_get_update_interval_ms(const gtkIPC *self);
+void ipc_set_update_interval_ms(gtkIPC *self, guint ms);
+gboolean ipc_has_cap(const gtkIPC *self, uint64_t cap_mask);
 
 /* Core UNIX Socket IPC Transport & Framing */
-int x3d_ipc_send(const char *cmd, char *resp, size_t resp_len);
-gboolean x3d_ipc_cmd_ok(const char *cmd);
-gboolean x3d_ipc_kv_get(const char *haystack, const char *key, char sep,
+int ipc_send(const char *cmd, char *resp, size_t resp_len);
+gboolean ipc_cmd_ok(const char *cmd);
+gboolean ipc_kv_get(const char *haystack, const char *key, char sep,
                         char *out, size_t out_sz);
-const char *x3d_ipc_config_get(const char *key);
-gboolean x3d_ipc_config_set(const char *key, const char *value);
-gboolean x3d_ipc_advanced_get(const char *sysctl_key, char *out, size_t out_sz);
-gboolean x3d_ipc_advanced_set(const char *sysctl_key, const char *value);
-void x3d_ipc_read_aod_live(AodLiveStats *out);
+const char *ipc_config_get(const char *key);
+gboolean ipc_config_set(const char *key, const char *value);
+gboolean ipc_advanced_get(const char *sysctl_key, char *out, size_t out_sz);
+gboolean ipc_advanced_set(const char *sysctl_key, const char *value);
+void ipc_read_aod_live(AodLiveStats *out);
 
 /* Shared Topology IPC Helper (used by CPU, Thread Settings & Popups) */
-int x3d_ipc_read_topology_masks(char *cache_out, size_t cache_sz,
+int ipc_read_topology_masks(char *cache_out, size_t cache_sz,
                                 char *freq_out, size_t freq_sz,
                                 int *ccd1_start, int *total_cores);
-int x3d_ipc_read_topology(char *mask_out, size_t mask_sz, int *ccd1_start,
+int ipc_read_topology(char *mask_out, size_t mask_sz, int *ccd1_start,
                           int *total_cores);
 
 /* Desktop-Session Process & Tool Launchers */
-void x3d_ipc_spawn(char **args, char **env);
-void x3d_ipc_spawn_terminal(const char *cmd_str);
-gboolean x3d_ipc_is_tool_available(const char *bin_name,
+void ipc_spawn(char **args, char **env);
+void ipc_spawn_terminal(const char *cmd_str);
+gboolean ipc_is_tool_available(const char *bin_name,
                                    const char *desktop_id);
-void x3d_ipc_launch_desktop_tool(const char *bin_name, const char *arg1,
+void ipc_launch_desktop_tool(const char *bin_name, const char *arg1,
                                  const char *desktop_id);
 
-/* User GUI Preferences (~/.config/x3d-toggle/gui.conf) */
-void x3d_ipc_load_theme_prefs(X3dGuiThemePrefs *prefs);
-gboolean x3d_ipc_save_theme_prefs(const X3dGuiThemePrefs *prefs);
+/* User Preferences (~/.config/x3d-toggle/gtk.conf) */
+void ipc_load_theme_prefs(ThemePrefs *prefs);
+gboolean ipc_save_theme_prefs(const ThemePrefs *prefs);
 
-#endif /* X3D_GUI_IPC_H */
+#endif /* GTK_IPC_H */

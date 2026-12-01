@@ -1,9 +1,9 @@
-ACTION=="add|bind", SUBSYSTEM=="platform", DRIVER=="amd_x3d_vcache", ENV{SYSTEMD_IN_INITRD}!="1", RUN+="/usr/bin/systemd-tmpfiles --create /usr/lib/tmpfiles.d/x3d_toggle-tmpfiles.conf"
-ACTION=="add|bind", SUBSYSTEM=="wmi", DRIVER=="amd-wmi-aod", ENV{SYSTEMD_IN_INITRD}!="1", RUN+="/usr/bin/systemd-tmpfiles --create /usr/lib/tmpfiles.d/x3d_toggle-tmpfiles.conf"
-ACTION=="add|bind", SUBSYSTEM=="wmi", DRIVER=="amd-aod-wmi", ENV{SYSTEMD_IN_INITRD}!="1", RUN+="/usr/bin/systemd-tmpfiles --create /usr/lib/tmpfiles.d/x3d_toggle-tmpfiles.conf"
+ACTION=="add|bind", SUBSYSTEM=="platform", DRIVER=="amd_x3d_vcache", ENV{SYSTEMD_IN_INITRD}!="1", RUN+="/usr/bin/systemd-tmpfiles --create /usr/lib/tmpfiles.d/x3d-toggle-tmpfiles.conf"
+ACTION=="add|bind", SUBSYSTEM=="wmi", DRIVER=="amd-wmi-aod", ENV{SYSTEMD_IN_INITRD}!="1", RUN+="/usr/bin/systemd-tmpfiles --create /usr/lib/tmpfiles.d/x3d-toggle-tmpfiles.conf"
+ACTION=="add|bind", SUBSYSTEM=="wmi", DRIVER=="amd-aod-wmi", ENV{SYSTEMD_IN_INITRD}!="1", RUN+="/usr/bin/systemd-tmpfiles --create /usr/lib/tmpfiles.d/x3d-toggle-tmpfiles.conf"
 
 ## Udev rule for the X3D Toggle Project
-## `sysfs.rules` installs to `/usr/lib/udev/rules.d/99-x3d_toggle-sysfs.rules`
+## `sysfs.rules` installs to `/usr/lib/udev/rules.d/99-x3d-toggle-sysfs.rules`
 ## Dynamically re-applies group ownership and permissions to the amd_x3d_mode 
 ## sysfs attributes whenever the amd_x3d_vcache driver is re-bound or probed,
 ## ensuring seamless backend execution without breaking DAC isolation limits.

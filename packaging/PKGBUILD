@@ -1,11 +1,11 @@
 # Maintainer: Pyrotiger <65628850+pyrotiger@users.noreply.github.com>
 
 pkgbase=x3d-toggle
-pkgname=('x3d-toggle' 'x3d-toggle-gui')
-pkgver=2.1.1
+pkgname=('x3d-toggle-common' 'x3d-toggle' 'x3d-toggle-gtk')
+pkgver=2.2.0
 pkgrel=1
 arch=('x86_64')
-url="https://github.com/X3D-Toggle/x3d-toggle-main"
+url="https://github.com/X3D-Toggle/x3d-toggle"
 license=('GPL-3.0-or-later')
 makedepends=(
     'clang'
@@ -15,17 +15,20 @@ makedepends=(
     'libbpf'
     'pkgconf'
     'glib2-devel'
+    'cmake'
+    'qt6-base'
     'gtk4'
     'libadwaita'
 )
 # Do not strip bpf.o or the custom -nostdlib binaries
 options=('!strip' '!lto')
 
-source=("${pkgbase}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
-sha256sums=('a7a3424b3a6c2519b1c3dca7e2ada88e25b598f54b2aaccce5d01144e4513e90')
+source=("${pkgbase}-${pkgver}.tar.gz")
+# source=("${pkgbase}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
+sha256sums=('0e58677e5447101de305ebff48e8b9893dc6d96c23ce95d33cbe2b82a46a6359')
 
 build() {
-    cd "${srcdir}/x3d-toggle-main-${pkgver}"
+    cd "${srcdir}/${pkgbase}-${pkgver}"
 
     # The core CLI/daemon/eBPF targets use -nostdlib and custom syscall wrappers;
     # clear makepkg's fortified/stack-protector flags for the core make build.
@@ -34,11 +37,18 @@ build() {
     env -u CFLAGS -u CPPFLAGS -u LDFLAGS make framework
     env -u CFLAGS -u CPPFLAGS -u LDFLAGS make build SKIP_FRAMEWORK=1
 
-    # Build the GTK4/libadwaita frontend (bin/x3d-gui)
-    X3D_EXEC=1 sh ./scripts/framework/gui.sh
+    # Build the GTK4/libadwaita frontend (bin/x3d-gtk)
+    # X3D_EXEC=1 sh ./scripts/framework/gtk.sh
+
+    # Build the Qt6/KDE Plasma frontend (src/gui/qt6/build)
+    cmake -B src/gui/qt6/build -S src/gui/qt6 \
+        -DCMAKE_BUILD_TYPE=None \
+        -DCMAKE_INSTALL_PREFIX=/usr \
+        -Wno-dev
+    cmake --build src/gui/qt6/build
 }
 
-package_x3d-toggle() {
+package_x3d-toggle-common() {
     pkgdesc="AMD Ryzen X3D V-Cache CCD priority optimizer daemon and CLI (POSIX C / eBPF)"
     depends=(
         'glibc'
@@ -46,7 +56,8 @@ package_x3d-toggle() {
         'systemd-libs'
     )
     optdepends=(
-        'x3d-toggle-gui: GTK4/libadwaita desktop dashboard'
+        'x3d-toggle: Qt6/KDE Plasma desktop dashboard'
+        'x3d-toggle-gtk: GTK4/libadwaita desktop dashboard'
         'polkit: Passwordless x3d-toggle group service control'
         'ethtool: NIC IRQ coalescing tuning'
         'gzip: Diagnostic session log archiving'
@@ -61,11 +72,11 @@ package_x3d-toggle() {
     )
     install="x3d-toggle.install"
 
-    cd "${srcdir}/x3d-toggle-main-${pkgver}"
+    cd "${srcdir}/${pkgbase}-${pkgver}"
 
     env -u CFLAGS -u CPPFLAGS -u LDFLAGS make DESTDIR="${pkgdir}" USR="/usr" install
 
-    # Desktop entry and icons belong to x3d-toggle-gui
+    # Desktop entry and icons belong to the GUI packages
     rm -rf "${pkgdir}/usr/share/applications" "${pkgdir}/usr/share/pixmaps" "${pkgdir}/usr/share/icons"
 
     # Remove build-directory path reference so $srcdir is not embedded in the package
@@ -74,21 +85,49 @@ package_x3d-toggle() {
     install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
 }
 
-package_x3d-toggle-gui() {
-    pkgdesc="GTK4/libadwaita desktop dashboard for X3D Toggle"
+package_x3d-toggle() {
+    pkgdesc="Qt6/KDE Plasma desktop dashboard for X3D Toggle"
     depends=(
-        "x3d-toggle=${pkgver}-${pkgrel}"
-        'gtk4'
-        'libadwaita'
+        "x3d-toggle-common=${pkgver}-${pkgrel}"
+        'qt6-base'
+        'hicolor-icon-theme'
     )
     optdepends=(
         'lact: AMD GPU clocks, voltages, power limits, and fan curves'
         'corectrl: Application-specific AMD GPU performance profiles'
     )
+    provides=('x3d-toggle-gui')
+    conflicts=('x3d-toggle-gtk' 'x3d-toggle-gui')
+    replaces=('x3d-toggle-gui')
 
-    cd "${srcdir}/x3d-toggle-main-${pkgver}"
+    cd "${srcdir}/${pkgbase}-${pkgver}"
 
-    install -Dm755 bin/x3d-gui "${pkgdir}/usr/bin/x3d-gui"
+    DESTDIR="${pkgdir}" cmake --install src/gui/qt6/build
+    install -Dm644 packaging/x3d-toggle.desktop "${pkgdir}/usr/share/applications/x3d-toggle.desktop"
+    install -Dm644 assets/x3d-toggle.jpg "${pkgdir}/usr/share/pixmaps/x3d-toggle.jpg"
+    install -Dm644 assets/x3d-toggle.png "${pkgdir}/usr/share/pixmaps/x3d-toggle.png"
+    install -Dm644 assets/x3d-toggle.svg "${pkgdir}/usr/share/icons/hicolor/scalable/apps/x3d-toggle.svg"
+    install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+}
+
+package_x3d-toggle-gtk() {
+    pkgdesc="GTK4/libadwaita desktop dashboard for X3D Toggle"
+    depends=(
+        "x3d-toggle-common=${pkgver}-${pkgrel}"
+        'gtk4'
+        'libadwaita'
+        'hicolor-icon-theme'
+    )
+    optdepends=(
+        'lact: AMD GPU clocks, voltages, power limits, and fan curves'
+        'corectrl: Application-specific AMD GPU performance profiles'
+    )
+    provides=("x3d-toggle=${pkgver}-${pkgrel}" 'x3d-toggle-gui')
+    conflicts=('x3d-toggle' 'x3d-toggle-gui')
+
+    cd "${srcdir}/${pkgbase}-${pkgver}"
+
+    install -Dm755 bin/x3d-gtk "${pkgdir}/usr/bin/x3d-gtk"
     install -Dm644 packaging/x3d-toggle.desktop "${pkgdir}/usr/share/applications/x3d-toggle.desktop"
     install -Dm644 assets/x3d-toggle.jpg "${pkgdir}/usr/share/pixmaps/x3d-toggle.jpg"
     install -Dm644 assets/x3d-toggle.png "${pkgdir}/usr/share/pixmaps/x3d-toggle.png"

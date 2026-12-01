@@ -117,7 +117,7 @@ X3D_GUI_BUILT=0
 if [ "$DEPLOY_MODE" = "full" ] || [ "$DEPLOY_MODE" = "standard" ] || [ "$INTERACTIVE" -eq 1 ]; then
     if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists gtk4 libadwaita-1 gio-unix-2.0; then
         run_logged "🖥️  Phase 4: Compiling and installing GTK4 Desktop Dashboard..." \
-            env X3D_EXEC=1 SUDO_USER="$ACTUAL_USER" sh "$_l_dir_root/scripts/framework/gui.sh"
+            env X3D_EXEC=1 SUDO_USER="$ACTUAL_USER" sh "$_l_dir_root/scripts/framework/gtk.sh"
         X3D_GUI_BUILT=1
     else
         printf_step "⚠️  Phase 4: GTK4/libadwaita headers not found — skipping optional GUI build."

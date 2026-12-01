@@ -36,11 +36,12 @@ dev/logging/audits/*
 *.pkg.tar.xz
 packaging/src/
 packaging/pkg/
-packaging/x3d-toggle-main/
+packaging/x3d-toggle/
 packaging/*.tar.gz
 src/gtk4/x3d-gui-resources.c
 
 SCRATCHPAD.md
+docs/SCRATCHPAD.md
 
 compile_commands.json
 .cache/
@@ -51,3 +52,4 @@ compile_commands.json
 *~
 .directory
 *.kate-swp
+/vendor/

@@ -1,17 +1,17 @@
 /* Global App-Level Signal Handlers Implementation
- * `gui_handler.c`
+ * `gtk_handler.c`
  */
 
-#include "gui_handler.h"
-#include "gui_linker.h"
-#include "gui_stubs.h"
+#include "gtk_handler.h"
+#include "gtk_linker.h"
+#include "gtk_stubs.h"
 #include <string.h>
 
-void x3d_gui_handler_on_dirty_notify(GObject *obj, GParamSpec *pspec,
+void handler_on_dirty_notify(GObject *obj, GParamSpec *pspec,
                                      gpointer data) {
   (void)obj;
   (void)pspec;
-  x3d_gui_frame_sync_global_cta((X3dGuiFrame *)data);
+  frame_sync_global_cta((X3DgtkFrame *)data);
 }
 
 static gboolean reset_global_apply_lbl_cb(gpointer data) {
@@ -22,83 +22,83 @@ static gboolean reset_global_apply_lbl_cb(gpointer data) {
 }
 
 static void on_global_apply_clicked(GtkButton *btn, gpointer data) {
-  X3dGuiFrame *f = (X3dGuiFrame *)data;
+  X3DgtkFrame *f = (X3DgtkFrame *)data;
   const X3dPageModule *mod =
-      gui_linker_find_page(x3d_gui_frame_get_current_page(f));
+      linker_find_page(frame_get_current_page(f));
   if (!mod)
     return;
   gboolean all_ok = mod->apply_all ? mod->apply_all() : TRUE;
   gtk_button_set_label(btn, all_ok ? "Applied!" : "Failed");
   g_timeout_add(1200, reset_global_apply_lbl_cb, g_object_ref(btn));
-  x3d_gui_frame_sync_global_cta(f);
+  frame_sync_global_cta(f);
 }
 
 static void on_global_cancel_clicked(GtkButton *btn, gpointer data) {
   (void)btn;
-  X3dGuiFrame *f = (X3dGuiFrame *)data;
+  X3DgtkFrame *f = (X3DgtkFrame *)data;
   const X3dPageModule *mod =
-      gui_linker_find_page(x3d_gui_frame_get_current_page(f));
+      linker_find_page(frame_get_current_page(f));
   if (mod && mod->cancel_all)
     mod->cancel_all();
-  x3d_gui_frame_sync_global_cta(f);
+  frame_sync_global_cta(f);
 }
 
 static void on_global_default_clicked(GtkButton *btn, gpointer data) {
   (void)btn;
-  X3dGuiFrame *f = (X3dGuiFrame *)data;
+  X3DgtkFrame *f = (X3DgtkFrame *)data;
   const X3dPageModule *mod =
-      gui_linker_find_page(x3d_gui_frame_get_current_page(f));
+      linker_find_page(frame_get_current_page(f));
   if (mod && mod->default_all)
     mod->default_all();
-  x3d_gui_frame_sync_global_cta(f);
+  frame_sync_global_cta(f);
 }
 
 static void on_sidebar_row_selected(GtkListBox *lb, GtkListBoxRow *row,
                                     gpointer data) {
   (void)lb;
-  X3dGuiFrame *f = (X3dGuiFrame *)data;
-  if (x3d_gui_frame_is_suppressing_nav(f) || !row)
+  X3DgtkFrame *f = (X3DgtkFrame *)data;
+  if (frame_is_suppressing_nav(f) || !row)
     return;
   const char *id = gtk_widget_get_name(GTK_WIDGET(row));
   if (!id || !id[0])
     return;
-  x3d_gui_frame_request_navigate(f, id, FALSE);
+  frame_request_navigate(f, id, FALSE);
 }
 
 static void on_win_close_guard_resp(AdwAlertDialog *dlg, const char *resp,
                                     gpointer data) {
   (void)dlg;
-  X3dGuiFrame *f = (X3dGuiFrame *)data;
-  X3dGuiView *view = x3d_gui_frame_get_view(f);
+  X3DgtkFrame *f = (X3DgtkFrame *)data;
+  X3DgtkView *view = frame_get_view(f);
   const X3dPageModule *mod =
-      gui_linker_find_page(x3d_gui_frame_get_current_page(f));
+      linker_find_page(frame_get_current_page(f));
 
   if (g_strcmp0(resp, "save") == 0) {
     gboolean all_ok = (mod && mod->apply_all) ? mod->apply_all() : TRUE;
     if (all_ok) {
-      x3d_gui_frame_set_force_closing(f, TRUE);
+      frame_set_force_closing(f, TRUE);
       gtk_window_close(view->main_window);
     } else {
       x3d_stubs_toast(
           "Save failed (daemon IPC error) — window close aborted to preserve "
           "staged edits");
-      x3d_gui_frame_sync_global_cta(f);
+      frame_sync_global_cta(f);
     }
   } else if (g_strcmp0(resp, "discard") == 0) {
     if (mod && mod->cancel_all)
       mod->cancel_all();
-    x3d_gui_frame_set_force_closing(f, TRUE);
+    frame_set_force_closing(f, TRUE);
     gtk_window_close(view->main_window);
   }
 }
 
 static gboolean on_main_win_close_request(GtkWindow *win, gpointer data) {
-  X3dGuiFrame *f = (X3dGuiFrame *)data;
-  if (x3d_gui_frame_is_force_closing(f))
+  X3DgtkFrame *f = (X3DgtkFrame *)data;
+  if (frame_is_force_closing(f))
     return FALSE;
 
   const X3dPageModule *mod =
-      gui_linker_find_page(x3d_gui_frame_get_current_page(f));
+      linker_find_page(frame_get_current_page(f));
   gboolean dirty = (mod && mod->has_dirty) ? mod->has_dirty() : FALSE;
   if (!dirty)
     return FALSE;
@@ -125,26 +125,26 @@ static gboolean on_win_key_pressed(GtkEventControllerKey *ctrl, guint keyval,
                                    gpointer data) {
   (void)ctrl;
   (void)keycode;
-  X3dGuiFrame *f = (X3dGuiFrame *)data;
-  X3dGuiView *v = x3d_gui_frame_get_view(f);
+  X3DgtkFrame *f = (X3DgtkFrame *)data;
+  X3DgtkView *v = frame_get_view(f);
   if ((state & GDK_CONTROL_MASK) &&
       (keyval == GDK_KEY_q || keyval == GDK_KEY_Q)) {
     gtk_window_close(v->main_window);
     return TRUE;
   }
   if (keyval == GDK_KEY_Escape) {
-    const char *cur = x3d_gui_frame_get_current_page(f);
+    const char *cur = frame_get_current_page(f);
     if (cur && (strcmp(cur, "hardware_modes_view") == 0 ||
                 strcmp(cur, "system_profile_view") == 0)) {
-      x3d_gui_frame_request_navigate(f, "dashboard", TRUE);
+      frame_request_navigate(f, "dashboard", TRUE);
       return TRUE;
     }
   }
   return FALSE;
 }
 
-void x3d_gui_handler_bind(X3dGuiFrame *frame) {
-  X3dGuiView *view = x3d_gui_frame_get_view(frame);
+void handler_bind(X3DgtkFrame *frame) {
+  X3DgtkView *view = frame_get_view(frame);
   if (!view)
     return;
 
