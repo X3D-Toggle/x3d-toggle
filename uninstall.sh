@@ -1,6 +1,6 @@
 #!/bin/sh
 ## `uninstall.sh`
-## Atomically removes the X3D Toggle suite, gracefully stops daemons, and explicitly
+## Atomically removes the X3D Toggle suite, gracefully stops runtime services, and explicitly
 ## releases the AMD PMF hardware locks to restore native CPPC heuristics.
 ## Intended for developer teardown and deep-cleaning.
 ## Usage: sudo ./uninstall.sh
@@ -37,8 +37,9 @@ if systemctl is-active --quiet x3d-toggle.service; then
 fi
 
 # killall compares only the first 15 characters, so full names match
-killall -9 x3d-toggle-runtime x3d-toggle-run x3d-toggle-gui 2>/dev/null || true
-pkill -u x3d-toggle 2>/dev/null || true
+killall -9 x3d-toggle-runtime x3d-toggle-run x3d-toggle-gui \
+    x3d-toggle-zenity x3d-toggle-kdialog x3d-sni \
+    x3d-toggle-web 2>/dev/null || true
 
 printf_step "${UNLOCK} Releasing hardware lock (Restoring CPPC defaults)..."
 RESET_TOOL="/usr/lib/x3d-toggle/extras/toolsets/reset.sh"
@@ -49,11 +50,6 @@ if [ -f "$RESET_TOOL" ]; then
 else
     printf_step "2,${WARN} Reset tool not found at $RESET_TOOL."
     printf_step "2,${WARN} Hardware may remain in current state until reboot."
-fi
-
-if [ -d "/sys/fs/bpf/x3d" ]; then
-    printf_step "${WIPE} Removing pinned eBPF objects from /sys/fs/bpf/x3d..."
-    rm -rf /sys/fs/bpf/x3d
 fi
 
 if [ -f "/usr/lib/tmpfiles.d/x3d-toggle.conf" ]; then
@@ -69,7 +65,11 @@ rm -rf "/run/x3d-toggle"
 
 printf_step "${PACKAGE} Checking installation method..."
 if command -v pacman >/dev/null 2>&1; then
-    INSTALLED_PKGS="$(pacman -Qq x3d-toggle-gui x3d-toggle 2>/dev/null || true)"
+    INSTALLED_PKGS="$(pacman -Qq \
+        x3d-toggle x3d-toggle-dev x3d-toggle-web \
+        x3d-toggle-gtk4 x3d-toggle-qt6 \
+        x3d-toggle-gui x3d-toggle-gtk x3d-toggle-common \
+        2>/dev/null || true)"
     if [ -n "$INSTALLED_PKGS" ]; then
         printf_step "2,${WARN} Found pacman package(s): $INSTALLED_PKGS. Removing..."
         # shellcheck disable=SC2086
@@ -124,7 +124,7 @@ if getent group x3d-toggle >/dev/null; then
     groupdel x3d-toggle
 fi
 printf_step "${TRASHCAN} All binaries and artifacts removed..."
-printf_step "${RELOAD} Reloading system daemons (systemd, udev, fontconfig)..."
+printf_step "${RELOAD} Reloading system services (systemd, udev, fontconfig)..."
 udevadm control --reload-rules
 udevadm trigger
 systemctl daemon-reload

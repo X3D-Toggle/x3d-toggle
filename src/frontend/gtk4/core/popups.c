@@ -5,8 +5,7 @@
 #include "../popups/popup_profiles.h"
 #include "../popups/popup_style.h"
 #include "../popups/popup_topology.h"
-
-#include <string.h>
+#include "libc.h"
 
 static sampleCPUfn g_cpu_sampler;
 static sampleGPUfn g_gpu_sampler;
@@ -37,7 +36,7 @@ void popups_sample_cpu(guiIPC *ipc, cpuTELEMETRY *out) {
     g_cpu_sampler(ipc, out);
     return;
   }
-  const modelSTATE *model = ipc_model_const(ipc);
+  const modelSTATE *model = client_model_const(ipc);
   if (!model)
     return;
   copy_text(out->power, sizeof(out->power), model->ppt);
@@ -63,10 +62,10 @@ void popups_sample_gpu(const gpuINFO *gpu, gpuTELEMETRY *out) {
   }
 }
 
-uiWINDOW *popups_create_shell(uiWINDOW *parent, const char *title, int width,
-                              int height, bool modal, uiWIDGET **content_out) {
-  uiWINDOW *window =
-      ui_window_new(parent, title, width, height, modal, content_out);
+gtkWINDOW *popups_create_shell(gtkWINDOW *parent, const char *title, int width,
+                              int height, bool modal, gtkWIDGET **content_out) {
+  gtkWINDOW *window =
+      window_new(parent, title, width, height, modal, content_out);
   return window;
 }
 
@@ -75,33 +74,32 @@ void popups_dispatch(const popupREQUEST *request) {
     return;
   switch (request->id) {
   case POPUP_FLOOR_FREQ:
-    popup_topology_show_floor_freq(request->parent, request->stubs);
+    popup_topology_show_floor_freq(request->parent, request->ipc);
     break;
   case POPUP_TOPOLOGY_MAP:
-    popup_topology_show_map(request->parent, request->ipc, request->stubs);
+    popup_topology_show_map(request->parent, request->ipc);
     break;
   case POPUP_PROFILE_MGMT:
-    popup_profiles_show_mgmt(request->parent, request->stubs);
+    popup_profiles_show_mgmt(request->parent, request->ipc);
     break;
   case POPUP_HYST_BASELINES:
-    popup_baselines_show_hysteresis(request->parent, request->stubs);
+    popup_baselines_show_hysteresis(request->parent, request->ipc);
     break;
   case POPUP_AOD_RESTART:
     popup_baselines_show_aod_restart(request->parent);
     break;
   case POPUP_KDE_SNI_STYLE:
-    popup_style_show_kde_sni(request->parent, request->stubs);
+    popup_style_show_kde_sni(request->parent, request->ipc);
     break;
   case POPUP_DESKTOP_WIDGETS:
-    popup_style_show_desktop_widgets(request->parent, request->ipc,
-                                     request->stubs);
+    popup_style_show_desktop_widgets(request->parent, request->ipc);
     break;
   case POPUP_TELEMETRY:
     popup_style_show_telemetry(request->parent, request->ipc,
                                request->telemetry_kind, request->gpu);
     break;
   case POPUP_DRY_RUN:
-    popup_docs_show_dry_run(request->parent, request->ipc, request->stubs);
+    popup_docs_show_dry_run(request->parent, request->ipc);
     break;
   case POPUP_JOURNAL_ARCHIVE:
     popup_docs_show_journal_maint(request->parent, false);
@@ -112,53 +110,73 @@ void popups_dispatch(const popupREQUEST *request) {
   case POPUP_DOC_VIEWER:
     popup_docs_show_viewer(request->parent);
     break;
+  case POPUP_OBSERVER:
+    popup_docs_show_observer(request->parent, request->ipc);
+    break;
+  case POPUP_COREDUMPS:
+    popup_docs_show_coredumps(request->parent);
+    break;
+  case POPUP_GAMES_LIST:
+    popup_profiles_show_games_list(request->parent, request->ipc);
+    break;
+  case POPUP_HARDWARE_MODES:
+    popup_style_show_hardware_modes(request->parent, request->ipc, NULL, NULL);
+    break;
   }
 }
 
-void popups_show_floor_freq(uiWINDOW *parent, StubState *stubs) {
+void popups_show_floor_freq(gtkWINDOW *parent, guiIPC *ipc) {
   popupREQUEST request = {
-      .id = POPUP_FLOOR_FREQ, .parent = parent, .stubs = stubs};
+      .id = POPUP_FLOOR_FREQ, .parent = parent, .ipc = ipc};
   popups_dispatch(&request);
 }
 
-void popups_show_topology_map(uiWINDOW *parent, guiIPC *ipc,
-                              StubState *stubs) {
+void popups_show_topology_map(gtkWINDOW *parent, guiIPC *ipc) {
   popupREQUEST request = {
-      .id = POPUP_TOPOLOGY_MAP, .parent = parent, .ipc = ipc, .stubs = stubs};
+      .id = POPUP_TOPOLOGY_MAP, .parent = parent, .ipc = ipc};
   popups_dispatch(&request);
 }
 
-void popups_show_profile_mgmt(uiWINDOW *parent, StubState *stubs) {
+void popups_show_topology_map_with_callback(gtkWINDOW *parent, guiIPC *ipc,
+                                            const char *initial_mask,
+                                            topologyMASK_CALLBACK on_changed,
+                                            void *userdata) {
+  if (!parent)
+    return;
+  popup_topology_show_map_with_callback(parent, ipc, initial_mask, on_changed,
+                                        userdata);
+}
+
+void popups_show_profile_mgmt(gtkWINDOW *parent, guiIPC *ipc) {
   popupREQUEST request = {
-      .id = POPUP_PROFILE_MGMT, .parent = parent, .stubs = stubs};
+      .id = POPUP_PROFILE_MGMT, .parent = parent, .ipc = ipc};
   popups_dispatch(&request);
 }
 
-void popups_show_hyst_baselines(uiWINDOW *parent, StubState *stubs) {
+void popups_show_hyst_baselines(gtkWINDOW *parent, guiIPC *ipc) {
   popupREQUEST request = {
-      .id = POPUP_HYST_BASELINES, .parent = parent, .stubs = stubs};
+      .id = POPUP_HYST_BASELINES, .parent = parent, .ipc = ipc};
   popups_dispatch(&request);
 }
 
-void popups_show_aod_restart(uiWINDOW *parent) {
+void popups_show_aod_restart(gtkWINDOW *parent) {
   popupREQUEST request = {.id = POPUP_AOD_RESTART, .parent = parent};
   popups_dispatch(&request);
 }
 
-void popups_show_sni_style(uiWINDOW *parent, StubState *stubs) {
+void popups_show_sni_style(gtkWINDOW *parent, guiIPC *ipc) {
   popupREQUEST request = {
-      .id = POPUP_KDE_SNI_STYLE, .parent = parent, .stubs = stubs};
+      .id = POPUP_KDE_SNI_STYLE, .parent = parent, .ipc = ipc};
   popups_dispatch(&request);
 }
 
-void popups_show_desktop_widgets(uiWINDOW *parent, guiIPC *ipc,
-                                 StubState *stubs) {
+void popups_show_desktop_widgets(gtkWINDOW *parent, guiIPC *ipc) {
   popupREQUEST request = {
-      .id = POPUP_DESKTOP_WIDGETS, .parent = parent, .ipc = ipc, .stubs = stubs};
+      .id = POPUP_DESKTOP_WIDGETS, .parent = parent, .ipc = ipc};
   popups_dispatch(&request);
 }
 
-void popups_show_telemetry(uiWINDOW *parent, guiIPC *ipc,
+void popups_show_telemetry(gtkWINDOW *parent, guiIPC *ipc,
                            telemetryKIND kind, const gpuINFO *gpu) {
   popupREQUEST request = {.id = POPUP_TELEMETRY,
                           .parent = parent,
@@ -168,20 +186,44 @@ void popups_show_telemetry(uiWINDOW *parent, guiIPC *ipc,
   popups_dispatch(&request);
 }
 
-void popups_show_dry_run(uiWINDOW *parent, guiIPC *ipc, StubState *stubs) {
+void popups_show_dry_run(gtkWINDOW *parent, guiIPC *ipc) {
   popupREQUEST request = {
-      .id = POPUP_DRY_RUN, .parent = parent, .ipc = ipc, .stubs = stubs};
+      .id = POPUP_DRY_RUN, .parent = parent, .ipc = ipc};
   popups_dispatch(&request);
 }
 
-void popups_show_journal_maint(uiWINDOW *parent, bool rotate) {
+void popups_show_journal_maint(gtkWINDOW *parent, bool rotate) {
   popupREQUEST request = {.id = rotate ? POPUP_JOURNAL_ROTATE
                                        : POPUP_JOURNAL_ARCHIVE,
                           .parent = parent};
   popups_dispatch(&request);
 }
 
-void popups_show_doc_viewer(uiWINDOW *parent) {
+void popups_show_doc_viewer(gtkWINDOW *parent) {
   popupREQUEST request = {.id = POPUP_DOC_VIEWER, .parent = parent};
   popups_dispatch(&request);
+}
+
+void popups_show_observer(gtkWINDOW *parent, guiIPC *ipc) {
+  popupREQUEST request = {.id = POPUP_OBSERVER, .parent = parent, .ipc = ipc};
+  popups_dispatch(&request);
+}
+
+void popups_show_coredumps(gtkWINDOW *parent) {
+  popupREQUEST request = {.id = POPUP_COREDUMPS, .parent = parent};
+  popups_dispatch(&request);
+}
+
+void popups_show_games_list(gtkWINDOW *parent, guiIPC *ipc) {
+  popupREQUEST request = {
+      .id = POPUP_GAMES_LIST, .parent = parent, .ipc = ipc};
+  popups_dispatch(&request);
+}
+
+void popups_show_hardware_modes(gtkWINDOW *parent, guiIPC *ipc,
+                                void (*on_applied)(void *userdata),
+                                void *userdata) {
+  if (!parent)
+    return;
+  popup_style_show_hardware_modes(parent, ipc, on_applied, userdata);
 }

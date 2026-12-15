@@ -34,6 +34,7 @@ typedef struct {
 const buttonSPEC *button_catalog(size_t *count);
 const buttonSPEC *button_find(const char *id);
 int button_launcher_supported(const char *launcher_id);
+int button_launcher_installed(const char *launcher_id);
 int button_execute(buttonSPEC const *button, modelSTATE *model,
                        int enabled, int confirmed);
 int button_launch(const char *launcher_id);

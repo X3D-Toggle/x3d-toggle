@@ -31,6 +31,7 @@ DRIVER_DIR="/sys/bus/platform/drivers/amd_x3d_vcache"
 if [ -w "$DRIVER_DIR/unbind" ] && [ -w "$DRIVER_DIR/bind" ]; then
     printf_step "${GEAR} Releasing hardware lock for $DEV_NAME..."
     unbound=0
+    # shellcheck disable=SC2329
     restore_driver() {
         if [ "$unbound" = "1" ]; then
             if printf '%s\n' "$DEV_NAME" > "$DRIVER_DIR/bind" 2>/dev/null; then
@@ -38,6 +39,7 @@ if [ -w "$DRIVER_DIR/unbind" ] && [ -w "$DRIVER_DIR/bind" ]; then
             fi
         fi
     }
+    # shellcheck disable=SC2329
     terminate_reset() {
         restore_driver
         exit 1

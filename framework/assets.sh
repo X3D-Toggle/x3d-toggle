@@ -17,6 +17,7 @@ install_assets() {
     for _l_asset in amd.svg hero.png logo.jpg logo.png logo.svg ryzen.jpeg ryzen.jpg ryzen.svg ryzenlogo.svg; do
         install -m644 "$X3D_TOGGLE/assets/$_l_asset" "$DESTDIR$USR_ASSETS/$_l_asset" || return 1
     done
+
 }
 
 case "$1" in

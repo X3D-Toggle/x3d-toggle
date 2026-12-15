@@ -4,11 +4,7 @@
 #include "detached.h"
 
 #include "error.h"
-
-#include <stdio.h>
-#include <stdlib.h>
-#include <sys/stat.h>
-#include <unistd.h>
+#include "libc.h"
 
 #ifndef PATH_MAX
 #define PATH_MAX 4096
@@ -25,7 +21,7 @@ typedef struct {
 } detachedCONFIG;
 
 static gtkVIEW *g_view;
-static uiTIMER *g_hint_timer;
+static timerSTATE *g_hint_timer;
 static bool g_loaded;
 static char g_primary[64] = "dashboard";
 static const cardREGISTRY *g_registry;
@@ -36,7 +32,7 @@ static detachedCONFIG g_config = {
 };
 
 static const char *const k_module_ids[] = {
-    "dashboard", "cpu", "gpu", "threads", "daemon_settings", "profiles",
+    "dashboard", "cpu", "gpu", "threads", "service_settings", "profiles",
     "advanced", "developer", "extras"};
 
 static bool module_allowed(const char *module, size_t length) {
@@ -217,9 +213,10 @@ static bool atomic_write(const char *path, const char *body, size_t body_size,
   if (fd < 0)
     return false;
   bool ok = write(fd, body, body_size) == (ssize_t)body_size &&
-            fsync(fd) == 0 && close(fd) == 0;
+            fsync(fd) == 0;
+  int close_result = close(fd);
+  ok = ok && close_result == 0;
   if (!ok) {
-    close(fd);
     unlink(temporary);
     return false;
   }
@@ -228,6 +225,43 @@ static bool atomic_write(const char *path, const char *body, size_t body_size,
     return false;
   }
   return true;
+}
+
+static void read_preserved_theme(const char *path, char *out,
+                                 size_t out_size) {
+  if (!out || out_size == 0)
+    return;
+  out[0] = '\0';
+  int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+  if (fd < 0)
+    return;
+  char buffer[4096];
+  ssize_t count = read(fd, buffer, sizeof(buffer) - 1);
+  close(fd);
+  if (count <= 0)
+    return;
+  buffer[count] = '\0';
+  size_t used = 0;
+  char *cursor = buffer;
+  while (cursor && *cursor) {
+    char *line = cursor;
+    char *next = strchr(cursor, '\n');
+    if (next) {
+      *next = '\0';
+      cursor = next + 1;
+    } else {
+      cursor = NULL;
+    }
+    if (strncmp(line, "THEME=", 6) == 0 ||
+        strncmp(line, "COLOR_IDX=", 10) == 0 ||
+        strncmp(line, "FONT_IDX=", 9) == 0 ||
+        strncmp(line, "FONT_SIZE=", 10) == 0 ||
+        strncmp(line, "UPDATE_INTERVAL_MS=", 19) == 0) {
+      int added = snprintf(out + used, out_size - used, "%s\n", line);
+      if (added > 0 && (size_t)added < out_size - used)
+        used += (size_t)added;
+    }
+  }
 }
 
 static bool detached_save(const detachedCONFIG *config) {
@@ -240,11 +274,13 @@ static bool detached_save(const detachedCONFIG *config) {
   int length = snprintf(path, sizeof(path), "%s/%s", root, DETACHED_CONFIG);
   if (length <= 0 || (size_t)length >= sizeof(path))
     return false;
-  char body[512];
+  char preserved[512];
+  read_preserved_theme(path, preserved, sizeof(preserved));
+  char body[1024];
   length = snprintf(body, sizeof(body),
-                    "PINNED_ENABLED=%d\nPINNED_MODULES=%s\n"
+                    "%sPINNED_ENABLED=%d\nPINNED_MODULES=%s\n"
                     "PINNED_GEOMETRY=%dx%d\n",
-                    config->enabled ? 1 : 0, config->modules,
+                    preserved, config->enabled ? 1 : 0, config->modules,
                     config->width, config->height);
   return length > 0 && (size_t)length < sizeof(body) &&
          atomic_write(path, body, (size_t)length, 0600);
@@ -268,7 +304,7 @@ static bool detached_set_autostart(bool enabled) {
       "[Desktop Entry]\n"
       "Type=Application\n"
       "Name=X3D Toggle Pinned Desktop\n"
-      "Exec=/usr/bin/x3d-toggle-gui --pin-desktop\n"
+      "Exec=/usr/bin/x3d-toggle-gtk4 --pin-desktop\n"
       "Terminal=false\n"
       "NoDisplay=true\n"
       "X-GNOME-Autostart-enabled=true\n";
@@ -277,10 +313,10 @@ static bool detached_set_autostart(bool enabled) {
 
 static bool hint_callback(void *userdata) {
   (void)userdata;
-  uiWINDOW *window = view_window(g_view);
-  bool applied = ui_window_apply_hints(window, true, true);
+  gtkWINDOW *window = view_window(g_view);
+  bool applied = window_apply_hints(window, true, true);
   if (!applied)
-    (void)ui_toast_show(view_toast(g_view),
+    (void)toast_show(view_toast(g_view),
                         "Desktop hints are unavailable on this display; the "
                         "window remains active.",
                         4000);
@@ -300,8 +336,8 @@ bool detached_start(gtkVIEW *view, guiIPC *ipc) {
   detached_load();
   detachedCONFIG next = g_config;
   next.enabled = true;
-  uiWINDOW *window = view_window(view);
-  ui_window_set_size(window, next.width, next.height);
+  gtkWINDOW *window = view_window(view);
+  window_set_size(window, next.width, next.height);
   char primary[64];
   const char *comma = strchr(next.modules, ',');
   size_t length =
@@ -316,13 +352,13 @@ bool detached_start(gtkVIEW *view, guiIPC *ipc) {
     return false;
   g_config = next;
   snprintf(g_primary, sizeof(g_primary), "%s", primary);
-  ui_shell_select_navigation(view, primary);
-  ui_shell_show_page(view, primary);
-  ui_shell_present(view);
+  shell_select_navigation(view, primary);
+  shell_show_page(view, primary);
+  shell_present(view);
   if (g_hint_timer)
-    ui_timer_remove(g_hint_timer);
+    timer_remove(g_hint_timer);
   g_hint_timer =
-      ui_timer_add(150, false, hint_callback, NULL, hint_destroyed);
+      timer_add(150, false, hint_callback, NULL, hint_destroyed);
   return true;
 }
 
@@ -344,19 +380,19 @@ bool detached_set_enabled(gtkVIEW *view, guiIPC *ipc, bool enabled) {
   }
   g_config = next;
   if (enabled && view) {
-    ui_window_set_size(view_window(view), g_config.width, g_config.height);
-    ui_shell_present(view);
+    window_set_size(view_window(view), g_config.width, g_config.height);
+    shell_present(view);
     if (g_hint_timer)
-      ui_timer_remove(g_hint_timer);
+      timer_remove(g_hint_timer);
     g_hint_timer =
-        ui_timer_add(150, false, hint_callback, NULL, hint_destroyed);
+        timer_add(150, false, hint_callback, NULL, hint_destroyed);
     return true;
   }
   if (g_hint_timer)
-    ui_timer_remove(g_hint_timer);
+    timer_remove(g_hint_timer);
   g_hint_timer = NULL;
   if (view)
-    (void)ui_window_apply_hints(view_window(view), false, false);
+    (void)window_apply_hints(view_window(view), false, false);
   return true;
 }
 
@@ -391,7 +427,7 @@ const char *detached_primary_page(void) {
 
 void detached_shutdown(void) {
   if (g_hint_timer)
-    ui_timer_remove(g_hint_timer);
+    timer_remove(g_hint_timer);
   g_hint_timer = NULL;
   g_view = NULL;
 }

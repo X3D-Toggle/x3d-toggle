@@ -1,4 +1,4 @@
-# AMD X3D V-Cache Technology Optimizer - v2.0.1
+# AMD X3D V-Cache Technology Optimizer - v2.2.0
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://github.com/X3D-Toggle/x3d-toggle/blob/main/LICENSE)
 [![Platform: Linux Only](https://img.shields.io/badge/Platform-Linux%20Only-red.svg)](https://github.com/X3D-Toggle/x3d-toggle/blob/main/README.md)
@@ -6,7 +6,7 @@
 [![Engine: eBPF](https://img.shields.io/badge/Engine-eBPF-green.svg)](https://github.com/X3D-Toggle/x3d-toggle/blob/main/README.md)
 
 > [!NOTE]
-> **X3D Toggle v1.x** is a lightweight CLI/KDialog utility (available in [X3D Toggle v1](https://github.com/pyrotiger/x3d-toggle)), while **v2.x** provides a full GTK4/libadwaita GUI and daemon suite (available in [X3D Toggle v2](https://github.com/X3D-Toggle/x3d-toggle)).
+> **X3D Toggle v1.x** is a lightweight CLI/KDialog utility (available in [X3D Toggle v1](https://github.com/pyrotiger/x3d-toggle)), while **v2.x** provides native GTK4/libadwaita, Qt6/Plasma, KDialog, and WebUI frontends backed by an autonomous eBPF/polling runtime service (available in [X3D Toggle v2](https://github.com/X3D-Toggle/x3d-toggle)).
 
 > [!CAUTION]
 > **Security Notice — Linux Only (Beware of Fake Windows Releases):**
@@ -18,31 +18,37 @@
 
 ## X3D Toggle - Community Edition
 
-A portable, high-performance utility for managing CCD priority on the AMD Ryzen X3D CPUs utilizing the 3D V-Cache Performance Optimizer under Linux via manual control or automated daemon.
+A portable, high-performance utility for managing CCD priority on the AMD Ryzen X3D CPUs utilizing the 3D V-Cache Performance Optimizer under Linux via manual control or automated runtime service.
 
 ### 🔭  Overview  🔭
 
-This utility provides a native GTK4 desktop dashboard and automation backend for the `amd_x3d_vcache`, `amd-pstate`, and upcoming `amd-wmi-aod` kernel drivers. It allows for real-time switching of CPU scheduler bias, SMT-aware L3 cgroup isolation, BORE/EEVDF tuning, IRQ affinity steering, and scaffolded AMD Overclocking (AOD) WMI controls across the AMD Ryzen X3D lineup:
+This utility provides native GTK4, Qt6, KDialog, and WebUI dashboards alongside an autonomous runtime service for the `amd_x3d_vcache`, `amd-pstate`, and upcoming `amd-wmi-aod` kernel drivers. It allows for real-time switching of CPU scheduler bias, per-process CCD affinity/scheduler/nice/I/O policies (`x3d-toggle run` / `x3d-toggle-run`), SMT-aware L3 cgroup isolation, BORE/EEVDF tuning, pure-AMD (`amdgpu`) GPU IRQ CCD-mask steering, and scaffolded AMD Overclocking (AOD) WMI controls across the AMD Ryzen X3D lineup:
 * **Asymmetric Dual-CCD X3D:** Ryzen 9 9950X3D, 9900X3D, 7950X3D, 7900X3D
 * **Symmetric Dual 3D V-Cache:** Ryzen 9 9950X3D2 (192 MB Dual V-Cache)
 * **Single-CCD X3D:** Ryzen 7 9850X3D, 9800X3D, 7800X3D (unified V-Cache)
 
-* The Problem: CPPC Latency & Asymmetry
-  Current CPPC drivers often fail to switch states deterministically, leading to micro-stutters.
+#### The Problem: CPPC Latency & Asymmetry
 
-* The Solution: x3d-toggle
-  * **C Binary Backend**: The core logic is now a compiled C binary for instant execution and minimal system overhead. Sysfs node detection uses POSIX `glob()` for real-time latency reduction.
-  * **Automated Daemon**: Real-time heuristics detect "Gaming" vs "Compute" loads.
-  * **Manual Modes**: Instant user-defined priority via GUI or CLI.
-  * **AMD AOD WMI Ready**: Pre-scaffolded for AMD's new WMI-based Overclocking Driver (`amd-wmi-aod`), unlocking firmware power/clock/SMT tuning automatically once deployed in the host kernel.
+Current CPPC drivers often fail to switch states deterministically, leading to micro-stutters.
+
+#### The Solution: `x3d-toggle`
+
+* **Freestanding C Core (`libc.c`)**: Core, CLI, IPC, and shared frontend telemetry/card logic rely on X3D Toggle's internal `libc.h` / `libc.c` syscall layer for instant execution and minimal external library dependencies.
+* **Automated Runtime Service**: Real-time eBPF or exclusive polling heuristics detect gaming vs compute workloads and steer `amdgpu` IRQs deterministically to the frequency CCD when `cache` mode is active.
+* **Zero-D-Bus Conflict & `sched_ext` Awareness**: Pure sysfs/cgroup/`/proc` detection flags conflicting host services (`irqbalance`, `ananicy-cpp`, and active `gamemoded` renicing) and detects live `sched_ext` BPF CPU schedulers (`lavd`, `bpfland`, `rusty`, etc.) to cleanly bypass fair-class BORE sysctl writes while keeping eBPF process tracking, V-Cache switching, and IRQ steering active.
+* **Per-Process Workload Policies (`x3d-toggle run` / `x3d-toggle-run`)**: Launch concurrent workloads pinned to opposite CCDs (`gaming`, `unrestricted`, `frequency`, `workstation`) with deterministic `sched_setaffinity`, `sched_setscheduler`, `nice`, and `ioprio` settings without forcing a global mode switch.
+* **Manual Modes & `--no-irq`**: Instant user-defined priority via GUI or CLI, with `--no-irq` to opt out of GPU IRQ steering and restore the full CPU IRQ mask.
+* **Customizable Multi-Column GUI & Native Tray**: Both GTK4 and Qt6 frontends support configurable card columns (1–4) and title-bar drag-and-drop **Card Repositioning** (including empty-column placement persisted across restarts), optional GUI-only launch shortcuts for installed external tools (`LACT`, `CoreCtrl`, `scx-manager`, `cachyos-kernel-manager`), Freedesktop `-symbolic` status tray icons, truly native system-themed StatusNotifierItem popovers (with an explicit opt-in **Tray & Popover Theme** toggle for **User-Defined Theme** persisted in `~/.config/x3d-toggle/sni.conf`), and an optional isolated KDE Plasma 6 Plasmoid (`x3d-toggle-plasmoid`) with atomic `flock`-based SNI auto-suppression.
+* **AMD AOD WMI Ready**: Pre-scaffolded for AMD's new WMI-based Overclocking Driver (`amd-wmi-aod`), unlocking firmware power/clock/SMT tuning automatically once deployed in the host kernel.
 
 ### 📜  Prerequisites  📜
 
+* **AMD Ryzen 3D V-Cache Hardware (Required):** Installation and runtime strictly require an AMD Ryzen 3D V-Cache topology (`amd_x3d_vcache` hardware/sysfs node) and intentionally block non-X3D CPUs. Standard non-X3D Ryzen processors are not supported.
 * **Linux Kernel**: 6.13 minimum (provides `amd_x3d_vcache` sysfs node); **7.0 – 7.3+** is fully supported and recommended (native EEVDF + modern BORE `sched_burst_penalty_offset` / `sched_burst_inherit_type`, `amd_pstate` active CPPC EPP, and CO-RE eBPF process tracking).
 * UEFI Configuration: CPPC Dynamic Preferred Cores set to `[Driver]` (for asymmetric dual-CCD X3D models).
-* Build Dependencies: `clang`, `make`, `bpftool` (plus `pkgconf`, `glib2-devel`, `gtk4`, and `libadwaita` development headers when compiling the optional `x3d-toggle-gui` binary).
-* System Dependencies: `polkit`, `libbpf`.
-* GUI Dependencies (Optional): `gtk4`, `libadwaita` (for the `x3d-toggle-gui` binary), or `kdialog` (for lightweight `x3d-toggle kdialog` / `x3d-toggle-kdialog`).
+* Build Dependencies: `clang`, `make`, `bpftool` (plus `pkgconf`, `glib2-devel`, `gtk4`, and `libadwaita` for GTK4; `cmake`, `qt6-base`, `qt6-svg`, `layer-shell-qt` for Qt6/KDialog; and `qt6-declarative`, `libplasma`, `kirigami` for the optional Plasma 6 Plasmoid).
+* System Dependencies: `polkit`, `libbpf`, `hicolor-icon-theme`.
+* GUI Dependencies (Optional): `gtk4` + `libadwaita` (GTK4 frontend), `qt6-base` + `qt6-svg` + `layer-shell-qt` (Qt6 + KDialog/SNI frontend; zero Plasma/Kirigami/QML dependencies), and `x3d-toggle-plasmoid` (`libplasma` + `kirigami` + `qt6-declarative`, optional native KDE Plasma 6 tray applet).
 * Firmware Overclocking Interface (Optional): `amd-wmi-aod` kernel module (currently in upstream review; automatically detected when deployed).
 
 ### 🛡️  Architecture Security  🛡️
@@ -50,14 +56,16 @@ This utility provides a native GTK4 desktop dashboard and automation backend for
 The utility interfaces with the sysfs node at `/sys/devices/platform/AMDI*/amd_x3d_mode` via PolicyKit.
 
 * **C Binary**: Hardware writes are handled by `x3d-toggle` (installed to `/usr/bin`).
-* **Polkit**: `/usr/bin/x3d-toggle` remains an unprivileged IPC client. The daemon authorizes every request through a fixed command table and `SO_PEERCRED`; dangerous hardware, kernel, IRQ, and AOD operations receive an additional no-exec Polkit check. Only the exact runtime/debug units and the scoped `irqbalance.service` lifecycle are authorized for systemd management by `packaging/50-x3d-toggle-service.rules`.
+* **Polkit**: `/usr/bin/x3d-toggle` remains an unprivileged IPC client. The runtime service authorizes every request through a fixed command table and `SO_PEERCRED`; dangerous hardware, kernel, IRQ, and AOD operations receive an additional no-exec Polkit check. Only the exact runtime/debug units and the scoped `irqbalance.service` lifecycle are authorized for systemd management by `packaging/50-x3d-toggle-service.rules`.
 
 X3D Toggle follows a strict **Model-View-Controller (MVC)** philosophy:
 
-* **Backend (Model):** Native C core interacting with `sysfs`, `amd_pstate`, and eBPF.
-* **Daemon (Controller):** Orchestrates logic loops and handles IPC requests via UNIX Domain Sockets.
-* **XUI (View):** A cross-platform UI logic layer (`x3d-xui`) that synchronizes iconography and formatting between Bash and C components.
-* **Frontends (View):** CLI (`x3d-toggle`), Tray Icons, and optional Web/GTK interfaces.
+* **Backend (Model):** Native freestanding C core (`src/core/`, internal `libc.h`/`libc.c`) interacting with `sysfs`, `amd_pstate`, `amdgpu` IRQ affinity, and eBPF.
+* **Runtime Service (Controller):** Embeds the libbpf skeleton and selects exactly one
+  process detector: eBPF when available, otherwise polling as an explicit
+  exclusive fallback. It handles IPC requests via UNIX Domain Sockets and optional HTTPS/SSE telemetry.
+* **Shared Frontend Common & XUI (View Model):** Common card registry (`src/frontend/common/cards/`), shared CPU/GPU/AOD telemetry and visualizer geometry (`telemetry_visual`), and `framework/xui.sh` iconography synchronized across GTK4, Qt6, KDialog, WebUI, and CLI.
+* **Frontends (View):** CLI (`x3d-toggle`), Per-Process Runner (`x3d-toggle-run`), GTK4/libadwaita, Qt6/KDialog/SNI, optional native KDE Plasma 6 Plasmoid (`org.x3dtoggle.plasmoid`), and optional WebUI.
 
 For a deep dive into the system design, see [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -70,7 +78,7 @@ The project utilizes a centralized UI definition system called **XUI**. This ens
   * 🐆 **Cheetah (Frequency)**: Optimized for multi-threaded compute throughput (CCD1).
   * ♊ **Dualize**: Both CCDs active for maximum width.
   * 🦅 **Boost**: High-performance state enabled.
-* **Unified Logic**: UI tokens are defined in `x3d-xui.sh` and automatically injected into the C backend during the build process, ensuring perfect alignment between the CLI and the background daemon.
+* **Unified Logic**: UI tokens are defined in `framework/xui.sh` and automatically injected into the C backend during the build process, ensuring perfect alignment between the CLI and the background runtime service. Non-TTY/piped output, `NO_COLOR`, and `TERM=dumb` automatically suppress ANSI escapes and replace emoji glyphs with clean ASCII tags (`[OK]`, `[ERR]`, `[WARN]`, `[INFO]`).
 
 ### 📦  Installation Methods 📦
 
@@ -78,7 +86,7 @@ The project utilizes a centralized UI definition system called **XUI**. This ens
 
 Install directly from the [AUR](https://aur.archlinux.org/packages/x3d-toggle) (`https://aur.archlinux.org/x3d-toggle.git`):
 
-* **Base CLI + Daemon only (headless / minimal):**
+* **Base CLI + Runtime Service only (headless / minimal):**
 
   ```bash
   paru -S x3d-toggle
@@ -86,20 +94,29 @@ Install directly from the [AUR](https://aur.archlinux.org/packages/x3d-toggle) (
   yay -S x3d-toggle
   ```
 
-* **Full Desktop (GTK4/libadwaita GUI + Base CLI/Daemon):**
+Choose one mutually exclusive desktop frontend:
 
   ```bash
-  paru -S x3d-toggle-gui
+  paru -S x3d-toggle-gtk4
   # or
-  yay -S x3d-toggle-gui
+  paru -S x3d-toggle-qt6
   ```
 
-* **Or build manually from the AUR repo:**
+Optional packages:
+
+```bash
+paru -S x3d-toggle-plasmoid x3d-toggle-dev x3d-toggle-web
+```
+
+* **Or build the complete six-package split from the AUR repo:**
 
   ```bash
   git clone https://aur.archlinux.org/x3d-toggle.git
   cd x3d-toggle
-  makepkg -si
+  makepkg -s
+  sudo pacman -U \
+      x3d-toggle-2.2.0-1-x86_64.pkg.tar.zst \
+      x3d-toggle-gtk4-2.2.0-1-x86_64.pkg.tar.zst
   ```
 
 #### 2. Arch Linux / Garuda (via Pre-compiled Pacman Package)
@@ -108,8 +125,14 @@ If you download the compiled Arch package directly from the **Releases** page (`
 
 ```bash
 cd ~/Downloads/
-sudo pacman -U x3d-toggle-*.pkg.tar.zst
+sudo pacman -U \
+    x3d-toggle-2.2.0-1-x86_64.pkg.tar.zst \
+    x3d-toggle-gtk4-2.2.0-1-x86_64.pkg.tar.zst
 ```
+
+Use the explicit Qt6 package filename instead of the GTK4 filename when
+installing Qt6. Add the explicitly named dev or web package only when wanted;
+never use a shell glob for package installation.
 
 #### 3. Arch Linux / Garuda (via Local PKGBUILD / Git Clone)
 
@@ -117,8 +140,8 @@ For developers or those wanting to compile directly from the absolute latest com
 
 ```bash
 git clone https://github.com/X3D-Toggle/x3d-toggle.git
-cd x3d-toggle/packaging
-makepkg -si
+cd x3d-toggle
+./deploy.sh --package
 ```
 
 #### 4. Manual Build (Make - Debian/Fedora/Ubuntu/Etc)
@@ -130,8 +153,23 @@ git clone https://github.com/X3D-Toggle/x3d-toggle.git
 cd x3d-toggle
 make
 sudo make install setup
-# Optional: build/install bin/x3d-toggle-gui directly when gtk4 + libadwaita dev headers are present
-sudo make gui
+# Choose one or both GUI expansions when their development dependencies are present:
+sudo make install-gtk4
+sudo make install-qt6
+# Optional native KDE Plasma 6 system tray applet (requires qt6-declarative/libplasma/kirigami):
+sudo make install-plasmoid
+# Optional developer toolsets (not installed by default):
+sudo make install-dev            # or: sudo make install INSTALL_DEV=1
+# Automated deployment supports --plasmoid / --no-plasmoid flags:
+sudo ./deploy.sh --plasmoid
+```
+
+Build and package outputs can be redirected without modifying the source:
+
+```bash
+make build DIR_BUILD=/tmp/x3d-build BIN_DIR=/tmp/x3d-bin
+meson setup build/meson
+meson compile -C build/meson base
 ```
 
 ### 🎮  Application Usage  🎮
@@ -149,11 +187,11 @@ sudo make gui
   cp /usr/share/applications/x3d-toggle.desktop ~/Desktop/ && chmod +x ~/Desktop/x3d-toggle.desktop
   ```
 
-### ⚙️  Background Daemon & Utilities  ⚙️
+### ⚙️  Background Runtime Service & Utilities  ⚙️
 
 #### Automated Scheduling Service 🎹
 
-Enable the system service to allow the background daemon to dynamically switch your system between Cache and Frequency profiles based on live workloads:
+Enable the system service to allow the background runtime service to dynamically switch your system between Cache and Frequency profiles based on live workloads:
 
 **Via Systemd:**
 
@@ -164,22 +202,22 @@ sudo systemctl enable --now x3d-toggle.service
 **Via X3D CLI (Recommended):**
 
 ```bash
-x3d start   # Hard Wake: Enable autostart + Start session
-x3d enable  # Soft Wake: Start session only
+x3d-toggle start   # Hard Wake: Enable autostart + Start session
+x3d-toggle enable  # Soft Wake: Start session only
 ```
 
 #### Configuration Overrides  🔧
 
-To fine-tune the daemon's behavior, edit the **Default Configuration** file `/etc/x3d-settings.conf` (Requires `sudo`).
+To fine-tune the runtime service's behavior, edit the **Default Configuration** file `/etc/x3d-settings.conf` (Requires `sudo`).
 More advanced, persistent overrides can be found in the **User Configuration** directory at `/etc/x3d-toggle.d`.
 
-* **POLL_INTERVAL:** Adjust how frequently the daemon checks for state changes in seconds (Default: 3).
+* **POLL_INTERVAL:** Adjust how frequently the runtime service checks for state changes in seconds (Default: 3).
 * **COMPUTE_LOAD_THRESHOLD:** Set the CPU usage percentage required to trigger Cheetah/Frequency mode (Default: 50).
-* **GAME_DETECTION_MODE:** Select the method used to detect Gaming/Rabbit mode intent (Default: 2).
-  * Mode `1`: Simplified legacy detection (Gamemoded + Steam).
-  * Mode `2`: Advanced dynamic detection. Caches your installed application metadata (`.desktop` fields) and continually matches it against `top` resource utilization and steam usage.
+* **GAME_DETECTION_MODE:** Select the detection strictness used by the freestanding eBPF (`sched_process_exec`) / `/proc` polling engine to trigger Gaming/Rabbit mode (Default: `2`, matching the GUI's **Detection Level**):
+  * Mode `1` (**Strict (Steam/GameMode)**): Triggers only on explicit Steam/GameMode workloads and exact configured entries.
+  * Mode `2` (**Loose**): Broadly matches active processes tracked via live eBPF events or exclusive `/proc` polling against the system/user game lists (`/usr/share/x3d-toggle/x3d-games.list` and `/etc/x3d-toggle.d/x3d-mygames.list`).
 
-* **Note:** After editing, restart the daemon to apply changes:
+* **Note:** After editing, restart the runtime service to apply changes:
 
    ```bash
    sudo systemctl restart x3d-toggle.service
@@ -189,13 +227,38 @@ More advanced, persistent overrides can be found in the **User Configuration** d
 
 X3D Toggle supports AMD's new Linux **AMD Overclocking Driver (`amd-wmi-aod`)**, which bridges Ryzen platform firmware tuning to `sysfs` over ACPI WMI (GUID `95F20B61-3D44-41F8-87E1-03CBF94C4E8F`):
 
-* **Upstream Status & Conditional Scaffolding:** `amd-wmi-aod` is currently in upstream Linux kernel review. X3D Toggle is already scaffolded end-to-end (daemon IPC caching, `tmpfiles.d`/udev group provisioning, and GTK4 UI) and performs a runtime host feature check so AOD controls activate seamlessly as soon as the WMI interface is present in your kernel.
+* **Upstream Status & Conditional Scaffolding:** `amd-wmi-aod` is currently in upstream Linux kernel review. X3D Toggle is already scaffolded end-to-end (runtime IPC caching, `tmpfiles.d`/udev group provisioning, and GTK4/Qt6 UI via `src/frontend/common/cards/`) and performs a runtime host feature check so AOD controls activate seamlessly as soon as the WMI interface is present in your kernel.
 * **Live Dashboard Telemetry (Active Today):** A dedicated **Power & Current Limits** widget on the dashboard displays real-time **PPT**, **TDC**, **EDC**, and **Mem Clock** telemetry (plus **AOD Status**) regardless of whether `amd-wmi-aod` is loaded yet; clicking it routes to **AOD Controls** when the WMI driver is present (or displays an upstream-review status view until your kernel includes it).
 * **Firmware Tuning Controls (Unlocked with `amd-wmi-aod` + Advanced Options):** Provides paired slider + manual numeric inputs and one-click CPU stock defaults for **PPT Limit (W)**, **TDC Limit (A)**, **EDC Limit (A)**, and **Mem Clock (MHz)**, plus a conditional **IRQ SMT** widget inside **AOD Controls**. *(Because AOD updates UEFI setup variables, a system reboot is required for firmware changes to take effect.)*
+
+### 🎛️  Per-Process Workload Policies & Pure-AMD GPU IRQ Steering  🎛️
+
+Run concurrent workloads on opposite CCDs without forcing a global mode switch via `x3d-toggle run` or the standalone `x3d-toggle-run` wrapper:
+
+```bash
+x3d-toggle run --profile gaming -- ./game-binary        # V-Cache CCD, SCHED_OTHER, nice -5, BE/0
+x3d-toggle run --profile unrestricted -- ./game-binary  # All cores free, SCHED_OTHER, nice -1, BE/0
+x3d-toggle run --profile frequency -- ./render-job      # Frequency CCD, SCHED_OTHER, nice 0, BE/0
+x3d-toggle run --profile workstation -- make -j16       # Frequency CCD, SCHED_BATCH, nice +5, BE/4
+```
+
+* **Global Mode & IRQ Steering:** Pass `--global` to request a global mode switch before launching, or `--no-irq` on `run` / `cache` / `frequency` / `dual` / `swap` to skip GPU IRQ steering and restore the full CPU IRQ mask (`0-(N-1)`).
+* **Pure AMD (`amdgpu`) IRQ Steering & Audit:** In `cache` mode with IRQ steering enabled, `amdgpu` interrupts are steered across the full frequency CCD mask (`ccd_freq_mask`), keeping V-Cache cores free of GPU IRQ jitter; switching to `frequency`/`dual`/`default`/`auto`/`reset` restores the full CPU mask.
+* **Live Audit & Conflict Guardrails:** `x3d-toggle status` (human, `--json`, `--porcelain`) and `x3d-toggle irq-status` report inline `GPU IRQs` steering state (`FULL MASK`, `FREQUENCY CCD`, `CACHE CCD`, `CUSTOM / MIXED`, `NO GPU IRQS`), zero-D-Bus service conflict warnings (`irqbalance`, `ananicy-cpp`, and `gamemoded` with `renice > 0`), and live `sched_ext` host scheduler status (`sched_ext_supported`, `sched_ext_active`, `sched_ext_partial`, `sched_ext_ops`).
+
+### 🧩  `sched_ext` Coexistence & External SCX Launcher  🧩
+
+X3D Toggle automatically detects active Linux `sched_ext` BPF CPU schedulers via zero-D-Bus sysfs (`/sys/kernel/sched_ext/{state,enable_seq,root/ops}`) and `/proc/self/sched` (`ext.enabled`) checks:
+
+* **Automatic BORE Write-Safety:** While a full-switch `sched_ext` scheduler is loaded (`sched_ext_active=true`, `sched_ext_partial=false`), `x3d-toggle-runtime` skips fair-class BORE/CFS sysctl writes while preserving saved BORE settings and keeping eBPF tracking, `amd_x3d_vcache` switching, and GPU IRQ steering active. If a kernel watchdog aborts or unloads `sched_ext`, saved BORE settings automatically re-apply on the next telemetry tick without restarting the runtime service.
+* **Partial-Mode Discrimination:** Partial-switch `sched_ext` schedulers (`ext.enabled : 0` for fair-class tasks) keep BORE tunables active and editable while displaying a partial-mode indicator in CLI and GUI.
+* **Optional GUI Launcher:** When `sched_ext` is supported and `scx-manager` or `cachyos-kernel-manager` is found in `$PATH`, the GTK4 and Qt6 frontends surface a detached user-session launch button inside **Advanced Configuration → Kernel Settings** (`x3d-toggle-runtime` and the CLI remain completely isolated and unaware of external GUI managers).
 
 ### 📟  CLI Command Lifecycle  📟
 
 * Review [x3d-toggle.1](docs/x3d-toggle.1) for more information
+* Review [CUSTOM_CARDS.md](docs/CUSTOM_CARDS.md) before authoring a
+  `/etc/x3d-toggle.d/cards.d/*.conf` or per-user drop-in card.
 
 ### 🚮  Uninstallation  🚮
 
@@ -211,8 +274,8 @@ sudo make purge
 ### 🤝  Credits & Acknowledgments  🤝
 
 * AMD — For the development of the X3D V-Cache technology.
-* GrandBIRDLizard — For critical technical insights on sysfs node utilization, GPU IRQ management, and architectural guidance. Author of [X3Dctl](https://github.com/GrandBIRDLizard/x3dctl).
-* LACT and CoreCtrl are independent third-party projects; X3D Toggle is not affiliated with them and only provides optional launch shortcuts when they are already installed.
+* GrandBIRDLizard & Unixcraft Studios — For technical insights on sysfs node utilization, per-process CCD policies, GPU IRQ management, and architectural guidance ([X3Dctl](https://github.com/Unixcraft-Studios/X3Dctl)).
+* LACT, CoreCtrl, `scx-manager`, and `cachyos-kernel-manager` are independent third-party projects; X3D Toggle is not affiliated with them and only provides optional GUI launch shortcuts when they are already installed in `$PATH`.
 
 ### ⚖️  Legal Disclaimer & Liability Limitation  ⚖️
 

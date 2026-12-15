@@ -1,18 +1,21 @@
 #include "cards.h"
 
 static const cardITEM k_items[] = {
-    {.id = "mode-cache", .label = "Cache", .kind = CARD_ITEM_TOGGLE,
+    {.id = "mode-cache", .label = "Cache", .kind = CARD_ITEM_ACTION,
      .apply_command = "SET_MODE cache", .backend_ready = 1},
-    {.id = "mode-frequency", .label = "Frequency",
-     .kind = CARD_ITEM_TOGGLE, .apply_command = "SET_MODE frequency",
+    {.id = "mode-cache-no-irq", .label = "Cache (--no-irq)",
+     .kind = CARD_ITEM_ACTION, .apply_command = "SET_MODE cache --no-irq",
      .backend_ready = 1},
-    {.id = "mode-dual", .label = "Dual", .kind = CARD_ITEM_TOGGLE,
+    {.id = "mode-frequency", .label = "Frequency",
+     .kind = CARD_ITEM_ACTION, .apply_command = "SET_MODE frequency",
+     .backend_ready = 1},
+    {.id = "mode-dual", .label = "Dual", .kind = CARD_ITEM_ACTION,
      .apply_command = "SET_MODE dual", .backend_ready = 1},
     {.id = "mode-default", .label = "Default",
-     .kind = CARD_ITEM_TOGGLE, .apply_command = "SET_MODE default",
+     .kind = CARD_ITEM_ACTION, .apply_command = "SET_MODE default",
      .backend_ready = 1},
     {.id = "mode-auto", .label = "Auto / Reset",
-     .kind = CARD_ITEM_TOGGLE, .apply_command = "SET_MODE auto",
+     .kind = CARD_ITEM_ACTION, .apply_command = "SET_MODE auto",
      .backend_ready = 1},
 };
 

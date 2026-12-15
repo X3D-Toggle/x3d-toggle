@@ -1,7 +1,7 @@
 /* Shared Game List Loader for the X3D Toggle Project
  * `games.c`
  * Implements the list parsing and matching logic for application-aware
- * CCD selection. Shared by both the daemon and CLI.
+ * CCD selection. Shared by both the runtime service and CLI.
  */
 
 #include "games.h"
@@ -154,7 +154,14 @@ int game_add(const char *game) {
       char *ln = buf;
       char *nxt;
       int current_section = 0;
-      while (ln && *ln && count < 1024) {
+      while (ln && *ln && count < MAX_LINES) {
+        if (count >= cap) {
+          if (lines_expand(&lines, &cap) != 0) {
+            close(fd);
+            free(lines);
+            return ERR_MEM;
+          }
+        }
         nxt = strchr(ln, '\n');
         if (nxt)
           *nxt = '\0';
@@ -266,6 +273,7 @@ int game_remove(const char *game) {
         } else {
           char clean[256];
           printf_sn(clean, sizeof(clean), "%s", ln);
+          trim_ws_inplace(clean);
           if (current_section == 1 && strcmp(clean, game) == 0)
             found_sys = 1;
           if (current_section == 2 && strcmp(clean, game) == 0)

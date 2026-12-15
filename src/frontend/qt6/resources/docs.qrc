@@ -1,0 +1,14 @@
+<RCC>
+    <qresource prefix="/org/x3d-toggle/docs">
+        <file alias="README.md">../../../../README.md</file>
+        <file alias="CUSTOM_CARDS.md">../../../../docs/CUSTOM_CARDS.md</file>
+    </qresource>
+    <qresource prefix="/org/x3d-toggle/brand">
+        <file alias="hero.png">../../../../assets/hero.png</file>
+    </qresource>
+    <qresource prefix="/org/x3d-toggle/icons">
+        <file alias="chevron-down-light.png">chevron-down-light.png</file>
+        <file alias="chevron-down-dark.png">chevron-down-dark.png</file>
+        <file alias="emergency-warning.svg">../../../../assets/emergency-warning.svg</file>
+    </qresource>
+</RCC>

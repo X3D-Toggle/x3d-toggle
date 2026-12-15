@@ -9,6 +9,10 @@ if [ "$X3D_EXEC" != "1" ]; then
     journal_write -37
 fi
 
+: "${X3D_BUILD:=$X3D_TOGGLE/build}"
+: "${X3D_BIN:=$X3D_TOGGLE/bin}"
+mkdir -p "$X3D_BUILD/frontends/gtk4" "$X3D_BIN"
+
 if [ -z "$X3D_XUI_LOADED" ]; then
     echo "    ❌ XUI framework (xui.sh) could not be initialized."
     echo "    Please ensure framework/xui.sh exists and is valid."
@@ -27,14 +31,14 @@ fi
 
 printf_step "2,${HAMMER} Compiling and Installing GTK4 Frontend"
 
-mkdir -p bin build
+mkdir -p "$X3D_BIN" "$X3D_BUILD"
 GTK_X11_PKG=""
 if pkg-config --exists gtk4-x11; then
     GTK_X11_PKG="gtk4-x11"
 fi
 
 if ! glib-compile-resources --sourcedir=src/frontend/gtk4/resources \
-    --generate-source --target=build/gtk-resources.c \
+    --generate-source --target="$X3D_BUILD/gtk-resources.c" \
     src/frontend/gtk4/resources/gtk.gresource.xml; then
     printf_step "2,${XOUT} Error: GResource Compilation Failed"
     exit 1
@@ -43,40 +47,44 @@ fi
 # shellcheck disable=SC2046,SC2086
 if ! clang $(pkg-config --cflags gtk4 libadwaita-1 gio-unix-2.0 $GTK_X11_PKG) \
     -Wall -Wextra -Werror=implicit-function-declaration -O2 \
-    -Ibuild -Iinclude -Isrc/frontend/common -Isrc/frontend/common/cards -Iextras/stubs \
-    -Isrc/frontend/gtk4/api -Isrc/frontend/gtk4 -Isrc/frontend/gtk4/pages -Isrc/frontend/gtk4/popups -Isrc/frontend/zenity \
+    -I"$X3D_BUILD" -Iinclude -Isrc/frontend/common -Isrc/frontend/common/cards -Iextras/stubs \
+    -Isrc/frontend/gtk4/api -Isrc/frontend/gtk4 -Isrc/frontend/gtk4/pages -Isrc/frontend/gtk4/popups -Isrc/frontend/gtk4/sni -Isrc/frontend/zenity \
+    -DPACKAGE_VERSION_STR="\"${PACKAGE_VERSION:-2.2.0}\"" \
+    -DDIR_BIN="\"${DIR_BIN:-/etc/x3d-toggle.d}\"" \
+    -DDEV_BUILD_ENABLED="${WITH_DEV:-1}" \
     -D_GNU_SOURCE -DGUI_BUILD -DLIBC_NO_BOOTSTRAP \
-    src/frontend/gtk4/core/*.c src/frontend/gtk4/pages/*.c src/frontend/gtk4/popups/*.c src/frontend/gtk4/api/*.c build/gtk-resources.c \
-    src/frontend/common/model.c src/frontend/common/buttons.c src/frontend/common/cards/*.c extras/stubs/stubs_core.c \
-    src/ipc/worker.c src/ipc/transport.c build/xui.c \
-    -o bin/x3d-toggle-gui \
-    $(pkg-config --libs gtk4 libadwaita-1 gio-unix-2.0 $GTK_X11_PKG) -lm; then
+    src/frontend/gtk4/core/*.c src/frontend/gtk4/pages/*.c src/frontend/gtk4/popups/*.c src/frontend/gtk4/api/*.c src/frontend/gtk4/sni/*.c "$X3D_BUILD/gtk-resources.c" \
+    src/frontend/common/model.c src/frontend/common/desktop_session.c src/frontend/common/sni_core.c src/frontend/common/cpu_telemetry.c src/frontend/common/gpu_telemetry.c src/frontend/common/telemetry_visual.c src/frontend/common/ycruncher.c src/frontend/common/ycruncher_facade.c src/frontend/common/buttons.c src/frontend/common/cards/*.c \
+    src/ipc/worker.c src/ipc/transport.c "$X3D_BUILD/xui.c" \
+    -o "$X3D_BIN/x3d-toggle-gtk4" \
+    $(pkg-config --libs gtk4 libadwaita-1 gio-unix-2.0 $GTK_X11_PKG) -pthread -lm -ldl; then
     printf_step "2,${XOUT} Error: Compilation Failed"
-    rm -f build/gtk-resources.c
+    rm -f "$X3D_BUILD/gtk-resources.c"
     exit 1
 fi
 
 if ! clang -std=c11 -O2 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L \
     -Isrc/frontend/zenity -x c \
     src/frontend/zenity/gtk_zenity.c src/frontend/zenity/x3d-toggle-zenity \
-    -o bin/x3d-toggle-zenity; then
+    -o "$X3D_BIN/x3d-toggle-zenity"; then
     printf_step "2,${XOUT} Error: Zenity Helper Compilation Failed"
     exit 1
 fi
 
 if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ]; then
-    chown "$SUDO_USER:$(id -gn "$SUDO_USER")" bin/x3d-toggle-gui 2>/dev/null || true
-    chown "$SUDO_USER:$(id -gn "$SUDO_USER")" bin/x3d-toggle-zenity 2>/dev/null || true
+    chown "$SUDO_USER:$(id -gn "$SUDO_USER")" "$X3D_BIN/x3d-toggle-gtk4" 2>/dev/null || true
+    chown "$SUDO_USER:$(id -gn "$SUDO_USER")" "$X3D_BIN/x3d-toggle-zenity" 2>/dev/null || true
 fi
 
-if [ "$(id -u)" -eq 0 ] || [ -n "${DESTDIR:-}" ]; then
-    install -Dm755 bin/x3d-toggle-gui "${DESTDIR:-}${USR_BIN:-/usr/bin}/x3d-toggle-gui"
-    install -Dm755 bin/x3d-toggle-zenity "${DESTDIR:-}${USR_BIN:-/usr/bin}/x3d-toggle-zenity"
+if [ "${X3D_BUILD_ONLY:-0}" != "1" ] &&
+   { [ "$(id -u)" -eq 0 ] || [ -n "${DESTDIR:-}" ]; }; then
+    install -Dm755 "$X3D_BIN/x3d-toggle-gtk4" "${DESTDIR:-}${USR_BIN:-/usr/bin}/x3d-toggle-gtk4"
+    install -Dm755 "$X3D_BIN/x3d-toggle-zenity" "${DESTDIR:-}${USR_BIN:-/usr/bin}/x3d-toggle-zenity"
     install -Dm644 packaging/x3d-toggle.desktop \
         "${DESTDIR:-}${USR_APPS:-/usr/share/applications}/x3d-toggle.desktop"
     install -Dm644 src/frontend/zenity/x3d-toggle-zenity.desktop \
         "${DESTDIR:-}${USR_APPS:-/usr/share/applications}/x3d-toggle-zenity.desktop"
-else
+elif [ "${X3D_BUILD_ONLY:-0}" != "1" ]; then
     printf_step "2,${WARN} Warning: Root privileges required for installation (built locally in bin/)."
     printf_step "2,Run with sudo to finalize installation."
 fi
@@ -87,7 +95,7 @@ patch_desktop() {
         _tmp="$(mktemp "${_file}.tmp.XXXXXX")" || return 1
         while IFS= read -r line; do
             case "$line" in
-                Exec=*) printf "Exec=x3d-toggle-gui\n" ;;
+                Exec=*) printf "Exec=x3d-toggle\n" ;;
                 *)      printf "%s\n" "$line" ;;
             esac
         done < "$_file" > "$_tmp" || {
@@ -107,7 +115,7 @@ patch_desktop() {
     fi
 }
 
-if [ -z "${DESTDIR:-}" ]; then
+if [ "${X3D_BUILD_ONLY:-0}" != "1" ] && [ -z "${DESTDIR:-}" ]; then
     DESKTOP_SYS="/usr/share/applications/x3d-toggle.desktop"
     if [ -f "$DESKTOP_SYS" ]; then
         if [ "$(id -u)" -eq 0 ]; then
@@ -117,18 +125,22 @@ if [ -z "${DESTDIR:-}" ]; then
     fi
 
     if [ -n "$ACTUAL_USER" ]; then
-        DESKTOP_USR="/home/$ACTUAL_USER/Desktop/x3d-toggle.desktop"
-        if [ -f "$DESKTOP_USR" ]; then
+        _u_home="$(getent passwd "$ACTUAL_USER" 2>/dev/null | cut -d: -f6)"
+        [ -n "$_u_home" ] || _u_home="$(awk -F: -v u="$ACTUAL_USER" '$1 == u { print $6; exit }' /etc/passwd 2>/dev/null)"
+        DESKTOP_USR="${_u_home:+$_u_home/Desktop/x3d-toggle.desktop}"
+        if [ -n "$DESKTOP_USR" ] && [ -f "$DESKTOP_USR" ]; then
             patch_desktop "$DESKTOP_USR"
             printf_step "2,${ALRIGHT} User desktop entry patched to launch frontend."
         fi
     fi
 fi
 
-if [ "$(id -u)" -eq 0 ] || [ -n "${DESTDIR:-}" ]; then
-    printf_step "2,${ALRIGHT} GTK4 GUI installed successfully"
+if [ "${X3D_BUILD_ONLY:-0}" = "1" ]; then
+    printf_step "2,${ALRIGHT} GTK4 UX build completed; staging is owned by the install target."
+elif [ "$(id -u)" -eq 0 ] || [ -n "${DESTDIR:-}" ]; then
+    printf_step "2,${ALRIGHT} GTK4 UX and Zenity GUI installed successfully"
 else
-    printf_step "2,${ALRIGHT} GTK4 GUI built locally (bin/x3d-toggle-gui)"
+    printf_step "2,${ALRIGHT} GTK4 UX built locally (bin/x3d-toggle-gtk4)"
 fi
 exit 0
 

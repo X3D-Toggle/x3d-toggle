@@ -41,16 +41,6 @@ install_policies() {
         install -m644 "$X3D_TOGGLE/packaging/tmpfiles.conf" "$DESTDIR$SYS_TMPFILES/x3d-toggle-tmpfiles.conf"
     fi
 
-    if [ -f "$X3D_TOGGLE/packaging/x3d-toggle.desktop" ]; then
-        install -dm755 "$DESTDIR$USR_APPS"
-        install -m644 "$X3D_TOGGLE/packaging/x3d-toggle.desktop" "$DESTDIR$USR_APPS/x3d-toggle.desktop"
-    fi
-
-    if [ -f "$X3D_TOGGLE/assets/logo.jpg" ]; then
-        install -dm755 "$DESTDIR$USR_PIXMAPS"
-        install -m644 "$X3D_TOGGLE/assets/logo.jpg" "$DESTDIR$USR_PIXMAPS/logo.jpg"
-    fi
-
     # Silenced
 }
 
@@ -59,6 +49,10 @@ install_dev_policies() {
     if [ -f "$X3D_TOGGLE/packaging/x3d-toggle-debug.service" ]; then
         install -dm755 "$DESTDIR$SYS_SYSTEMD"
         install -m644 "$X3D_TOGGLE/packaging/x3d-toggle-debug.service" "$DESTDIR$SYS_SYSTEMD/x3d-toggle-debug.service"
+    fi
+    if [ -f "$X3D_TOGGLE/packaging/50-x3d-toggle-dev.rules" ]; then
+        install -dm755 "$DESTDIR$SYS_POLKIT"
+        install -m644 "$X3D_TOGGLE/packaging/50-x3d-toggle-dev.rules" "$DESTDIR$SYS_POLKIT/50-x3d-toggle-dev.rules"
     fi
 }
 

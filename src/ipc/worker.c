@@ -126,14 +126,81 @@ int ipc_read_frame(int fd, char *frame, size_t frame_len, int timeout_ms) {
       errno = ETIMEDOUT;
       return ERR_IPC;
     }
-    char c;
-    ssize_t n = read(fd, &c, 1);
-    if (n == 1) {
-      frame[used++] = c;
-      if (c == '\n') {
-        frame[used] = '\0';
-        return ERR_SUCCESS;
+    size_t avail = frame_len - 1 - used;
+    ssize_t peeked = recv(fd, frame + used, avail, MSG_PEEK);
+    if (peeked > 0) {
+      size_t take = (size_t)peeked;
+      int found_nl = 0;
+      for (size_t i = 0; i < take; i++) {
+        if (frame[used + i] == '\n') {
+          take = i + 1;
+          found_nl = 1;
+          break;
+        }
       }
+      size_t drained = 0;
+      while (drained < take) {
+        ssize_t r = read(fd, frame + used + drained, take - drained);
+        if (r > 0) {
+          drained += (size_t)r;
+          continue;
+        }
+        if (r < 0 && errno == EINTR)
+          continue;
+        frame[0] = '\0';
+        return ERR_SOCKET;
+      }
+      used += take;
+      frame[used] = '\0';
+      if (found_nl)
+        return ERR_SUCCESS;
+      continue;
+    }
+    if (peeked < 0 && errno == EAGAIN) {
+      if (ipc_poll_wait(fd, POLLIN, ipc_remaining_ms(deadline)) == 1)
+        continue;
+      errno = ETIMEDOUT;
+    } else if (peeked < 0 && errno == EINTR) {
+      continue;
+    }
+    if (peeked == 0 && used > 0) {
+      frame[used] = '\0';
+      return ERR_SUCCESS;
+    }
+    frame[0] = '\0';
+    return errno == ETIMEDOUT ? ERR_TIMEOUT : ERR_SOCKET;
+  }
+  errno = EINVAL;
+  frame[0] = '\0';
+  return ERR_IPC;
+}
+
+static int ipc_read_reply_once(int fd, char *frame, size_t frame_len,
+                               int timeout_ms) {
+  if (fd < 0 || !frame || frame_len < 2 || timeout_ms <= 0)
+    return ERR_INVALID_ARGS;
+
+  size_t used = 0;
+  frame[0] = '\0';
+  long long deadline = ipc_now_ms() + timeout_ms;
+  if (deadline < timeout_ms)
+    return ERR_IO;
+  while (used + 1 < frame_len) {
+    if (ipc_now_ms() >= deadline) {
+      errno = ETIMEDOUT;
+      return ERR_IPC;
+    }
+    ssize_t n = read(fd, frame + used, frame_len - 1 - used);
+    if (n > 0) {
+      for (ssize_t i = 0; i < n; i++) {
+        if (frame[used + (size_t)i] == '\n') {
+          used += (size_t)i + 1;
+          frame[used] = '\0';
+          return ERR_SUCCESS;
+        }
+      }
+      used += (size_t)n;
+      frame[used] = '\0';
       continue;
     }
     if (n < 0 && errno == EAGAIN) {
@@ -225,7 +292,7 @@ int ipc_socket_request(const char *cmd, char *response, size_t resp_len,
     close(fd);
     return rc;
   }
-  rc = ipc_read_frame(fd, wire, sizeof(wire), timeout_ms);
+  rc = ipc_read_reply_once(fd, wire, sizeof(wire), timeout_ms);
   close(fd);
   if (rc != ERR_SUCCESS)
     return ERR_UNCERTAIN;

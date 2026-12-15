@@ -16,41 +16,53 @@ static int activated_calls = 0;
 static int confirmed_calls = 0;
 static int dialog_calls = 0;
 static int external_calls = 0;
+static int reordered_calls = 0;
+static char last_reordered[128] = {0};
 
-static bool on_apply(uiWIDGET *widget, void *userdata) {
+static void on_reordered(const char *page_key, const char *order,
+                         void *userdata) {
+  (void)userdata;
+  assert(page_key != NULL && strcmp(page_key, "smoke") == 0);
+  reordered_calls++;
+  if (order) {
+    snprintf(last_reordered, sizeof(last_reordered), "%s", order);
+  }
+}
+
+static bool on_apply(gtkWIDGET *widget, void *userdata) {
   (void)widget;
   (void)userdata;
   apply_calls++;
   return apply_succeeds != 0;
 }
 
-static void on_default(uiWIDGET *widget, void *userdata) {
+static void on_default(gtkWIDGET *widget, void *userdata) {
   (void)widget;
   (void)userdata;
   default_calls++;
 }
 
-static void on_cancel(uiWIDGET *widget, void *userdata) {
+static void on_cancel(gtkWIDGET *widget, void *userdata) {
   (void)widget;
   (void)userdata;
   cancel_calls++;
 }
 
-static void on_activated(uiWIDGET *widget, void *userdata) {
+static void on_activated(gtkWIDGET *widget, void *userdata) {
   (void)widget;
   (void)userdata;
   activated_calls++;
 }
 
-static void on_confirmed(uiWIDGET *widget, void *userdata) {
+static void on_confirmed(gtkWIDGET *widget, void *userdata) {
   (void)widget;
   (void)userdata;
   confirmed_calls++;
 }
 
-static void on_dialog(uiDIALOG_CHOICE choice, void *userdata) {
+static void on_dialog(dialogCHOICE choice, void *userdata) {
   (void)userdata;
-  dialog_calls += choice == UI_DIALOG_SAVE ? 1 : 0;
+  dialog_calls += choice == DIALOG_SAVE ? 1 : 0;
 }
 
 static bool timer_once(void *userdata) {
@@ -60,7 +72,7 @@ static bool timer_once(void *userdata) {
 }
 
 typedef struct {
-  uiTIMER *timer;
+  timerSTATE *timer;
   int fired;
   int destroyed;
 } TimerSelfRemove;
@@ -68,7 +80,7 @@ typedef struct {
 static bool timer_remove_self(void *userdata) {
   TimerSelfRemove *state = userdata;
   state->fired++;
-  ui_timer_remove(state->timer);
+  timer_remove(state->timer);
   return true;
 }
 
@@ -77,12 +89,12 @@ static void timer_destroy(void *userdata) {
   state->destroyed++;
 }
 
-static bool on_external(uiEXTERNAL_DIALOG_KIND kind, uiWINDOW *parent,
+static bool on_external(dialogEXTERNAL_KIND kind, gtkWINDOW *parent,
                         const char *payload, void *userdata) {
   (void)parent;
   (void)userdata;
   external_calls +=
-      kind == UI_EXTERNAL_DIALOG_TEXT && strcmp(payload, "docs") == 0;
+      kind == DIALOG_EXTERNAL_TEXT && strcmp(payload, "docs") == 0;
   return true;
 }
 
@@ -97,19 +109,19 @@ static void pump_until(int *state, int iterations) {
 
 int main(int argc, char **argv) {
   gtk_test_init(&argc, &argv, NULL);
-  assert(ui_types_register());
-  uiAPP_CALLBACKS app_callbacks = {0};
-  uiAPP *app = ui_app_new("org.x3d_toggle.facade-test", &app_callbacks);
+  assert(app_types_register());
+  appCALLBACKS app_callbacks = {0};
+  gtkAPP *app = app_new("org.x3d_toggle.facade-test", &app_callbacks);
   assert(app != NULL);
-  ui_app_unref(app);
+  app_unref(app);
 
-  uiWIDGET *content = NULL;
-  uiWINDOW *window =
-      ui_window_new(NULL, "Facade Smoke", 420, 320, false, &content);
+  gtkWIDGET *content = NULL;
+  gtkWINDOW *window =
+      window_new(NULL, "Facade Smoke", 420, 320, false, &content);
   assert(window != NULL);
   assert(content != NULL);
-  ui_window_set_resizable(window, false);
-  ui_window_present(window);
+  window_set_resizable(window, false);
+  window_present(window);
   gtk_test_widget_wait_for_draw(GTK_WIDGET(window));
   GtkBuilder *builder =
       gtk_builder_new_from_resource("/org/x3d-toggle/gui/x3d-toggle.ui");
@@ -117,129 +129,210 @@ int main(int argc, char **argv) {
   assert(gtk_builder_get_object(builder, "main_window") != NULL);
   g_object_unref(builder);
 
-  uiWIDGET *current = ui_current_widget_new("Current", true);
+  gtkWIDGET *current = card_current_new("Current", true);
   assert(current != NULL);
-  ui_widget_append(content, current);
-  ui_current_widget_connect_activated(current, on_activated, NULL);
+  widget_append(content, current);
+  card_current_connect_activated(current, on_activated, NULL);
   g_signal_emit_by_name(GTK_WIDGET(current), "activated");
   assert(activated_calls == 1);
 
-  uiWIDGET *staged = ui_staged_widget_new("Staged", false);
+  gtkWIDGET *staged = staged_new("Staged", false);
   assert(staged != NULL);
-  ui_widget_append(content, staged);
-  ui_staged_widget_connect_default(staged, on_default, NULL);
-  ui_staged_widget_connect_cancel(staged, on_cancel, NULL);
-  ui_staged_widget_connect_apply(staged, on_apply, NULL);
-  ui_staged_widget_set_dirty(staged, true);
+  widget_append(content, staged);
+  staged_connect_default(staged, on_default, NULL);
+  staged_connect_cancel(staged, on_cancel, NULL);
+  staged_connect_apply(staged, on_apply, NULL);
+  staged_set_dirty(staged, true);
   apply_succeeds = 0;
-  assert(!ui_staged_widget_apply(staged));
-  assert(ui_staged_widget_get_dirty(staged));
+  assert(!staged_apply(staged));
+  assert(staged_get_dirty(staged));
   apply_succeeds = 1;
-  assert(ui_staged_widget_apply(staged));
-  assert(!ui_staged_widget_get_dirty(staged));
-  ui_staged_widget_default(staged);
+  assert(staged_apply(staged));
+  assert(!staged_get_dirty(staged));
+  staged_default(staged);
   assert(default_calls == 1);
-  assert(ui_staged_widget_get_dirty(staged));
-  ui_staged_widget_cancel(staged);
+  assert(staged_get_dirty(staged));
+  staged_cancel(staged);
   assert(cancel_calls == 1);
-  assert(!ui_staged_widget_get_dirty(staged));
+  assert(!staged_get_dirty(staged));
 
-  ui_staged_widget_set_dirty(staged, true);
-  assert(ui_tree_has_staged(content));
-  assert(ui_tree_has_dirty(content));
+  staged_set_dirty(staged, true);
+  assert(widget_tree_has_staged(content));
+  assert(widget_tree_has_dirty(content));
   apply_succeeds = 0;
-  assert(!ui_tree_apply_dirty(content));
-  assert(ui_tree_has_dirty(content));
+  assert(!widget_tree_apply_dirty(content));
+  assert(widget_tree_has_dirty(content));
   apply_succeeds = 1;
-  assert(ui_tree_apply_dirty(content));
-  assert(!ui_tree_has_dirty(content));
-  ui_tree_default_all(content);
-  assert(ui_tree_has_dirty(content));
-  ui_tree_cancel_dirty(content);
-  assert(!ui_tree_has_dirty(content));
+  assert(widget_tree_apply_dirty(content));
+  assert(!widget_tree_has_dirty(content));
+  widget_tree_default_all(content);
+  assert(widget_tree_has_dirty(content));
+  widget_tree_cancel_dirty(content);
+  assert(!widget_tree_has_dirty(content));
 
-  uiWIDGET *immediate = ui_immediate_widget_new("Immediate");
-  uiWIDGET *toggle = ui_toggle_new("Toggle");
-  uiWIDGET *items[] = {toggle};
-  ui_immediate_widget_set_grid_items(immediate, items, 1);
-  ui_widget_append(content, immediate);
+  gtkWIDGET *immediate = immediate_new("Immediate");
+  gtkWIDGET *toggle = control_toggle_new("Toggle");
+  gtkWIDGET *items[] = {toggle};
+  immediate_set_grid_items(immediate, items, 1);
+  widget_append(content, immediate);
 
-  uiSLIDER *slider = ui_slider_new(1, 10, 2, 3, "s");
+  sliderSTATE *slider = control_slider_new(1, 10, 2, 3, "s");
   assert(slider != NULL);
-  ui_staged_widget_set_dirty(staged, false);
-  ui_staged_widget_watch_control(staged, ui_slider_widget(slider));
+  staged_set_dirty(staged, false);
+  staged_watch_control(staged, control_slider_widget(slider));
   gtk_editable_set_text(slider->entry, "5");
-  assert(ui_staged_widget_get_dirty(staged));
-  ui_slider_set_value(slider, 8);
-  assert(ui_slider_get_int(slider) == 9);
+  assert(staged_get_dirty(staged));
+  control_slider_set_value(slider, 8);
+  assert(control_slider_get_int(slider) == 9);
   assert(apply_calls == 4);
 
-  uiWIDGET *danger = ui_danger_widget_new(
+  gtkWIDGET *danger = danger_new(
       "Danger", "Description", "Execute", "Confirm", "Proceed");
   assert(danger != NULL);
-  ui_danger_widget_connect_confirmed(danger, on_confirmed, NULL);
+  danger_connect_confirmed(danger, on_confirmed, NULL);
   g_signal_emit_by_name(GTK_WIDGET(danger), "confirmed");
   assert(confirmed_calls == 1);
 
   int timer_fired = 0;
-  uiTIMER *timer = ui_timer_add(1, false, timer_once, &timer_fired, NULL);
+  timerSTATE *timer = timer_add(1, false, timer_once, &timer_fired, NULL);
   assert(timer != NULL);
   pump_until(&timer_fired, 100);
   assert(timer_fired == 1);
   int cancelled_timer = 0;
-  uiTIMER *timer_cancel =
-      ui_timer_add(50, false, timer_once, &cancelled_timer, NULL);
+  timerSTATE *timer_cancel =
+      timer_add(50, false, timer_once, &cancelled_timer, NULL);
   assert(timer_cancel != NULL);
-  ui_timer_remove(timer_cancel);
+  timer_remove(timer_cancel);
   for (int i = 0; i < 10; i++)
     g_main_context_iteration(g_main_context_default(), false);
   assert(cancelled_timer == 0);
   TimerSelfRemove self_remove = {0};
   self_remove.timer =
-      ui_timer_add(1, true, timer_remove_self, &self_remove, timer_destroy);
+      timer_add(1, true, timer_remove_self, &self_remove, timer_destroy);
   assert(self_remove.timer != NULL);
   pump_until(&self_remove.fired, 100);
   assert(self_remove.fired == 1);
   assert(self_remove.destroyed == 1);
 
-  uiDIALOG_ACTION actions[] = {
-      {"cancel", "Cancel", UI_DIALOG_CANCEL, false, false},
-      {"save", "Save", UI_DIALOG_SAVE, true, false},
+  dialogACTION actions[] = {
+      {"cancel", "Cancel", DIALOG_CANCEL, false, false},
+      {"save", "Save", DIALOG_SAVE, true, false},
   };
-  uiDIALOG *dialog =
-      ui_dialog_choice(window, "Save?", "Continue?", actions, 2,
-                       UI_DIALOG_SAVE, UI_DIALOG_CANCEL, on_dialog, NULL,
+  dialogSTATE *dialog =
+      dialog_choice(window, "Save?", "Continue?", actions, 2,
+                       DIALOG_SAVE, DIALOG_CANCEL, on_dialog, NULL,
                        NULL);
   assert(dialog != NULL);
   g_signal_emit_by_name(G_OBJECT(dialog), "response", "save");
   assert(dialog_calls == 1);
 
-  ui_external_dialog_set(on_external, NULL);
-  assert(ui_external_dialog_run(UI_EXTERNAL_DIALOG_TEXT, window, "docs"));
+  dialog_external_set(on_external, NULL);
+  assert(dialog_external_run(DIALOG_EXTERNAL_TEXT, window, "docs"));
   assert(external_calls == 1);
 
   AdwToastOverlay *native_toast = ADW_TOAST_OVERLAY(adw_toast_overlay_new());
-  assert(ui_toast_show((uiTOAST *)native_toast, "Facade ready", 1000));
+  assert(toast_show((toastSTATE *)native_toast, "Facade ready", 1000));
   g_object_ref_sink(native_toast);
   g_object_unref(native_toast);
 
   char resource[512] = {0};
-  assert(ui_resource_exists("/org/x3d-toggle/gui/README.md"));
-  assert(ui_resource_read_text("/org/x3d-toggle/gui/README.md", resource,
+  assert(resource_exists("/org/x3d-toggle/gui/README.md"));
+  assert(!resource_exists("/org/x3d-toggle/gui/LAYOUT.md"));
+  assert(resource_read_text("/org/x3d-toggle/gui/README.md", resource,
                                sizeof(resource)));
   assert(resource[0] != '\0');
 
-  uiTHEME_PREFS theme = {
+  gtkWIDGET *card_grid = control_card_grid_new(2);
+  gtkWIDGET *c1 = card_current_new("Card 1", false);
+  gtkWIDGET *c2 = card_current_new("Card 2", false);
+  gtkWIDGET *c3 = card_current_new("Card 3", false);
+  control_card_grid_append(card_grid, c1);
+  control_card_grid_append(card_grid, c2);
+  control_card_grid_append(card_grid, c3);
+  control_card_grid_set_columns(card_grid, 3);
+  control_card_grid_set_columns(card_grid, 1);
+  control_card_grid_set_columns(card_grid, 2);
+  control_card_grid_connect_reordered(card_grid, "smoke", on_reordered, NULL);
+  char order_buf[128] = {0};
+  assert(control_card_grid_get_order(card_grid, order_buf, sizeof(order_buf)));
+  assert(strcmp(order_buf, "card-1,card-3|card-2") == 0);
+  /* Move card-3 into the empty space of column 1 (uneven columns: 1 vs 2) */
+  assert(control_card_grid_move_to_column(card_grid, "card-3", 1));
+  assert(reordered_calls == 1);
+  assert(strcmp(last_reordered, "card-1|card-2,card-3") == 0);
+  assert(control_card_grid_get_order(card_grid, order_buf, sizeof(order_buf)));
+  assert(strcmp(order_buf, "card-1|card-2,card-3") == 0);
+  /* Move card-1 into column 1 as well, leaving column 0 completely empty */
+  assert(control_card_grid_move_to_column(card_grid, "card-1", 1));
+  assert(reordered_calls == 2);
+  assert(strcmp(last_reordered, "|card-2,card-3,card-1") == 0);
+  /* Move card-1 back before card-2 inside column 1 */
+  assert(control_card_grid_move(card_grid, "card-1", "card-2"));
+  assert(reordered_calls == 3);
+  assert(strcmp(last_reordered, "|card-1,card-2,card-3") == 0);
+  /* Locking repositioning blocks both relative and empty-column moves */
+  control_card_grid_set_reposition(card_grid, false);
+  assert(!control_card_grid_move(card_grid, "card-2", "card-3"));
+  assert(!control_card_grid_move_to_column(card_grid, "card-2", 0));
+  assert(reordered_calls == 3);
+  /* Restore pipe-delimited column layout and legacy flat CSV */
+  control_card_grid_set_order(card_grid, "card-2|card-3,card-1");
+  assert(control_card_grid_get_order(card_grid, order_buf, sizeof(order_buf)));
+  assert(strcmp(order_buf, "card-2|card-3,card-1") == 0);
+  control_card_grid_set_order(card_grid, "card-2,card-3,card-1");
+  assert(control_card_grid_get_order(card_grid, order_buf, sizeof(order_buf)));
+  assert(strcmp(order_buf, "card-2,card-1|card-3") == 0);
+  gtkWIDGET *col_banner = card_current_new("SERVICE CONFLICTS", false);
+  widget_set_css_class(col_banner, "warning-widget");
+  widget_set_visible(col_banner, false);
+  control_card_grid_set_column_banner(card_grid, 0, col_banner);
+  assert(control_card_grid_get_order(card_grid, order_buf, sizeof(order_buf)));
+  assert(strcmp(order_buf, "card-2,card-1|card-3") == 0);
+  widget_set_visible(col_banner, true);
+  assert(control_card_grid_get_order(card_grid, order_buf, sizeof(order_buf)));
+  assert(strcmp(order_buf, "card-2,card-1|card-3") == 0);
+  control_card_grid_set_reposition(card_grid, true);
+  widget_append(content, card_grid);
+
+  gtkWIDGET *act_btn = control_action_button_new("Analyze and Present Report");
+  char act_label[64] = {0};
+  assert(widget_get_text(act_btn, act_label, sizeof(act_label)));
+  assert(strcmp(act_label, "Analyze and Present Report") == 0);
+  gtkWIDGET *act_items[] = {act_btn};
+  immediate_set_action_bar(immediate, act_items, 1);
+
+  gtkWIDGET *md_view = control_text_view_new("", false);
+  control_text_view_set_markdown(
+      md_view,
+      "# Title\n\n"
+      "> [!NOTE]\n"
+      "> Use **bold** and `x3d-run` with [Docs](https://example.com).\n\n"
+      "- Item *one*\n"
+      "```sh\n"
+      "echo ok\n"
+      "```\n");
+  char rendered[512] = {0};
+  assert(widget_get_text(md_view, rendered, sizeof(rendered)));
+  assert(strstr(rendered, "Title") != NULL);
+  assert(strstr(rendered, "# Title") == NULL);
+  assert(strstr(rendered, "**bold**") == NULL);
+  assert(strstr(rendered, "https://example.com") == NULL);
+  assert(strstr(rendered, "Docs") != NULL);
+  assert(strstr(rendered, "echo ok") != NULL);
+  g_object_ref_sink(UI_INTERNAL_WIDGET(md_view));
+  g_object_unref(UI_INTERNAL_WIDGET(md_view));
+
+  themeVIEW_PREFS theme = {
       .theme_index = 0,
       .color_index = 1,
       .font_index = 1,
       .font_size_pt = 11,
       .update_interval_ms = 500,
   };
-  assert(ui_theme_init());
-  assert(ui_theme_apply(&theme));
+  assert(theme_init());
+  assert(theme_apply(&theme));
   GdkSurface *surface = gtk_native_get_surface(GTK_NATIVE(window));
-  bool hinted = ui_window_apply_hints(window, true, true);
+  bool hinted = window_apply_hints(window, true, true);
 #ifdef GDK_WINDOWING_X11
   assert(hinted == GDK_IS_X11_SURFACE(surface));
 #else
@@ -247,7 +340,7 @@ int main(int argc, char **argv) {
 #endif
 
   gtk_window_destroy(UI_INTERNAL_WINDOW(window));
-  ui_theme_shutdown();
+  theme_shutdown();
   puts("phase5-api-ok");
   return 0;
 }

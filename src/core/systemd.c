@@ -10,14 +10,22 @@
 #include "error.h"
 #include "ipc.h"
 
+static int boot_enabled_cached = 0;
+static int boot_status_known = 0;
+
 #define SERVICE_UNIT "x3d-toggle.service"
 #define LOG_BUFFER_SIZE 128
 #ifndef VAR_LOGS
 #define VAR_LOGS "/var/log/x3d-toggle/logs"
 #endif
+#ifndef DIR_RUN
+#define DIR_RUN "/run/x3d-toggle"
+#endif
 #ifndef offsetof
 #define offsetof(type, member) ((size_t)&((type *)0)->member)
 #endif
+
+extern char **environ;
 
 static int valid_managed_unit(const char *unit) {
   return unit && (strcmp(unit, SERVICE_UNIT) == 0 ||
@@ -48,12 +56,97 @@ int unit_start(void) { return unit_start_named(SERVICE_UNIT); }
 int unit_stop(void) { return unit_stop_named(SERVICE_UNIT); }
 int unit_enable(void) { return execute_unit_method("enable", SERVICE_UNIT); }
 int unit_disable(void) { return execute_unit_method("disable", SERVICE_UNIT); }
+int unit_boot_enable(int enable) {
+  if (enable != 0 && enable != 1)
+    return ERR_INVALID_ARGS;
+  int result = enable ? unit_enable() : unit_disable();
+  if (result == ERR_SUCCESS) {
+    boot_enabled_cached = enable;
+    boot_status_known = 1;
+  }
+  return result;
+}
+
+int unit_boot_probe(int *enabled, int *known) {
+  if (!enabled || !known)
+    return ERR_INVALID_ARGS;
+  *enabled = 0;
+  *known = 0;
+  char path[256];
+  int length =
+      printf_sn(path, sizeof(path), "%s/boot-state.%d", DIR_RUN, getpid());
+  if (length <= 0 || (size_t)length >= sizeof(path))
+    return ERR_LONG;
+  int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+  if (fd < 0)
+    return ERR_IO;
+  char *args[] = {(char *)"/usr/bin/systemctl", (char *)"is-enabled",
+                  (char *)SERVICE_UNIT, NULL};
+  (void)ipc_run_process_capture(args[0], args, environ,
+                                 IPC_SERVICE_TIMEOUT_MS, fd);
+  close(fd);
+  fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+  if (fd < 0) {
+    (void)unlink(path);
+    return ERR_IO;
+  }
+  char output[128] = {0};
+  ssize_t count = read(fd, output, sizeof(output) - 1);
+  close(fd);
+  (void)unlink(path);
+  if (count <= 0)
+    return ERR_IO;
+  output[count] = '\0';
+  char *end = strchr(output, '\n');
+  if (end)
+    *end = '\0';
+  if (strcmp(output, "enabled") == 0 ||
+      strcmp(output, "enabled-runtime") == 0 ||
+      strcmp(output, "linked") == 0 ||
+      strcmp(output, "linked-runtime") == 0 ||
+      strcmp(output, "alias") == 0) {
+    *enabled = 1;
+    *known = 1;
+    boot_enabled_cached = 1;
+    boot_status_known = 1;
+    return ERR_SUCCESS;
+  }
+  if (strcmp(output, "disabled") == 0 ||
+      strcmp(output, "masked") == 0 ||
+      strcmp(output, "static") == 0 ||
+      strcmp(output, "indirect") == 0 ||
+      strcmp(output, "generated") == 0 ||
+      strcmp(output, "transient") == 0) {
+    *enabled = 0;
+    *known = 1;
+    boot_enabled_cached = 0;
+    boot_status_known = 1;
+    return ERR_SUCCESS;
+  }
+  return ERR_IO;
+}
+
+int unit_boot_status(int *enabled, int *known) {
+  if (!enabled || !known)
+    return ERR_INVALID_ARGS;
+  *enabled = boot_enabled_cached;
+  *known = boot_status_known;
+  return boot_status_known ? ERR_SUCCESS : ERR_UNSUPPORTED;
+}
 
 int unit_active(void) {
   char *args[] = {(char *)"/usr/bin/systemctl", (char *)"is-active",
                   (char *)SERVICE_UNIT, NULL};
   return ipc_run_process(args[0], args, IPC_SERVICE_TIMEOUT_MS, 1) ==
          ERR_SUCCESS;
+}
+
+int cli_unit_boot_enable(int argc, char *argv[]) {
+  if (argc != 3)
+    return ERR_SYNTAX;
+  char payload[96];
+  printf_sn(payload, sizeof(payload), "UNIT_BOOT_ENABLE %s", argv[2]);
+  return socket_send(payload, NULL, 0);
 }
 
 volatile int active_override = 0;
@@ -69,7 +162,7 @@ static void sig_handler(int signum) {
   } else if (signum == SIGHUP) {
     reload_flag = 1;
   } else {
-    daemon_failsafe(signum);
+    runtime_failsafe(signum);
     _exit(signum);
   }
 }
@@ -126,12 +219,13 @@ void notify_ready(void) {
 
 void log_shutdown(void) {
   char buf[LOG_BUFFER_SIZE];
-  printf_sn(buf, LOG_BUFFER_SIZE, "Shutting down daemon... (Signal: %d)\n",
+  printf_sn(buf, LOG_BUFFER_SIZE,
+            "Shutting down runtime service... (Signal: %d)\n",
             (int)last_sig);
   write(2, buf, strlen(buf));
 }
 
-void daemon_restore(int signum) {
+void runtime_restore(int signum) {
   (void)signum;
   cppc_restore();
 
@@ -142,7 +236,7 @@ void daemon_restore(int signum) {
   (void)ipc_run_process_env(args[0], args, envp, IPC_SERVICE_TIMEOUT_MS, 1);
 }
 
-void daemon_failsafe(int sig) {
+void runtime_failsafe(int sig) {
   if (failsafe_active)
     return;
   failsafe_active = 1;
@@ -151,7 +245,7 @@ void daemon_failsafe(int sig) {
   write(2, msg, strlen(msg));
 
   cppc_restore();
-  daemon_restore(sig);
+  runtime_restore(sig);
 }
 
 /* end of SYSTEMD.C */

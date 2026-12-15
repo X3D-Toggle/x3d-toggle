@@ -5,9 +5,9 @@
 #ifndef RUNTIME_H
 #define RUNTIME_H
 
-void daemon_restore(int signum);
-void daemon_failsafe(int sig);
+void runtime_restore(int signum);
+void runtime_failsafe(int sig);
 
-int daemon(int argc, char *argv[]);
+int runtime_entry(int argc, char *argv[]);
 
 #endif // RUNTIME_H

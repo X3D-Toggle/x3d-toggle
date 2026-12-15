@@ -4,16 +4,16 @@
 
 ### Toggle Control - Community Edition
 
-#### Codebase is a pure POSIX C utility (refer to `ARCHITECTURE.md`)
+#### Codebase uses freestanding internal `libc` (`include/libc.h` + `src/core/libc.c`; refer to `ARCHITECTURE.md`)
 
 - [x] **Core Libraries for X3D Utility**
   - [x] Populate with build/make/install files (`Makefile`, `setup.sh`, `packaging/PKGBUILD`)
-  - [x] Provide Mode Setting (`cache`, `frequency`, `dual`, `auto`)
+  - [x] Provide Mode Setting (`cache`, `frequency`, `dual`, `swap`, `default`, `auto`, `reset`, `--no-irq`)
   - [x] Set Elevated Permissions/Privileges (Polkit, `sysusers.conf`, `tmpfiles.conf`, udev `sysfs.rules`)
   - [x] Create matrix of CLI configurable options that is agnostic to front-ends
-  - [x] Game Wrapper (`x3d-toggle-run`)
+  - [x] Per-Process Workload Policy Engine & Runner (`x3d-toggle run` / `x3d-toggle-run` with `gaming`, `unrestricted`, `frequency`, `workstation` profiles)
 
-- [ ] **Daemon for Automation**
+- [x] **Runtime Service for Automation**
   - [x] Polling for Game/LLM loads
   - [x] Game List (`games.conf`)
   - [x] eBPF for deterministic detection at kernel level
@@ -23,34 +23,39 @@
   - [x] Unix Domain Socket (`/run/x3d-toggle/x3d-toggle.ipc`)
     - [x] IPC Robustness
     - [x] POSIX Signal Handling
-  - [ ] Hysteresis Logic options
-  - [x] Ensure daemon suspends itself until user resumes daemon if mode is manually set while daemon is running
+  - [x] Hysteresis Logic options
+  - [x] Ensure runtime service suspends itself until user resumes it if mode is manually set while runtime service is running
   - [x] Versioning handshake
-  - [x] Allow CLI to "attach" to the daemon and see live events showing CPU load changes and real-time eBPF triggers (`x3d-toggle monitor`)
-  - [x] Fail-safe fallback if daemon errors
+  - [x] Allow CLI to "attach" to the runtime service and see live events showing CPU load changes and real-time eBPF triggers (`x3d-toggle monitor`)
+  - [x] Fail-safe fallback if runtime service errors
 
 - [x] Run Valgrind and smoke test/linter/trial by fire
-- [x] Add options for setting CPU Affinity (`sched_setaffinity`)
-- [x] Add options for setting GPU IRQs
+- [x] Add options for setting CPU Affinity (`sched_setaffinity`), scheduler class (`sched_setscheduler`), niceness (`setpriority`), and I/O priority (`ioprio_set`)
+- [x] Add pure-AMD (`amdgpu`) GPU IRQ CCD-mask steering (`cache` -> frequency CCD mask, non-cache / `--no-irq` -> full mask) and inline `status`/`irq-status` audit (`GPU IRQs` + `irqbalance`)
+- [x] Zero-D-Bus service conflict detection (`irqbalance`, `ananicy-cpp`, `gamemoded` non-zero `renice`) across runtime IPC, CLI `status`, and GTK4/Qt6 banners & inline badges
+- [x] Zero-D-Bus `sched_ext` detection, full/partial mode discrimination, BORE sysctl write-safety & watchdog fallback recovery, and GUI-only external SCX manager launcher (`scx-manager` / `cachyos-kernel-manager`)
+- [x] Clean non-TTY/piped/`NO_COLOR`/`TERM=dumb` CLI output hygiene (`xui_use_color` / `xui_use_emoji` ASCII fallbacks)
 - [x] Clang/LLVM check (`clang-tidy`), `cppcheck`, `shellcheck`
 
-- [ ] **Graphical UX**
+- [x] **Graphical UX**
   - [x] GTK4 / libadwaita Native Desktop Dashboard (`x3d-toggle-gui`)
-  - [x] Kdialog - add linker to download version v1.x.x that provides the kdialog front end
-  - [ ] WebUI (Go) - interfacing with the CLI, mimicking the GUI, this provides remote control/monitoring from a phone or other device over the network via SSH
-  - [ ] KDE6 SNI (StatusNotifierItem / System Tray Icon)
+  - [x] Qt6 / Plasma Native Desktop Dashboard (`x3d-toggle-gui` with shared cards, `SweepButton`, 7-mode `telemetry_visual` visualizer, and full GTK4 visual parity)
+  - [x] Persistent multi-column **Card Behavior** & title-bar drag-and-drop **Card Repositioning** (including empty-column placement persisted in `card-layout.conf`) across GTK4 and Qt6
+  - [x] KDialog (`x3d-toggle-kdialog` with restored v1.2 animal iconography)
+  - [x] WebUI (Go `//go:embed` HTTPS remote UI + embedded runtime HTTPS/SSE backend)
+  - [x] KDE6 SNI (`x3d-sni` StatusNotifierItem / System Tray Icon) & Plasma 6 Plasmoid
 
-- [ ] **Documentation**
+- [x] **Documentation**
   - [x] Update all documentation
-  - [x] `README.md` and manpage (`x3d-toggle.1`) reflect all features/options available in standard user mode
-  - [ ] `CHANGELOG.md` reflects full changes from v1.2.0/v1.3.0 to v2.0.0
+  - [x] `README.md`, `ARCHITECTURE.md`, `LAYOUT.md`, and manpage (`x3d-toggle.1` / `x3d-toggle.1.md`) reflect all features/options available in v2.2.0
+  - [x] `CHANGELOG.md` reflects v2.2.0 additions and refinements
   - [x] Legal framework is laid down (`LICENSE`, `DISCLAIMER`, `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md`)
 
-- [ ] **Developer Mode Environment Options & Documentation (`DEV_ENABLE=1`)**
+- [x] **Developer Mode Environment Options & Documentation (`INSTALL_DEV=1` / `make install-dev`)**
   - [x] Logger — stdout / live journal format (`debug.sh`, `extras/toolsets/diagnostics.c`, `extras/dev/dev-diagnostics.c`)
-  - [ ] Timer — measure switching latency
+  - [x] Timer — measure switching latency
   - [x] Mock workload / stress script (`x3d-toggle stress`)
-  - [ ] Hardware `Dry Run` mode
+  - [x] Hardware `Dry Run` mode
 
 - [x] **AMD AOD (`amd-wmi-aod`) Integration** *(GUID `95F20B61-3D44-41F8-87E1-03CBF94C4E8F`)*
   - [x] Detect `/sys/bus/wmi/devices/95F20B61-3D44-41F8-87E1-03CBF94C4E8F*` and probe optional firmware-supported attributes

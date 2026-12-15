@@ -21,10 +21,10 @@ export BUFF_GOV=64
 export BUFF_SMT=64
 export BUFF_PLAT=64
 export BUFF_RAW=64
-export BUFF_DAEMON=64
+export BUFF_SERVICE=64
 export BUFF_STATUS=64
 export BUFF_EBPF=64
-export BUFF_INFO=128
+export BUFF_INFO=512
 export BUFF_LINE=256
 export BUFF_DISPLAY=32
 
@@ -306,7 +306,7 @@ enum {
     BUFF_SMT = ${BUFF_SMT},
     BUFF_PLAT = ${BUFF_PLAT},
     BUFF_RAW = ${BUFF_RAW},
-    BUFF_DAEMON = ${BUFF_DAEMON},
+    BUFF_SERVICE = ${BUFF_SERVICE},
     BUFF_EBPF = ${BUFF_EBPF},
     BUFF_INFO = ${BUFF_INFO},
     BUFF_LINE = ${BUFF_LINE},
@@ -390,6 +390,8 @@ void printf_step(const char *fmt, ...);
 void printf_step_no_nl(const char *fmt, ...);
 void printf_upcoming(const char *feature);
 void printf_signature(void);
+int xui_use_color(void);
+int xui_use_emoji(void);
 int printf_vsn(char *buf, size_t size, const char *fmt, __builtin_va_list args);
 int printf_sn(char *buf, size_t size, const char *fmt, ...);
 
@@ -410,24 +412,72 @@ int printf_sn(char *buf, size_t size, const char *fmt, ...);
 typedef struct {
     const char *name;
     const char *val;
+    const char *ascii;
+    int is_color;
 } XUI_Symbol;
 
+int xui_use_color(void) {
+    if (!isatty(FILENO_STDOUT))
+        return 0;
+    const char *no_color = getenv(\"NO_COLOR\");
+    if (no_color && no_color[0])
+        return 0;
+    const char *term = getenv(\"TERM\");
+    if (!term || !term[0] || strcmp(term, \"dumb\") == 0)
+        return 0;
+    return 1;
+}
+
+int xui_use_emoji(void) {
+    if (getenv(\"X3D_XUI_HTML\"))
+        return 1;
+    if (!isatty(FILENO_STDOUT))
+        return 0;
+    const char *no_emoji = getenv(\"X3D_NO_EMOJI\");
+    if (no_emoji && no_emoji[0] && no_emoji[0] != '0')
+        return 0;
+    const char *term = getenv(\"TERM\");
+    if (!term || !term[0] || strcmp(term, \"dumb\") == 0)
+        return 0;
+    const char *loc = getenv(\"LC_ALL\");
+    if (!loc || !loc[0])
+        loc = getenv(\"LC_CTYPE\");
+    if (!loc || !loc[0])
+        loc = getenv(\"LANG\");
+    if (loc && (strcmp(loc, \"C\") == 0 || strcmp(loc, \"POSIX\") == 0))
+        return 0;
+    return 1;
+}
+
 static const XUI_Symbol xui_symbols[] = {
-    {\"CACHED\", CACHED}, {\"FREQU\", FREQU}, {\"CACHELIZ\", CACHELIZ}, {\"CACHEBEAR\", CACHEBEAR},
-    {\"QUERY\", QUERY}, {\"TOPSWAP\", TOPSWAP}, {\"DUALIZE\", DUALIZE}, {\"PINNED\", PINNED},
-    {\"HUT\", HUT}, {\"CHICKEN\", CHICKEN}, {\"MANUAL\", MANUAL}, {\"SLEEPY\", SLEEPY},
-    {\"STOPSIGN\", STOPSIGN}, {\"SCHED\", SCHED}, {\"BOOST\", BOOST}, {\"CCD0\", CCD0},
-    {\"CCD1\", CCD1}, {\"DRIVER\", DRIVER}, {\"EPP\", EPP}, {\"GOV\", GOV}, {\"SMT\", SMT},
-    {\"PLAT\", PLAT}, {\"ALRIGHT\", ALRIGHT}, {\"XOUT\", XOUT}, {\"WARN\", WARN},
-    {\"NOTICE\", NOTICE}, {\"WIPE\", WIPE}, {\"ROCKET\", ROCKET}, {\"SPARKLE\", SPARKLE},
-    {\"RELOAD\", RELOAD}, {\"SCREEN\", SCREEN}, {\"TOOLS\", TOOLS}, {\"SEARCH\", SEARCH},
-    {\"PACKAGE\", PACKAGE}, {\"HAMMER\", HAMMER}, {\"PADLOCK\", PADLOCK}, {\"SHIELD\", SHIELD},
-    {\"GLOBE\", GLOBE}, {\"PAUSE\", PAUSE}, {\"TRASHCAN\", TRASHCAN}, {\"UNLOCK\", UNLOCK},
-    {\"GEAR\", GEAR}, {\"ALERT\", ALERT}, {\"WIZARD\", WIZARD}, {\"WAND\", WAND}, {\"LLAP\", LLAP},
-    {\"COLOR_RESET\", COLOR_RESET}, {\"COLOR_RED\", COLOR_RED}, {\"COLOR_GREEN\", COLOR_GREEN},
-    {\"COLOR_YELLOW\", COLOR_YELLOW}, {\"COLOR_BLUE\", COLOR_BLUE}, {\"COLOR_CYAN\", COLOR_CYAN},
-    {\"COLOR_BOLD\", COLOR_BOLD}, {\"COLOR_DIM\", COLOR_DIM},
-    {NULL, NULL}
+    {\"CACHED\", CACHED, \"\", 0}, {\"FREQU\", FREQU, \"\", 0},
+    {\"CACHELIZ\", CACHELIZ, \"\", 0}, {\"CACHEBEAR\", CACHEBEAR, \"\", 0},
+    {\"QUERY\", QUERY, \"?\", 0}, {\"TOPSWAP\", TOPSWAP, \"\", 0},
+    {\"DUALIZE\", DUALIZE, \"\", 0}, {\"PINNED\", PINNED, \"\", 0},
+    {\"HUT\", HUT, \"\", 0}, {\"CHICKEN\", CHICKEN, \"\", 0},
+    {\"MANUAL\", MANUAL, \"\", 0}, {\"SLEEPY\", SLEEPY, \"\", 0},
+    {\"STOPSIGN\", STOPSIGN, \"\", 0}, {\"SCHED\", SCHED, \"\", 0},
+    {\"BOOST\", BOOST, \"\", 0}, {\"CCD0\", CCD0, \"\", 0},
+    {\"CCD1\", CCD1, \"\", 0}, {\"DRIVER\", DRIVER, \"\", 0},
+    {\"EPP\", EPP, \"\", 0}, {\"GOV\", GOV, \"\", 0},
+    {\"SMT\", SMT, \"\", 0}, {\"PLAT\", PLAT, \"\", 0},
+    {\"ALRIGHT\", ALRIGHT, \"[OK]\", 0}, {\"XOUT\", XOUT, \"[ERR]\", 0},
+    {\"WARN\", WARN, \"[WARN]\", 0}, {\"NOTICE\", NOTICE, \"[INFO]\", 0},
+    {\"WIPE\", WIPE, \"\", 0}, {\"ROCKET\", ROCKET, \"\", 0},
+    {\"SPARKLE\", SPARKLE, \"\", 0}, {\"RELOAD\", RELOAD, \"\", 0},
+    {\"SCREEN\", SCREEN, \"\", 0}, {\"TOOLS\", TOOLS, \"\", 0},
+    {\"SEARCH\", SEARCH, \"\", 0}, {\"PACKAGE\", PACKAGE, \"\", 0},
+    {\"HAMMER\", HAMMER, \"\", 0}, {\"PADLOCK\", PADLOCK, \"\", 0},
+    {\"SHIELD\", SHIELD, \"\", 0}, {\"GLOBE\", GLOBE, \"\", 0},
+    {\"PAUSE\", PAUSE, \"\", 0}, {\"TRASHCAN\", TRASHCAN, \"\", 0},
+    {\"UNLOCK\", UNLOCK, \"\", 0}, {\"GEAR\", GEAR, \"\", 0},
+    {\"ALERT\", ALERT, \"[INFO]\", 0}, {\"WIZARD\", WIZARD, \"\", 0},
+    {\"WAND\", WAND, \"\", 0}, {\"LLAP\", LLAP, \"\", 0},
+    {\"COLOR_RESET\", COLOR_RESET, \"\", 1}, {\"COLOR_RED\", COLOR_RED, \"\", 1},
+    {\"COLOR_GREEN\", COLOR_GREEN, \"\", 1}, {\"COLOR_YELLOW\", COLOR_YELLOW, \"\", 1},
+    {\"COLOR_BLUE\", COLOR_BLUE, \"\", 1}, {\"COLOR_CYAN\", COLOR_CYAN, \"\", 1},
+    {\"COLOR_BOLD\", COLOR_BOLD, \"\", 1}, {\"COLOR_DIM\", COLOR_DIM, \"\", 1},
+    {NULL, NULL, NULL, 0}
 };
 
 static void _xui_rev(char *s, int len) {
@@ -467,8 +517,11 @@ static int _xui_utoa(unsigned long long n, char *s, int base) {
 
 int printf_vsn(char *buf, size_t size, const char *fmt, __builtin_va_list args) {
     size_t i = 0;
+    size_t total = 0;
+    size_t cap = (buf && size > 0) ? (size - 1) : 0;
     const char *p = fmt;
-    while (*p && i < size - 1) {
+#define XUI_PUTC(ch) do { char _c = (ch); if (i < cap) buf[i++] = _c; total++; } while (0)
+    while (*p) {
         if (*p == '$' && *(p+1) == '{') {
             p += 2;
             const char *start = p;
@@ -480,16 +533,30 @@ int printf_vsn(char *buf, size_t size, const char *fmt, __builtin_va_list args) 
                     for (size_t k = 0; k < n; k++) sym_name[k] = start[k];
                     sym_name[n] = '\0';
                     const char *val = NULL;
+                    int is_color = 0;
                     for (int k = 0; xui_symbols[k].name; k++) {
                         int match = 1;
                         for (size_t j = 0; j <= n; j++) {
                             if (sym_name[j] != xui_symbols[k].name[j]) { match = 0; break; }
                         }
-                        if (match) { val = xui_symbols[k].val; break; }
+                        if (match) {
+                            is_color = xui_symbols[k].is_color;
+                            if (is_color) {
+                                val = xui_use_color() ? xui_symbols[k].val : \"\";
+                            } else {
+                                val = xui_use_emoji() ? xui_symbols[k].val : xui_symbols[k].ascii;
+                            }
+                            break;
+                        }
                     }
                     if (val) {
-                        while (*val && i < size - 1) buf[i++] = *val++;
+                        int empty_emoji = (!is_color && val[0] == '\\0');
+                        while (*val) XUI_PUTC(*val++);
                         p++;
+                        if (empty_emoji && (i == 0 || (buf && (buf[i - 1] == ' ' || buf[i - 1] == ',' || buf[i - 1] == '\\n')))) {
+                            int skipped = 0;
+                            while (*p == ' ' && skipped < 2) { p++; skipped++; }
+                        }
                         continue;
                     }
                 }
@@ -497,13 +564,19 @@ int printf_vsn(char *buf, size_t size, const char *fmt, __builtin_va_list args) 
             p = start - 2; // Rollback
         }
 
-        if (*p != '%') { buf[i++] = *p++; continue; }
+        if (*p != '%') { XUI_PUTC(*p++); continue; }
         p++;
         int left = 0;
+        char pad_ch = ' ';
         if (*p == '-') { left = 1; p++; }
+        if (*p == '0' && !left) { pad_ch = '0'; p++; }
         int width = 0;
         if (*p == '*') { width = __builtin_va_arg(args, int); p++; }
         while (*p >= '0' && *p <= '9') { width = width * 10 + (*p - '0'); p++; }
+        int long_mod = 0;
+        int size_mod = 0;
+        if (*p == 'z') { size_mod = 1; p++; }
+        while (*p == 'l') { long_mod++; p++; }
         
         if (*p == 's') {
             const char *arg_s = __builtin_va_arg(args, const char *);
@@ -523,52 +596,78 @@ int printf_vsn(char *buf, size_t size, const char *fmt, __builtin_va_list args) 
                 slen++;
             }
             
-            if (!left) { while (width > vlen && i < size - 1) { buf[i++] = ' '; width--; } }
-            for (int k = 0; k < slen && i < size - 1; k++) buf[i++] = arg_s[k];
-            if (left) { while (width > vlen && i < size - 1) { buf[i++] = ' '; width--; } }
-        } else if (*p == 'd') {
+            if (!left) { while (width > vlen) { XUI_PUTC(' '); width--; } }
+            for (int k = 0; k < slen; k++) XUI_PUTC(arg_s[k]);
+            if (left) { while (width > vlen) { XUI_PUTC(' '); width--; } }
+        } else if (*p == 'd' || *p == 'i') {
             char t[32];
-            int n = __builtin_va_arg(args, int);
+            long long n;
+            if (long_mod >= 2) n = __builtin_va_arg(args, long long);
+            else if (long_mod == 1) n = __builtin_va_arg(args, long);
+            else n = __builtin_va_arg(args, int);
             int tlen = _xui_itoa(n, t, 10);
-            if (!left) { while (width > tlen && i < size - 1) { buf[i++] = ' '; width--; } }
-            for (int k = 0; t[k] && i < size - 1; k++) buf[i++] = t[k];
-            if (left) { while (width > tlen && i < size - 1) { buf[i++] = ' '; width--; } }
-        } else if (*p == 'u' || (*p == 'z' && *(p+1) == 'u')) {
-            if (*p == 'z') p++;
+            if (!left) { while (width > tlen) { XUI_PUTC(pad_ch); width--; } }
+            for (int k = 0; t[k]; k++) XUI_PUTC(t[k]);
+            if (left) { while (width > tlen) { XUI_PUTC(' '); width--; } }
+        } else if (*p == 'u') {
             char t[32];
             unsigned long long n;
-            if (*(p-1) == 'z') n = (unsigned long long)__builtin_va_arg(args, size_t);
+            if (size_mod) n = (unsigned long long)__builtin_va_arg(args, size_t);
+            else if (long_mod >= 2) n = __builtin_va_arg(args, unsigned long long);
+            else if (long_mod == 1) n = __builtin_va_arg(args, unsigned long);
             else n = __builtin_va_arg(args, unsigned int);
             int tlen = _xui_utoa(n, t, 10);
-            if (!left) { while (width > tlen && i < size - 1) { buf[i++] = ' '; width--; } }
-            for (int k = 0; t[k] && i < size - 1; k++) buf[i++] = t[k];
-            if (left) { while (width > tlen && i < size - 1) { buf[i++] = ' '; width--; } }
+            if (!left) { while (width > tlen) { XUI_PUTC(pad_ch); width--; } }
+            for (int k = 0; t[k]; k++) XUI_PUTC(t[k]);
+            if (left) { while (width > tlen) { XUI_PUTC(' '); width--; } }
         } else if (*p == 'x') {
             char t[32];
-            unsigned int n = __builtin_va_arg(args, unsigned int);
+            unsigned long long n;
+            if (size_mod) n = (unsigned long long)__builtin_va_arg(args, size_t);
+            else if (long_mod >= 2) n = __builtin_va_arg(args, unsigned long long);
+            else if (long_mod == 1) n = __builtin_va_arg(args, unsigned long);
+            else n = __builtin_va_arg(args, unsigned int);
             int tlen = _xui_utoa(n, t, 16);
-            if (!left) { while (width > tlen && i < size - 1) { buf[i++] = ' '; width--; } }
-            for (int k = 0; t[k] && i < size - 1; k++) buf[i++] = t[k];
-            if (left) { while (width > tlen && i < size - 1) { buf[i++] = ' '; width--; } }
+            if (!left) { while (width > tlen) { XUI_PUTC(pad_ch); width--; } }
+            for (int k = 0; t[k]; k++) XUI_PUTC(t[k]);
+            if (left) { while (width > tlen) { XUI_PUTC(' '); width--; } }
         } else if (*p == '.') {
-            // Very simple fixed point for %.1f
-            p++; if (*p == '1' && *(p+1) == 'f') {
-                p += 1;
-                double f = __builtin_va_arg(args, double);
-                char t[32];
-                long long whole = (long long)f;
-                int frac = (int)((f - whole) * 10);
-                if (frac < 0) frac = -frac;
-                _xui_itoa(whole, t, 10);
-                for (int k = 0; t[k] && i < size - 1; k++) buf[i++] = t[k];
-                if (i < size - 1) buf[i++] = '.';
-                if (i < size - 1) buf[i++] = (char)(frac + '0');
+            p++;
+            int precision = 0;
+            while (*p >= '0' && *p <= '9') {
+                precision = precision * 10 + (*p - '0');
+                p++;
             }
-        } else { buf[i++] = *p; }
+            if (*p == 'f' && precision >= 0 && precision <= 6) {
+                double f = __builtin_va_arg(args, double);
+                unsigned long long scale = 1;
+                for (int digit = 0; digit < precision; digit++)
+                    scale *= 10ULL;
+                int negative = f < 0.0;
+                if (negative) f = -f;
+                unsigned long long scaled =
+                    (unsigned long long)(f * (double)scale + 0.5);
+                unsigned long long whole = scaled / scale;
+                unsigned long long frac = scaled % scale;
+                char t[32];
+                if (negative) XUI_PUTC('-');
+                _xui_itoa(whole, t, 10);
+                for (int k = 0; t[k]; k++) XUI_PUTC(t[k]);
+                if (precision > 0) {
+                    XUI_PUTC('.');
+                    unsigned long long divisor = scale / 10;
+                    for (int digit = 0; digit < precision; digit++) {
+                        XUI_PUTC((char)('0' + (frac / divisor) % 10));
+                        divisor /= 10;
+                    }
+                }
+            }
+        } else { XUI_PUTC(*p); }
         p++;
     }
-    buf[i] = '\0';
-    return (int)i;
+#undef XUI_PUTC
+    if (buf && size > 0) buf[i] = '\0';
+    return (int)total;
 }
 
 int printf_sn(char *buf, size_t size, const char *fmt, ...) {
@@ -609,10 +708,12 @@ void printf_string(const char *fmt, ...) {
     int len = 0;
     while (content[len] != '\\0') len++;
 
+    int use_color = xui_use_color();
     write(1, prefix, spaces);
     write(1, content, len);
+    if (use_color)
+        write(1, COLOR_RESET, 4);
     write(1, \"\\n\", 1);
-    write(1, COLOR_RESET, 4);
 }
 
 void printf_step(const char *fmt, ...) {
@@ -641,21 +742,25 @@ void printf_step(const char *fmt, ...) {
     char prefix[64] = {0};
     for (int i = 0; i < spaces && i < 63; i++) prefix[i] = ' ';
 
+    int use_color = xui_use_color();
     char *line = content;
     char *next;
     while ((next = strchr(line, '\\n'))) {
         *next = '\\0';
         write(1, prefix, spaces);
         write(1, line, strlen(line));
+        if (use_color)
+            write(1, COLOR_RESET, 4);
         write(1, \"\\n\", 1);
         line = next + 1;
     }
     if (*line) {
         write(1, prefix, spaces);
         write(1, line, strlen(line));
+        if (use_color)
+            write(1, COLOR_RESET, 4);
         write(1, \"\\n\", 1);
     }
-    write(1, COLOR_RESET, 4);
 }
 
 void printf_step_no_nl(const char *fmt, ...) {

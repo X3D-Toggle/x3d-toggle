@@ -31,6 +31,7 @@ extern "C" {
 #define IPC_POLKIT_KERNEL "org.x3d_toggle.command.kernel"
 #define IPC_POLKIT_IRQ "org.x3d_toggle.command.irq"
 #define IPC_POLKIT_AOD "org.x3d_toggle.command.aod"
+#define IPC_POLKIT_SERVICE "org.x3d_toggle.command.service"
 
 typedef enum {
   IPC_PRIV_READ = 0,

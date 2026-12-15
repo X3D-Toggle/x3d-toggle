@@ -1,296 +1,290 @@
-/* Topology & Per-Core Frequency Floor Popups Implementation
- * `popups/popup_topology.c`
- */
+#include "popup_topology.hpp"
 
-#include "popup_topology.h"
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
+#include "../lib/widgets.hpp"
+#include "error.h"
+#include "libc.h"
 
-/* ── 1. Per-Core Frequency Floor (amd_pstate_floor_freq) PopUp ── */
+#include <QGridLayout>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QPushButton>
+#include <QScrollArea>
+#include <QSet>
+#include <QSizePolicy>
+#include <QTimer>
+#include <QVBoxLayout>
 
-typedef struct {
-  stagedWIDGET *owner;
-  int core_idx;
-} FloorCoreCtx;
+#include <algorithm>
 
-static void free_floor_ctx(gpointer data, GClosure *closure) {
-  (void)closure;
-  g_free(data);
-}
+namespace {
 
-static void on_floor_spin_changed(GtkSpinButton *sp, gpointer data) {
-  FloorCoreCtx *ctx = (FloorCoreCtx *)data;
-  x3d_stubs_get()->floor_freq_khz[ctx->core_idx] =
-      (int)(gtk_spin_button_get_value(sp) * 1000.0);
-  if (ctx->owner)
-    x3d_staged_widget_set_dirty(ctx->owner, TRUE);
-}
+constexpr int kOpPrefcoreRanks = 214;
+constexpr int kOpApplyTopology = 215;
 
-void popup_topology_show_floor_freq(gtkWINDOW *parent,
-                                    stagedWIDGET *owner_staged) {
-  gtkBOX *body = NULL;
-  gtkWINDOW *win = gui_popups_create_shell(
-      parent, "Per-Core Frequency Floor (amd_pstate_floor_freq)", 560, 480,
-      TRUE, &body);
-
-  gtkWIDGET *note = gtk_label_new(
-      "Set minimum nonlinear frequency floor (MHz) per logical CPU. "
-      "Changes mark System Profile dirty and commit on Apply (Phase 6 stub).");
-  gtk_label_set_wrap(GTK_LABEL(note), TRUE);
-  gtk_label_set_xalign(GTK_LABEL(note), 0.0f);
-  gtk_widget_add_css_class(note, "x3d-gpu-subtitle");
-  gtk_box_append(body, note);
-
-  char dummy[128] = {0};
-  int ccd1 = 0, total = 0;
-  if (x3d_ipc_read_topology(dummy, sizeof(dummy), &ccd1, &total) != 0 ||
-      total <= 0)
-    total = 16;
-  if (total > 64)
-    total = 64;
-
-  const X3dStubState *st = x3d_stubs_get();
-  gtkWIDGET *card = x3d_current_widget_new("PER-CORE FLOOR (MHZ)", FALSE);
-  gtkBOX *cbody = x3d_current_widget_get_body(X3D_CURRENT_WIDGET(card));
-
-  for (int i = 0; i < total; i++) {
-    char title[64];
-    snprintf(title, sizeof(title), "CPU %02d (%s)", i,
-             (ccd1 > 0 && i >= ccd1) ? "CCD1" : "CCD0");
-    gtkWIDGET *sp = gtk_spin_button_new_with_range(400, 5800, 50);
-    gtk_spin_button_set_value(GTK_SPIN_BUTTON(sp),
-                              (double)(st->floor_freq_khz[i] / 1000));
-    FloorCoreCtx *ctx = g_new0(FloorCoreCtx, 1);
-    ctx->owner = owner_staged;
-    ctx->core_idx = i;
-    g_signal_connect_data(sp, "value-changed",
-                          G_CALLBACK(on_floor_spin_changed), ctx,
-                          free_floor_ctx, 0);
-    gtk_box_append(cbody, x3d_form_row_new(title, NULL, sp));
-  }
-  gtk_box_append(body, card);
-
-  gtkWIDGET *close_btn = gtk_button_new_with_label("Done");
-  gtk_widget_add_css_class(close_btn, "x3d-primary");
-  gtk_widget_set_halign(close_btn, GTK_ALIGN_END);
-  g_signal_connect_swapped(close_btn, "clicked", G_CALLBACK(gtk_window_close),
-                           win);
-  gtk_box_append(body, close_btn);
-
-  gtk_window_present(win);
-}
-
-/* ── 2. Topology Pin/Bind Map PopUp (Polls PREFCORE_RANKS via IPC) ── */
-
-typedef struct {
-  guiIPC *ipc;
-  stagedWIDGET *owner;
-  char *mask_buf;
-  size_t mask_sz;
-  gtkWIDGET *summary_lbl;
-  gtkWIDGET *prefcore_lbl;
-  GtkGrid *core_grid;
-  int total_cores;
-  guint timer_id;
-} TopoPopupCtx;
-
-static void read_prefcore_rankings(int *ranks_out, int max_cores,
-                                   int *count_out, gboolean *supported_out) {
-  if (count_out)
-    *count_out = 0;
-  if (supported_out)
-    *supported_out = FALSE;
-  if (!ranks_out || max_cores <= 0)
-    return;
-
-  char resp[512] = {0};
-  if (x3d_ipc_send("PREFCORE_RANKS", resp, sizeof(resp)) != 0 ||
-      resp[0] == '\0' || strcmp(resp, "ERR") == 0) {
-    return;
-  }
-
-  char v[384] = {0};
-  if (supported_out && x3d_ipc_kv_get(resp, "SUPPORTED", '|', v, sizeof(v)))
-    *supported_out = (atoi(v) != 0);
-
-  if (x3d_ipc_kv_get(resp, "RANKS", '|', v, sizeof(v))) {
-    int cnt = 0;
-    const char *p = v;
-    while (*p && cnt < max_cores) {
-      ranks_out[cnt++] = atoi(p);
-      const char *comma = strchr(p, ',');
-      if (!comma)
-        break;
-      p = comma + 1;
+QSet<int> parseMask(const QString &mask, int maximum)
+{
+    QSet<int> result;
+    const QString trimmed = mask.trimmed();
+    if (trimmed.isEmpty() ||
+        trimmed.compare(QStringLiteral("none"), Qt::CaseInsensitive) == 0) {
+        return result;
     }
-    if (count_out)
-      *count_out = cnt;
-  }
-}
-
-static gboolean mask_contains_core(const char *mask, int core) {
-  if (!mask || !mask[0] || strcmp(mask, "none") == 0)
-    return FALSE;
-  gchar **parts = g_strsplit(mask, ",", -1);
-  gboolean hit = FALSE;
-  for (int i = 0; parts[i]; i++) {
-    const char *hy = strchr(parts[i], '-');
-    if (hy) {
-      int a = atoi(parts[i]);
-      int b = atoi(hy + 1);
-      if (core >= a && core <= b) {
-        hit = TRUE;
-        break;
-      }
-    } else if (atoi(parts[i]) == core) {
-      hit = TRUE;
-      break;
+    const QStringList groups =
+        trimmed.split(QLatin1Char(','), Qt::SkipEmptyParts);
+    for (QString group : groups) {
+        group = group.trimmed();
+        const qsizetype dash = group.indexOf(QLatin1Char('-'));
+        bool firstOk = false;
+        bool lastOk = false;
+        int first = 0;
+        int last = 0;
+        if (dash >= 0) {
+            first = group.left(dash).toInt(&firstOk);
+            last = group.mid(dash + 1).toInt(&lastOk);
+        } else {
+            first = last = group.toInt(&firstOk);
+            lastOk = firstOk;
+        }
+        if (!firstOk || !lastOk || first < 0 || last < first)
+            continue;
+        const int boundedLast = std::min(last, maximum - 1);
+        for (int core = first; core <= boundedLast; ++core)
+            result.insert(core);
     }
-  }
-  g_strfreev(parts);
-  return hit;
+    return result;
 }
 
-static void rebuild_mask_from_grid(TopoPopupCtx *ctx) {
-  if (!ctx || !ctx->core_grid || !ctx->mask_buf)
-    return;
-  GString *s = g_string_new("");
-  for (int i = 0; i < ctx->total_cores; i++) {
-    gtkWIDGET *w = gtk_grid_get_child_at(ctx->core_grid, i % 8, i / 8);
-    if (w && GTK_IS_TOGGLE_BUTTON(w) &&
-        gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(w))) {
-      if (s->len > 0)
-        g_string_append_c(s, ',');
-      g_string_append_printf(s, "%d", i);
-    }
-  }
-  snprintf(ctx->mask_buf, ctx->mask_sz, "%s", s->len > 0 ? s->str : "none");
-  if (ctx->summary_lbl) {
-    gchar *sum = g_strdup_printf("Staged Pin Mask: %s", ctx->mask_buf);
-    gtk_label_set_text(GTK_LABEL(ctx->summary_lbl), sum);
-    g_free(sum);
-  }
-  if (ctx->owner)
-    x3d_staged_widget_set_dirty(ctx->owner, TRUE);
-  g_string_free(s, TRUE);
-}
-
-static void on_topo_core_toggled(GtkToggleButton *btn, gpointer data) {
-  (void)btn;
-  rebuild_mask_from_grid((TopoPopupCtx *)data);
-}
-
-static gboolean topo_popup_poll_cb(gpointer data) {
-  TopoPopupCtx *ctx = (TopoPopupCtx *)data;
-  if (!ctx || !ctx->prefcore_lbl)
-    return G_SOURCE_REMOVE;
-
-  int ranks[64] = {0};
-  int count = 0;
-  gboolean supported = FALSE;
-  read_prefcore_rankings(ranks, 64, &count, &supported);
-
-  if (!supported || count <= 0) {
-    gtk_label_set_text(
-        GTK_LABEL(ctx->prefcore_lbl),
+QString formatPrefcoreRanks(const QString &response)
+{
+    static const QString kUnsupported = QStringLiteral(
         "amd_pstate_prefcore_ranking: Not exposed on active kernel");
-    return G_SOURCE_CONTINUE;
-  }
+    if (response.isEmpty())
+        return kUnsupported;
 
-  GString *s = g_string_new("<span font_family=\"monospace\">");
-  for (int i = 0; i < count; i++) {
-    if (ranks[i] >= 0)
-      g_string_append_printf(s, "<b>C%02d:</b> %3d%s", i, ranks[i],
-                             ((i + 1) % 4 == 0 || i == count - 1) ? "\n"
-                                                                  : "   ");
-    else
-      g_string_append_printf(s, "<b>C%02d:</b> N/A%s", i,
-                             ((i + 1) % 4 == 0 || i == count - 1) ? "\n"
-                                                                  : "   ");
-  }
-  g_string_append(s, "</span>");
-  gtk_label_set_markup(GTK_LABEL(ctx->prefcore_lbl), s->str);
-  g_string_free(s, TRUE);
-  return G_SOURCE_CONTINUE;
+    const qsizetype supPos = response.indexOf(QStringLiteral("SUPPORTED="));
+    const qsizetype ranksPos = response.indexOf(QStringLiteral("RANKS="));
+    if (supPos < 0 || ranksPos < 0)
+        return kUnsupported;
+
+    const QString supTail = response.mid(supPos + 10);
+    const qsizetype supEnd = supTail.indexOf(QLatin1Char('|'));
+    const int supported =
+        (supEnd >= 0 ? supTail.left(supEnd) : supTail).trimmed().toInt();
+    if (supported == 0)
+        return kUnsupported;
+
+    QString ranksStr = response.mid(ranksPos + 6);
+    const qsizetype bar = ranksStr.indexOf(QLatin1Char('|'));
+    if (bar >= 0)
+        ranksStr = ranksStr.left(bar);
+
+    const QStringList parts =
+        ranksStr.split(QLatin1Char(','), Qt::SkipEmptyParts);
+    if (parts.isEmpty())
+        return kUnsupported;
+
+    QString out;
+    const int limit = std::min<int>(static_cast<int>(parts.size()), 64);
+    for (int i = 0; i < limit; ++i) {
+        const int rank = parts.at(i).trimmed().toInt();
+        out += QStringLiteral("C%1: %2")
+                   .arg(i, 2, 10, QLatin1Char('0'))
+                   .arg(rank, 3, 10, QLatin1Char(' '));
+        if (i + 1 < limit)
+            out += ((i + 1) % 4 == 0) ? QStringLiteral("\n")
+                                      : QStringLiteral("   ");
+    }
+    return out.isEmpty() ? kUnsupported : out;
 }
 
-static void on_topo_popup_destroy(gtkWIDGET *w, gpointer data) {
-  (void)w;
-  TopoPopupCtx *ctx = (TopoPopupCtx *)data;
-  if (ctx->timer_id != 0)
-    g_source_remove(ctx->timer_id);
-  g_free(ctx);
+} // namespace
+
+TopologyDialog::TopologyDialog(Controller *controller, QWidget *parent)
+    : QDialog(parent)
+    , m_controller(controller)
+{
+    setWindowTitle(QStringLiteral("Topology Pin / Bind Map"));
+    setMinimumSize(640, 520);
+
+    auto *root = new QVBoxLayout(this);
+    root->setContentsMargins(16, 16, 16, 16);
+    root->setSpacing(12);
+
+    auto *scroll = new QScrollArea(this);
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+
+    auto *content = new QWidget(scroll);
+    auto *body = new QVBoxLayout(content);
+    body->setContentsMargins(0, 0, 4, 0);
+    body->setSpacing(12);
+
+    /* 1. Live CPPC Preferred-Core Ranking card (matches GTK4 popup_topology.c) */
+    auto *rankCard = new QGroupBox(
+        QStringLiteral("AMD_PSTATE_PREFCORE_RANKING (LIVE CPPC RANK PER CORE)"),
+        content);
+    rankCard->setProperty("cardMode", QStringLiteral("current"));
+    auto *rankLay = new QVBoxLayout(rankCard);
+    rankLay->setContentsMargins(12, 8, 12, 10);
+    m_prefcoreLabel = new QLabel(
+        QStringLiteral("Probing CPPC preferred-core rankings..."), rankCard);
+    m_prefcoreLabel->setProperty("summaryValue", true);
+    m_prefcoreLabel->setWordWrap(true);
+    m_prefcoreLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    rankLay->addWidget(m_prefcoreLabel);
+    body->addWidget(rankCard);
+
+    /* 2. Interactive 8-column Core Pin Map card */
+    auto *pinCard = new QGroupBox(
+        QStringLiteral("CORE PIN MAP (ACTIVE = CACHE / PRIMARY SET)"), content);
+    pinCard->setProperty("cardMode", QStringLiteral("current"));
+    auto *pinLay = new QVBoxLayout(pinCard);
+    pinLay->setContentsMargins(12, 8, 12, 12);
+    pinLay->setSpacing(10);
+
+    m_summaryLabel = new QLabel(pinCard);
+    m_summaryLabel->setObjectName(QStringLiteral("topologySummary"));
+    m_summaryLabel->setProperty("rowSubtitle", true);
+    m_summaryLabel->setWordWrap(true);
+    pinLay->addWidget(m_summaryLabel);
+
+    const ModelViewState &initModel = m_controller->modelState();
+    int total = initModel.totalCores;
+    if (total <= 0) {
+        const long nproc = ::sysconf(_SC_NPROCESSORS_ONLN);
+        total = nproc > 0 ? static_cast<int>(nproc) : 16;
+    }
+    total = std::clamp(total, 1, 64);
+
+    auto *grid = new QGridLayout();
+    grid->setHorizontalSpacing(6);
+    grid->setVerticalSpacing(6);
+    m_coreButtons.reserve(total);
+    for (int i = 0; i < total; ++i) {
+        auto *btn = new SweepButton(QStringLiteral("C%1").arg(i), pinCard);
+        btn->setCheckable(true);
+        btn->setProperty("toggleButton", true);
+        btn->setMinimumWidth(0);
+        btn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Minimum);
+        connect(btn, &QPushButton::toggled, this,
+                &TopologyDialog::onCoreToggled);
+        grid->addWidget(btn, i / 8, i % 8);
+        m_coreButtons.push_back(btn);
+    }
+    for (int c = 0; c < 8; ++c)
+        grid->setColumnStretch(c, 1);
+    pinLay->addLayout(grid);
+    body->addWidget(pinCard);
+    body->addStretch(1);
+
+    scroll->setWidget(content);
+    root->addWidget(scroll, 1);
+
+    /* Footer bar */
+    auto *footer = new QHBoxLayout();
+    footer->addStretch(1);
+    auto *closeBtn = new SweepButton(QStringLiteral("Close Window"), this);
+    closeBtn->setProperty("primaryAction", true);
+    connect(closeBtn, &QPushButton::clicked, this, &QDialog::accept);
+    footer->addWidget(closeBtn);
+    root->addLayout(footer);
+
+    connect(m_controller, &Controller::commandsCompleted, this,
+            &TopologyDialog::onCommandsCompleted);
+    connect(m_controller, &Controller::refreshCompleted, this,
+            [this](int page, int, const ModelViewState &,
+                   const QVector<CardViewState> &) {
+                if (static_cast<cardPAGE>(page) == CARD_PAGE_THREAD)
+                    updateTopology();
+            });
+
+    updateTopology();
+    pollPrefcoreRanks();
+
+    m_pollTimer = new QTimer(this);
+    m_pollTimer->setInterval(1000);
+    connect(m_pollTimer, &QTimer::timeout, this,
+            &TopologyDialog::pollPrefcoreRanks);
+    m_pollTimer->start();
 }
 
-void popup_topology_show_map(gtkWINDOW *parent, guiIPC *ipc,
-                             stagedWIDGET *owner_staged,
-                             char *staged_mask_buf, size_t mask_sz,
-                             gtkWIDGET *summary_lbl) {
-  gtkBOX *body = NULL;
-  gtkWINDOW *win = gui_popups_create_shell(parent, "Topology Pin / Bind Map",
-                                           640, 520, FALSE, &body);
+TopologyDialog::~TopologyDialog()
+{
+    if (m_pollTimer)
+        m_pollTimer->stop();
+}
 
-  TopoPopupCtx *ctx = g_new0(TopoPopupCtx, 1);
-  ctx->ipc = ipc;
-  ctx->owner = owner_staged;
-  ctx->mask_buf = staged_mask_buf;
-  ctx->mask_sz = mask_sz;
-  ctx->summary_lbl = summary_lbl;
+void TopologyDialog::pollPrefcoreRanks()
+{
+    if (!m_controller || m_controller->busy())
+        return;
+    (void)m_controller->requestCommands(
+        kOpPrefcoreRanks, {QStringLiteral("PREFCORE_RANKS")});
+}
 
-  gtkWIDGET *rank_card = x3d_current_widget_new(
-      "AMD_PSTATE_PREFCORE_RANKING (LIVE CPPC RANK PER CORE)", FALSE);
-  ctx->prefcore_lbl = gtk_label_new("Probing CPPC preferred-core rankings...");
-  gtk_widget_add_css_class(ctx->prefcore_lbl, "x3d-value");
-  gtk_label_set_xalign(GTK_LABEL(ctx->prefcore_lbl), 0.0f);
-  gtk_box_append(x3d_current_widget_get_body(X3D_CURRENT_WIDGET(rank_card)),
-                 ctx->prefcore_lbl);
-  gtk_box_append(body, rank_card);
+void TopologyDialog::onCoreToggled()
+{
+    if (m_syncing || !m_controller)
+        return;
+    QStringList selected;
+    for (int i = 0; i < m_coreButtons.size(); ++i) {
+        if (m_coreButtons.at(i)->isChecked())
+            selected.push_back(QString::number(i));
+    }
+    const QString cacheMask =
+        selected.isEmpty() ? QStringLiteral("none")
+                           : selected.join(QLatin1Char(','));
+    const ModelViewState &model = m_controller->modelState();
+    const QString freqMask =
+        model.frequencyMask.trimmed().isEmpty()
+            ? QStringLiteral("none")
+            : model.frequencyMask.trimmed();
+    const QString cmd =
+        QStringLiteral("SET_AFFINITY_CONFIG %1 %2").arg(cacheMask, freqMask);
+    (void)m_controller->requestCommands(kOpApplyTopology, {cmd});
+}
 
-  gtkWIDGET *pin_card = x3d_current_widget_new(
-      "CORE PIN MAP (ACTIVE = CACHE / PRIMARY SET)", FALSE);
-  gtkWIDGET *grid = gtk_grid_new();
-  gtk_grid_set_column_spacing(GTK_GRID(grid), 6);
-  gtk_grid_set_row_spacing(GTK_GRID(grid), 6);
-  gtk_grid_set_column_homogeneous(GTK_GRID(grid), TRUE);
-  ctx->core_grid = GTK_GRID(grid);
+void TopologyDialog::onCommandsCompleted(int operation,
+                                         const QVector<CommandResult> &results)
+{
+    if (operation == kOpPrefcoreRanks) {
+        if (!m_prefcoreLabel)
+            return;
+        if (results.isEmpty() || results.first().error != ERR_SUCCESS) {
+            m_prefcoreLabel->setText(QStringLiteral(
+                "amd_pstate_prefcore_ranking: Not exposed on active kernel"));
+            return;
+        }
+        m_prefcoreLabel->setText(formatPrefcoreRanks(results.first().response));
+        return;
+    }
+    if (operation == kOpApplyTopology && m_controller) {
+        (void)m_controller->requestRefresh(CARD_PAGE_THREAD);
+    }
+}
 
-  char fallback_mask[128] = {0};
-  int ccd1 = 0, total = 0;
-  if (x3d_ipc_read_topology(fallback_mask, sizeof(fallback_mask), &ccd1,
-                            &total) != 0 ||
-      total <= 0) {
-    total = 16;
-  }
-  ctx->total_cores = total;
-
-  const char *active_mask =
-      (staged_mask_buf && staged_mask_buf[0]) ? staged_mask_buf : fallback_mask;
-
-  for (int i = 0; i < total; i++) {
-    char lbl[16];
-    snprintf(lbl, sizeof(lbl), "C%d", i);
-    gtkWIDGET *tb = x3d_toggle_new(lbl);
-    if (mask_contains_core(active_mask, i))
-      gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(tb), TRUE);
-    g_signal_connect(tb, "toggled", G_CALLBACK(on_topo_core_toggled), ctx);
-    gtk_grid_attach(GTK_GRID(grid), tb, i % 8, i / 8, 1, 1);
-  }
-
-  gtk_box_append(x3d_current_widget_get_body(X3D_CURRENT_WIDGET(pin_card)),
-                 grid);
-  gtk_box_append(body, pin_card);
-
-  gtkWIDGET *close_btn = gtk_button_new_with_label("Close Window");
-  gtk_widget_add_css_class(close_btn, "x3d-primary");
-  gtk_widget_set_halign(close_btn, GTK_ALIGN_END);
-  g_signal_connect_swapped(close_btn, "clicked", G_CALLBACK(gtk_window_close),
-                           win);
-  gtk_box_append(body, close_btn);
-
-  topo_popup_poll_cb(ctx);
-  ctx->timer_id = g_timeout_add_seconds(1, topo_popup_poll_cb, ctx);
-  g_signal_connect(win, "destroy", G_CALLBACK(on_topo_popup_destroy), ctx);
-
-  gtk_window_present(win);
+void TopologyDialog::updateTopology()
+{
+    if (!m_controller)
+        return;
+    const ModelViewState &model = m_controller->modelState();
+    if (m_summaryLabel) {
+        m_summaryLabel->setText(
+            QStringLiteral("Cache Mask: %1   |   Frequency Mask: %2   |   "
+                           "Total Threads: %3")
+                .arg(model.cacheMask.isEmpty() ? QStringLiteral("N/A")
+                                               : model.cacheMask,
+                     model.frequencyMask.isEmpty() ? QStringLiteral("N/A")
+                                                   : model.frequencyMask)
+                .arg(model.totalCores > 0 ? model.totalCores
+                                          : static_cast<int>(m_coreButtons.size())));
+    }
+    const QSet<int> cache =
+        parseMask(model.cacheMask, static_cast<int>(m_coreButtons.size()));
+    m_syncing = true;
+    for (int i = 0; i < m_coreButtons.size(); ++i)
+        m_coreButtons.at(i)->setChecked(cache.contains(i));
+    m_syncing = false;
 }

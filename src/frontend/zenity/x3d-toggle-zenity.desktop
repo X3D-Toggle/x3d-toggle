@@ -1,13 +1,12 @@
 [Desktop Entry]
 Version=1.0
 Type=Application
-Name=X3D Toggle Zenity Helper
-Comment=Bounded companion dialog helper for X3D Toggle
-Exec=x3d-toggle-zenity --title "X3D Toggle" message "Zenity dialog helper ready."
+Name=X3D Toggle (Zenity)
+Comment=Lightweight Zenity Control Panel for AMD 3D V-Cache Optimizer
+Exec=x3d-toggle-zenity
 TryExec=x3d-toggle-zenity
-Icon=logo
+Icon=/usr/share/x3d-toggle/hero.png
 Terminal=false
-NoDisplay=true
 StartupNotify=true
 Categories=System;Settings;GTK;
-Keywords=amd;x3d;vcache;cpu;performance;x3d-toggle;zenity;dialog;
+Keywords=amd;x3d;vcache;cpu;performance;x3d-toggle;zenity;dialog;rabbit;cheetah;elk;

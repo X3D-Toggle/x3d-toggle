@@ -1,18 +1,40 @@
+# shellcheck shell=bash
+
+legacy_runtime_config=/etc/x3d-toggle.d/daemon.conf
+runtime_config=/etc/x3d-toggle.d/runtime.conf
+
+migrate_runtime_config() {
+    if [ -f "$legacy_runtime_config" ]; then
+        install -Dm600 "$legacy_runtime_config" "$runtime_config" || return 1
+        rm -f "$legacy_runtime_config" || return 1
+    fi
+}
+
+probe_ycruncher_install() {
+    if [ -x /usr/lib/x3d-toggle/framework/ycruncher.sh ]; then
+        DIR_ETC=/etc/x3d-toggle.d /usr/lib/x3d-toggle/framework/ycruncher.sh --probe-install || true
+    fi
+}
+
 post_install() {
+    migrate_runtime_config || return 1
+    probe_ycruncher_install
     cat << 'EOF'
 ==> X3D Toggle has been installed.
-==> To manage the daemon without sudo, add your user to the x3d-toggle group:
+==> To manage the runtime service without sudo, add your user to the x3d-toggle group:
       sudo usermod -aG x3d-toggle "$USER"
     (Log out and back in for the group membership to take effect.)
-==> To enable and start the background optimizer daemon:
+==> To enable and start the background optimizer runtime service:
       sudo systemctl enable --now x3d-toggle.service
 EOF
 }
 
 post_upgrade() {
+    migrate_runtime_config || return 1
+    probe_ycruncher_install
     cat << 'EOF'
 ==> X3D Toggle has been upgraded.
-==> If the daemon is running, restart it to load the new binary:
+==> If the runtime service is running, restart it to load the new binary:
       sudo systemctl restart x3d-toggle.service
 EOF
 }

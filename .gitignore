@@ -10,6 +10,7 @@ bin/
 build/
 preview/
 recycled/
+/tests/
 docs/DataCube/
 
 /vmlinux.h

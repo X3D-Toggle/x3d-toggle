@@ -1,18 +1,34 @@
-/* Topology & Per-Core Frequency Floor Popups Header
- * `popups/popup_topology.h`
- */
+#pragma once
 
-#ifndef X3D_POPUP_TOPOLOGY_H
-#define X3D_POPUP_TOPOLOGY_H
+#include "../lib/controller.hpp"
 
-#include "../gui_popups.h"
+#include <QDialog>
+#include <QVector>
 
-void popup_topology_show_floor_freq(gtkWINDOW *parent,
-                                    stagedWIDGET *owner_staged);
+class QLabel;
+class QPushButton;
+class QTimer;
 
-void popup_topology_show_map(gtkWINDOW *parent, guiIPC *ipc,
-                             stagedWIDGET *owner_staged,
-                             char *staged_mask_buf, size_t mask_sz,
-                             gtkWIDGET *summary_lbl);
+class TopologyDialog final : public QDialog {
+    Q_OBJECT
 
-#endif /* X3D_POPUP_TOPOLOGY_H */
+public:
+    explicit TopologyDialog(Controller *controller,
+                            QWidget *parent = nullptr);
+    ~TopologyDialog() override;
+
+private slots:
+    void pollPrefcoreRanks();
+    void onCoreToggled();
+    void onCommandsCompleted(int operation,
+                             const QVector<CommandResult> &results);
+    void updateTopology();
+
+private:
+    Controller *m_controller;
+    QLabel *m_prefcoreLabel{nullptr};
+    QLabel *m_summaryLabel{nullptr};
+    QVector<QPushButton *> m_coreButtons;
+    QTimer *m_pollTimer{nullptr};
+    bool m_syncing{false};
+};

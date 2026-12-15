@@ -1,7 +1,7 @@
 #!/bin/sh
 ## Configuration Interface Generator for the X3D Toggle Project
 ## `config.sh`
-## Generates `daemon.conf` in /etc/x3d-toggle.d/ for use/editing
+## Generates `runtime.conf` in /etc/x3d-toggle.d/ for runtime state
 ## to build the x3d-toggle binary and modify runtime behavior
 ## Generates `config.h` and `config.c` for building the x3d-toggle binary
 
@@ -77,13 +77,21 @@ VM_MAX_MAP=$(get_conf_value "vm.max_map_count" "$ADV_CONF")
 SPLIT_LOCK_DETECT=$(get_conf_value "split_lock_detect" "$ADV_CONF")
 NMI_WATCHDOG=$(get_conf_value "nmi_watchdog" "$ADV_CONF")
 THP_MODE=$(get_conf_value "target_thp_mode" "$ADV_CONF")
+DYNAMIC_EPP=$(get_conf_value "dynamic_epp" "$ADV_CONF")
+PCIE_ASPM=$(get_conf_value "pcie_aspm_policy" "$ADV_CONF")
+DMA_LATENCY_GUARD=$(get_conf_value "cpu_dma_latency_guard" "$ADV_CONF")
 
 # 2. Safely Parse Networking Configuration
 NET_CONF="$X3D_TOGGLE/config/networking.conf"
 NET_QDISC=$(get_conf_value "net.core.default_qdisc" "$NET_CONF")
+NET_TCP_CONGESTION=$(get_conf_value "NET_TCP_CONGESTION" "$NET_CONF")
 NET_FASTOPEN=$(get_conf_value "net.ipv4.tcp_fastopen" "$NET_CONF")
 NET_RP_FILTER=$(get_conf_value "net.ipv4.conf.default.rp_filter" "$NET_CONF")
 NET_SOURCE_ROUTE=$(get_conf_value "net.ipv4.conf.default.accept_source_route" "$NET_CONF")
+NET_SLOW_START_IDLE=$(get_conf_value "NET_SLOW_START_IDLE" "$NET_CONF")
+NET_TCP_ECN=$(get_conf_value "NET_TCP_ECN" "$NET_CONF")
+NET_KEEPALIVE_ENABLED=$(get_conf_value "NET_KEEPALIVE_ENABLED" "$NET_CONF")
+NET_PRESET=$(get_conf_value "NET_PRESET" "$NET_CONF")
 
 # 2.5 Safely Parse Server Configuration
 SERVER_ENABLED=$(get_conf_value "ENABLED" "$NET_CONF")
@@ -101,9 +109,23 @@ SPLIT_LOCK_DETECT=${SPLIT_LOCK_DETECT:-0}
 NMI_WATCHDOG=${NMI_WATCHDOG:-0}
 THP_MODE=${THP_MODE:-madvise}
 NET_QDISC=${NET_QDISC:-fq_codel}
+NET_TCP_CONGESTION=${NET_TCP_CONGESTION:-cubic}
 NET_FASTOPEN=${NET_FASTOPEN:-3}
 NET_RP_FILTER=${NET_RP_FILTER:-2}
 NET_SOURCE_ROUTE=${NET_SOURCE_ROUTE:-0}
+NET_SLOW_START_IDLE=${NET_SLOW_START_IDLE:-1}
+NET_TCP_ECN=${NET_TCP_ECN:-2}
+NET_KEEPALIVE_ENABLED=${NET_KEEPALIVE_ENABLED:-0}
+NET_PRESET=${NET_PRESET:-stock}
+DEFAULT_LAUNCH=${DEFAULT_LAUNCH:-ux}
+DEFAULT_UX=${DEFAULT_UX:-qt6}
+DEFAULT_GUI=${DEFAULT_GUI:-kdialog}
+PROCESS_DEFAULT_POLICY=${PROCESS_DEFAULT_POLICY:-gaming}
+PROCESS_GLOBAL_MODE=${PROCESS_GLOBAL_MODE:-0}
+PROCESS_NO_IRQ=${PROCESS_NO_IRQ:-0}
+DYNAMIC_EPP=${DYNAMIC_EPP:-0}
+PCIE_ASPM=${PCIE_ASPM:-default}
+DMA_LATENCY_GUARD=${DMA_LATENCY_GUARD:-0}
 
 SERVER_ENABLED=${SERVER_ENABLED:-false}
 SERVER_ADDRESS=${SERVER_ADDRESS:-127.0.0.1}
@@ -133,6 +155,14 @@ LINT_CPPCHECK_UNUSED=${LINT_CPPCHECK_UNUSED:-enabled}
 LINT_VALGRIND_MODE=${LINT_VALGRIND_MODE:-full}
 LINT_VALGRIND_KINDS=${LINT_VALGRIND_KINDS:-all}
 LINT_VALGRIND_ORIGINS=${LINT_VALGRIND_ORIGINS:-enabled}
+ADVANCED_CONFIG_ENABLE=${ADVANCED_CONFIG_ENABLE:-0}
+FORCE_UNSUPPORTED_DISPLAY=${FORCE_UNSUPPORTED_DISPLAY:-0}
+IRQ_ENABLE=${IRQ_ENABLE:-0}
+IRQ_GPU=${IRQ_GPU:-0}
+IRQ_NVME=${IRQ_NVME:-0}
+IRQ_USB=${IRQ_USB:-0}
+IRQ_NIC=${IRQ_NIC:-0}
+IRQ_AUDIO=${IRQ_AUDIO:-0}
 
 guard() {
     _var_name="$1"
@@ -161,7 +191,16 @@ guard() {
 guard "DIR_BIN"
 guard "POLLING_INTERVAL"
 guard "REFRESH_INTERVAL"
+guard "DEFAULT_LAUNCH"
+guard "DEFAULT_UX"
+guard "DEFAULT_GUI"
 guard "LOAD_THRESHOLD"
+guard "HYST_START_STOP"
+guard "HYST_BEARING"
+guard "HYST_UP_THRESH"
+guard "HYST_DOWN_THRESH"
+guard "HYST_COOLDOWN_S"
+guard "HYST_SAMPLE_MS"
 guard "DETECTION_LEVEL"
 guard "EBPF_ENABLE"
 guard "DEBUG_ENABLE"
@@ -170,7 +209,11 @@ guard "AFFINITY_LEVEL"
 guard "AFFINITY_MASK"
 guard "AFFINITY_FREQ_MASK"
 guard "FALLBACK_PROFILE"
-guard "DAEMON_STATE"
+guard "PROCESS_DEFAULT_POLICY"
+guard "PROCESS_GLOBAL_MODE"
+guard "PROCESS_NO_IRQ"
+RUNTIME_STATE=${RUNTIME_STATE:-${DAEMON_STATE:-}}
+guard "RUNTIME_STATE"
 guard "SERVER_ENABLED"
 guard "SERVER_ADDRESS"
 guard "SERVER_PORT"
@@ -197,12 +240,20 @@ guard "VM_MAX_MAP"
 guard "SPLIT_LOCK_DETECT"
 guard "NMI_WATCHDOG"
 guard "THP_MODE"
+guard "DYNAMIC_EPP"
+guard "PCIE_ASPM"
+guard "DMA_LATENCY_GUARD"
 
 # Networking Tunables
 guard "NET_QDISC"
+guard "NET_TCP_CONGESTION"
 guard "NET_FASTOPEN"
 guard "NET_RP_FILTER"
 guard "NET_SOURCE_ROUTE"
+guard "NET_SLOW_START_IDLE"
+guard "NET_TCP_ECN"
+guard "NET_KEEPALIVE_ENABLED"
+guard "NET_PRESET"
 guard "LINT_CLANG_DIAGNOSTIC"
 guard "LINT_CLANG_BUGPRONE"
 guard "LINT_CLANG_MODERNIZE"
@@ -221,13 +272,30 @@ guard "LINT_VALGRIND_MODE"
 guard "LINT_VALGRIND_KINDS"
 guard "LINT_VALGRIND_ORIGINS"
 
-_DAEMON_CONF="${DIR_BIN}/daemon.conf"
+if [ "${ADVANCED_CONFIG_ENABLE:-0}" = "0" ]; then
+    AFFINITY_LEVEL=0
+    IRQ_ENABLE=0
+    IRQ_GPU=0
+    IRQ_NVME=0
+    IRQ_USB=0
+    IRQ_NIC=0
+    IRQ_AUDIO=0
+fi
+
+_RUNTIME_CONF="${DIR_BIN}/runtime.conf"
+_LEGACY_RUNTIME_CONF="${DIR_BIN}/daemon.conf"
 
 if [ "$1" = "--update" ]; then
+    if [ -f "$_LEGACY_RUNTIME_CONF" ]; then
+        if [ ! -f "$_RUNTIME_CONF" ]; then
+            install -m600 "$_LEGACY_RUNTIME_CONF" "$_RUNTIME_CONF"
+        fi
+        rm -f "$_LEGACY_RUNTIME_CONF"
+    fi
     printf_step "${GEAR} Regenerating system configuration: ${DIR_BIN}..."
 
     usr_content=""
-    if [ -f "$_DAEMON_CONF" ]; then
+    if [ -f "$_RUNTIME_CONF" ]; then
         in_usr=0
         while IFS= read -r _l_line; do
             _l_line="${_l_line%"$(printf '\r')"}"
@@ -239,28 +307,52 @@ if [ "$1" = "--update" ]; then
             if [ "$in_usr" = "1" ]; then
                 usr_content="${usr_content}${_l_line}$(printf '\n')"
             fi
-        done < "$_DAEMON_CONF"
+        done < "$_RUNTIME_CONF"
     fi
 
     {
         printf_step "POLLING_INTERVAL=${POLLING_INTERVAL}" \
                     "REFRESH_INTERVAL=${REFRESH_INTERVAL}" \
+                    "DEFAULT_LAUNCH=${DEFAULT_LAUNCH}" \
+                    "DEFAULT_UX=${DEFAULT_UX}" \
+                    "DEFAULT_GUI=${DEFAULT_GUI}" \
                     "LOAD_THRESHOLD=${LOAD_THRESHOLD}" \
+        "HYST_START_STOP=${HYST_START_STOP}" \
+        "HYST_BEARING=${HYST_BEARING}" \
+        "HYST_UP_THRESH=${HYST_UP_THRESH}" \
+        "HYST_DOWN_THRESH=${HYST_DOWN_THRESH}" \
+        "HYST_COOLDOWN_S=${HYST_COOLDOWN_S}" \
+        "HYST_SAMPLE_MS=${HYST_SAMPLE_MS}" \
                     "DETECTION_LEVEL=${DETECTION_LEVEL}" \
                     "EBPF_ENABLE=${EBPF_ENABLE}" \
                     "DEBUG_ENABLE=${DEBUG_ENABLE}" \
                     "DEV_ENABLE=${DEV_ENABLE}" \
+                    "ADVANCED_CONFIG_ENABLE=${ADVANCED_CONFIG_ENABLE}" \
+                    "FORCE_UNSUPPORTED_DISPLAY=${FORCE_UNSUPPORTED_DISPLAY}" \
                     "AFFINITY_LEVEL=${AFFINITY_LEVEL}" \
                     "AFFINITY_MASK=${AFFINITY_MASK}" \
                     "AFFINITY_FREQ_MASK=${AFFINITY_FREQ_MASK}" \
                     "FALLBACK_PROFILE=${FALLBACK_PROFILE}" \
-                    "DAEMON_STATE=${DAEMON_STATE}" \
+                    "PROCESS_DEFAULT_POLICY=${PROCESS_DEFAULT_POLICY}" \
+                    "PROCESS_GLOBAL_MODE=${PROCESS_GLOBAL_MODE}" \
+                    "PROCESS_NO_IRQ=${PROCESS_NO_IRQ}" \
+                    "RUNTIME_STATE=${RUNTIME_STATE}" \
                     "SERVER_ENABLED=${SERVER_ENABLED}" \
                     "SERVER_ADDRESS=${SERVER_ADDRESS}" \
                     "SERVER_PORT=${SERVER_PORT}" \
                     "SERVER_SSH=${SERVER_SSH}" \
                     "JOURNAL_KEEP=${JOURNAL_KEEP}" \
                     "JOURNAL_MAX_MB=${JOURNAL_MAX_MB}" \
+                    "IRQ_PINNING=${IRQ_PINNING}" \
+                    "IRQ_CUSTOM=${IRQ_CUSTOM}" \
+                    "IRQ_ENABLE=${IRQ_ENABLE}" \
+                    "IRQ_GPU=${IRQ_GPU}" \
+                    "IRQ_NVME=${IRQ_NVME}" \
+                    "IRQ_USB=${IRQ_USB}" \
+                    "IRQ_NIC=${IRQ_NIC}" \
+                    "IRQ_AUDIO=${IRQ_AUDIO}" \
+                    "IRQ_COALESCE=${IRQ_COALESCE}" \
+                    "IRQ_WATCH=${IRQ_WATCH}" \
                     "SCHED_BORE=${SCHED_BORE}" \
                     "SCHED_BIT_SHIFT=${SCHED_BIT_SHIFT}" \
                     "SCHED_BURST_FORK=${SCHED_BURST_FORK}" \
@@ -269,10 +361,18 @@ if [ "$1" = "--update" ]; then
                     "SPLIT_LOCK_DETECT=${SPLIT_LOCK_DETECT}" \
                     "NMI_WATCHDOG=${NMI_WATCHDOG}" \
                     "THP_MODE=${THP_MODE}" \
+                    "DYNAMIC_EPP=${DYNAMIC_EPP}" \
+                    "PCIE_ASPM=${PCIE_ASPM}" \
+                    "DMA_LATENCY_GUARD=${DMA_LATENCY_GUARD}" \
                     "NET_QDISC=${NET_QDISC}" \
+                    "NET_TCP_CONGESTION=${NET_TCP_CONGESTION}" \
                     "NET_FASTOPEN=${NET_FASTOPEN}" \
                     "NET_RP_FILTER=${NET_RP_FILTER}" \
                     "NET_SOURCE_ROUTE=${NET_SOURCE_ROUTE}" \
+                    "NET_SLOW_START_IDLE=${NET_SLOW_START_IDLE}" \
+                    "NET_TCP_ECN=${NET_TCP_ECN}" \
+                    "NET_KEEPALIVE_ENABLED=${NET_KEEPALIVE_ENABLED}" \
+                    "NET_PRESET=${NET_PRESET}" \
                     "LINT_CLANG_DIAGNOSTIC=${LINT_CLANG_DIAGNOSTIC}" \
                     "LINT_CLANG_BUGPRONE=${LINT_CLANG_BUGPRONE}" \
                     "LINT_CLANG_MODERNIZE=${LINT_CLANG_MODERNIZE}" \
@@ -304,23 +404,25 @@ if [ "$1" = "--update" ]; then
         if [ -n "$usr_content" ]; then
             printf "%s" "$usr_content"
         fi
-    } > "${_DAEMON_CONF}.tmp"
+    } > "${_RUNTIME_CONF}.tmp"
     
-    mv -f "${_DAEMON_CONF}.tmp" "$_DAEMON_CONF"
+    mv -f "${_RUNTIME_CONF}.tmp" "$_RUNTIME_CONF"
     exit 0
 fi
 
 if [ "$1" = "--check" ]; then
-    if [ ! -f "$_DAEMON_CONF" ] || \
-       [ "$X3D_TOGGLE/config/settings.conf" -nt "$_DAEMON_CONF" ] || \
-       [ "$X3D_TOGGLE/config/irq.conf"      -nt "$_DAEMON_CONF" ] || \
-       [ "$X3D_TOGGLE/config/games.conf"    -nt "$_DAEMON_CONF" ]; then
+    if [ ! -f "$_RUNTIME_CONF" ] || \
+       [ "$X3D_TOGGLE/config/settings.conf" -nt "$_RUNTIME_CONF" ] || \
+       [ "$X3D_TOGGLE/config/irq.conf"      -nt "$_RUNTIME_CONF" ] || \
+       [ "$X3D_TOGGLE/config/games.conf"    -nt "$_RUNTIME_CONF" ] || \
+       [ "$X3D_TOGGLE/config/advanced.conf" -nt "$_RUNTIME_CONF" ] || \
+       [ "$X3D_TOGGLE/config/networking.conf" -nt "$_RUNTIME_CONF" ]; then
         X3D_EXEC=1 sh "$0" --update
     fi
     exit 0
 fi
 
-printf_step "2,${GEAR} Writing synchronized Configuration ruleset: build/config.h..."
+printf_step "2,${GEAR} Writing synchronized Configuration ruleset: $X3D_BUILD/config.h..."
 
 {
     printf "%s" "/* Configuration Interface Header for the X3D Toggle Project
@@ -348,43 +450,76 @@ printf_step "2,${GEAR} Writing synchronized Configuration ruleset: build/config.
 #define CAP_TCP_CONG      (1ULL << 11)
 #define CAP_PCIE_ASPM     (1ULL << 12)
 #define CAP_CPU_DMA_LAT   (1ULL << 13)
+#define CAP_QT            (1ULL << 14)
 
 #ifndef GUI_BUILD
 #include \"xui.h\"
 #endif
 
-#define CONFIG_PATH      \"${_DAEMON_CONF}\"
-#define GAMES_PATH       \"${_DAEMON_CONF}\"
-#define DAEMON_CONF_PATH \"${_DAEMON_CONF}\"
+#define CONFIG_PATH       \"${_RUNTIME_CONF}\"
+#define GAMES_PATH        \"${_RUNTIME_CONF}\"
+#define RUNTIME_CONF_PATH \"${_RUNTIME_CONF}\"
 #define CONFIG_POLLING_INTERVAL  ${POLLING_INTERVAL}
 #define CONFIG_REFRESH_INTERVAL  ${REFRESH_INTERVAL}
+#define CONFIG_DEFAULT_LAUNCH    \"${DEFAULT_LAUNCH}\"
+#define CONFIG_DEFAULT_UX        \"${DEFAULT_UX}\"
+#define CONFIG_DEFAULT_GUI       \"${DEFAULT_GUI}\"
 #define CONFIG_DEV_ENABLE        ${DEV_ENABLE}
 #define CONFIG_AFFINITY_LEVEL    ${AFFINITY_LEVEL}
 #define CONFIG_AFFINITY_MASK     \"${AFFINITY_MASK}\"
 #define CONFIG_AFFINITY_FREQ_MASK \"${AFFINITY_FREQ_MASK}\"
 #define CONFIG_LOAD_THRESHOLD    ${LOAD_THRESHOLD}
+#define CONFIG_HYST_START_STOP   ${HYST_START_STOP}
+#define CONFIG_HYST_BEARING      ${HYST_BEARING}
+#define CONFIG_HYST_UP_THRESH    ${HYST_UP_THRESH}
+#define CONFIG_HYST_DOWN_THRESH  ${HYST_DOWN_THRESH}
+#define CONFIG_HYST_COOLDOWN_S   ${HYST_COOLDOWN_S}
+#define CONFIG_HYST_SAMPLE_MS    ${HYST_SAMPLE_MS}
 #define CONFIG_DETECTION_LEVEL   ${DETECTION_LEVEL}
 #define CONFIG_EBPF_ENABLE       ${EBPF_ENABLE}
 #define CONFIG_DEBUG_ENABLE      ${DEBUG_ENABLE}
 #define CONFIG_FALLBACK_PROFILE  \"${FALLBACK_PROFILE}\"
+#define CONFIG_PROCESS_DEFAULT_POLICY \"${PROCESS_DEFAULT_POLICY}\"
+#define CONFIG_PROCESS_GLOBAL_MODE    ${PROCESS_GLOBAL_MODE}
+#define CONFIG_PROCESS_NO_IRQ         ${PROCESS_NO_IRQ}
 #define CONFIG_SERVER_ENABLED    ${SERVER_ENABLED_INT}
 #define CONFIG_SERVER_ADDRESS    \"${SERVER_ADDRESS}\"
 #define CONFIG_SERVER_PORT       ${SERVER_PORT}
 #define CONFIG_SERVER_SSH        \"${SERVER_SSH}\"
+#define CONFIG_DYNAMIC_EPP       ${DYNAMIC_EPP}
+#define CONFIG_PCIE_ASPM         \"${PCIE_ASPM}\"
+#define CONFIG_DMA_LATENCY_GUARD ${DMA_LATENCY_GUARD}
+#define CONFIG_NET_PRESET        \"${NET_PRESET}\"
+#define CONFIG_NET_TCP_CONGESTION \"${NET_TCP_CONGESTION}\"
+#define CONFIG_NET_SLOW_START_IDLE ${NET_SLOW_START_IDLE}
+#define CONFIG_NET_TCP_ECN ${NET_TCP_ECN}
+#define CONFIG_NET_KEEPALIVE_ENABLED ${NET_KEEPALIVE_ENABLED}
 
 typedef struct {
 int    polling_interval;
 double refresh_interval;
+char   default_launch[16];
+char   default_ux[16];
+char   default_gui[16];
 int    dev_enable;
 int    affinity_level;
 char   affinity_mask[64];
 char   affinity_freq_mask[64];
 double load_threshold;
+int    hyst_start_stop;
+double hyst_bearing;
+int    hyst_up_thresh;
+int    hyst_down_thresh;
+int    hyst_cooldown_s;
+int    hyst_sample_ms;
 int    detection_level;
 int    ebpf_enable;
 int    debug_enable;
-char   daemon_state[32];
+char   runtime_state[32];
 char   fallback_profile[64];
+char   process_default_policy[32];
+int    process_global_mode;
+int    process_no_irq;
 int    server_enabled;
 char   server_address[128];
 int    server_port;
@@ -399,12 +534,20 @@ int    vm_max_map;
 int    split_lock_detect;
 int    nmi_watchdog;
 char   thp_mode[16];
+int    dynamic_epp;
+char   pcie_aspm[32];
+int    dma_latency_guard;
 
 /* Networking */
 char   net_qdisc[32];
+char   net_tcp_congestion[32];
 int    net_fastopen;
 int    net_rp_filter;
 int    net_source_route;
+int    net_slow_start_idle;
+int    net_tcp_ecn;
+int    net_keepalive_enabled;
+char   net_preset[32];
 
 /* IRQ Subsystem */
 int    irq_enable;
@@ -440,9 +583,10 @@ int    journal_keep;
 int    journal_max_mb;
 
 unsigned long long capabilities;
-} DaemonConfig;
+} RuntimeConfig;
 
-void config_load(DaemonConfig *cfg);
+void config_load(RuntimeConfig *cfg);
+const char *config_get(const char *key);
 int config_update(const char *key, const char *value);
 int  config_generate(const char *settings_src, const char *games_src, const char *dest);
 int cli_config_sync(int argc, char *argv[]);
@@ -461,15 +605,24 @@ int cli_config_profile(int argc, char *argv[]);
 int cli_config_generate(int argc, char *argv[]);
 #endif /* CONFIG_H */
 "
-} > "$X3D_TOGGLE/build/config.h"
+} > "$X3D_BUILD/config.h"
 
-printf_step "2,${GEAR} Writing synchronized configuration payload: build/daemon.conf..."
+printf_step "2,${GEAR} Writing synchronized configuration payload: $X3D_BUILD/runtime.conf..."
 
 {
     cat << EOF
 POLLING_INTERVAL=${POLLING_INTERVAL}
 REFRESH_INTERVAL=${REFRESH_INTERVAL}
+DEFAULT_LAUNCH=${DEFAULT_LAUNCH}
+DEFAULT_UX=${DEFAULT_UX}
+DEFAULT_GUI=${DEFAULT_GUI}
 LOAD_THRESHOLD=${LOAD_THRESHOLD}
+HYST_START_STOP=${HYST_START_STOP}
+HYST_BEARING=${HYST_BEARING}
+HYST_UP_THRESH=${HYST_UP_THRESH}
+HYST_DOWN_THRESH=${HYST_DOWN_THRESH}
+HYST_COOLDOWN_S=${HYST_COOLDOWN_S}
+HYST_SAMPLE_MS=${HYST_SAMPLE_MS}
 DETECTION_LEVEL=${DETECTION_LEVEL}
 EBPF_ENABLE=${EBPF_ENABLE}
 DEBUG_ENABLE=${DEBUG_ENABLE}
@@ -479,7 +632,10 @@ FORCE_UNSUPPORTED_DISPLAY=${FORCE_UNSUPPORTED_DISPLAY:-0}
 AFFINITY_LEVEL=${AFFINITY_LEVEL}
 AFFINITY_MASK=${AFFINITY_MASK}
 FALLBACK_PROFILE=${FALLBACK_PROFILE}
-DAEMON_STATE=${DAEMON_STATE}
+PROCESS_DEFAULT_POLICY=${PROCESS_DEFAULT_POLICY}
+PROCESS_GLOBAL_MODE=${PROCESS_GLOBAL_MODE}
+PROCESS_NO_IRQ=${PROCESS_NO_IRQ}
+RUNTIME_STATE=${RUNTIME_STATE}
 SERVER_ENABLED=${SERVER_ENABLED}
 SERVER_ADDRESS=${SERVER_ADDRESS}
 SERVER_PORT=${SERVER_PORT}
@@ -504,10 +660,18 @@ VM_MAX_MAP=${VM_MAX_MAP}
 SPLIT_LOCK_DETECT=${SPLIT_LOCK_DETECT}
 NMI_WATCHDOG=${NMI_WATCHDOG}
 THP_MODE=${THP_MODE}
+DYNAMIC_EPP=${DYNAMIC_EPP}
+PCIE_ASPM=${PCIE_ASPM}
+DMA_LATENCY_GUARD=${DMA_LATENCY_GUARD}
 NET_QDISC=${NET_QDISC}
+NET_TCP_CONGESTION=${NET_TCP_CONGESTION}
 NET_FASTOPEN=${NET_FASTOPEN}
 NET_RP_FILTER=${NET_RP_FILTER}
 NET_SOURCE_ROUTE=${NET_SOURCE_ROUTE}
+NET_SLOW_START_IDLE=${NET_SLOW_START_IDLE}
+NET_TCP_ECN=${NET_TCP_ECN}
+NET_KEEPALIVE_ENABLED=${NET_KEEPALIVE_ENABLED}
+NET_PRESET=${NET_PRESET}
 LINT_CLANG_DIAGNOSTIC=${LINT_CLANG_DIAGNOSTIC}
 LINT_CLANG_BUGPRONE=${LINT_CLANG_BUGPRONE}
 LINT_CLANG_MODERNIZE=${LINT_CLANG_MODERNIZE}
@@ -536,6 +700,6 @@ EOF
         printf "%s\n" "$_l_game"
     done < "$X3D_TOGGLE/config/games.conf"
     printf "\n[GAMES_USR]\n"
-} > "$X3D_TOGGLE/build/daemon.conf"
+} > "$X3D_BUILD/runtime.conf"
 
 ## end of CONFIG.SH

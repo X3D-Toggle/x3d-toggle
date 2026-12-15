@@ -16,21 +16,21 @@
 #include "status.h"
 
 const char *diag_ebpf(void) {
-  static char bpf_path[BUFF_PATH];
-  printf_sn(bpf_path, sizeof(bpf_path), "%s/bpf.o", USR_LIBS);
-  if (access(bpf_path, F_OK) != 0) {
-    printf_sn(bpf_path, sizeof(bpf_path), "%s/bpf.o", "/var/lib/x3d-toggle");
-    if (access(bpf_path, F_OK) != 0) {
-      if (access("build/bpf.o", F_OK) != 0) {
-        return "MISSING (.O NOT FOUND)";
-      }
-      return "HEALTHY (DEV BUILD)";
-    }
+  static char health[96];
+  char info[768] = "";
+  if (socket_send("RUNTIME_INFO", info, sizeof(info)) != 0)
+    return "INACTIVE (SERVICE OFFLINE)";
+
+  const char *engine = strstr(info, "DETECTION_ENGINE=");
+  const char *reason = strstr(info, "DETECTION_REASON=");
+  if (engine && strncmp(engine + 17, "EBPF", 4) == 0) {
+    printf_sn(health, sizeof(health), "HEALTHY (EBPF ACTIVE)");
+  } else if (reason && strncmp(reason + 17, "USER_DISABLED", 13) == 0) {
+    printf_sn(health, sizeof(health), "POLLING (MANUAL)");
+  } else {
+    printf_sn(health, sizeof(health), "POLLING (EBPF FALLBACK)");
   }
-  if (access(bpf_path, R_OK) != 0) {
-    return "INACCESSIBLE (PERMISSION DENIED)";
-  }
-  return "HEALTHY";
+  return health;
 }
 
 void diag_restore(int signum) {
@@ -62,6 +62,95 @@ __attribute__((weak)) int cli_diag_debug(int argc, char *argv[]) {
   (void)argv;
   printf_step("'debug' requires the optional x3d-toggle-dev package.");
   return ERR_UNSUPPORTED;
+}
+
+int cli_diag_latency_timer(int argc, char *argv[]) {
+  if (argc != 3)
+    return ERR_SYNTAX;
+  char command[96];
+  printf_sn(command, sizeof(command), "SET_LATENCY_TIMER %s", argv[2]);
+  return socket_send(command, NULL, 0);
+}
+
+int cli_diag_latency_get(int argc, char *argv[]) {
+  (void)argc;
+  (void)argv;
+  char response[256] = {0};
+  int result = socket_send("GET_SWITCH_LATENCY", response, sizeof(response));
+  if (result == ERR_SUCCESS)
+    printf_string("%s", response);
+  return result;
+}
+
+int cli_diag_dry_run(int argc, char *argv[]) {
+  if (argc < 3)
+    return ERR_SYNTAX;
+  char command[512] = "DRY_RUN ";
+  for (int index = 2; index < argc; index++) {
+    if (index > 2 &&
+        strlcat_local(command, " ", sizeof(command)) >= sizeof(command))
+      return ERR_LONG;
+    if (strlcat_local(command, argv[index], sizeof(command)) >=
+        sizeof(command))
+      return ERR_LONG;
+  }
+  char response[IPC_RESPONSE_MAX] = {0};
+  int result = socket_send(command, response, sizeof(response));
+  if (result == ERR_SUCCESS)
+    printf_string("%s", response);
+  return result;
+}
+
+int diag_dry_run(const char *target, char *out, size_t out_size) {
+  if (!target || !out || out_size < 2)
+    return ERR_INVALID_ARGS;
+  const char *resources = NULL;
+  static const char *const targets[] = {
+      "NET_APPLY_PRESET stock",
+      "NET_APPLY_PRESET balanced",
+      "NET_APPLY_PRESET throughput",
+      "SET_DYNAMIC_EPP 0",
+      "SET_DYNAMIC_EPP 1",
+      "SET_DMA_LATENCY 0",
+      "SET_DMA_LATENCY 1",
+      "UNIT_BOOT_ENABLE 0",
+      "UNIT_BOOT_ENABLE 1",
+      "mode cache",
+      "mode frequency",
+      "mode dual",
+      "mode reset",
+      "PROFILE load",
+      "PROC_RULE apply",
+      "EMERGENCY OVERRIDE"};
+  int valid = 0;
+  for (size_t index = 0; index < sizeof(targets) / sizeof(targets[0]); index++)
+    if (strcmp(target, targets[index]) == 0) {
+      valid = 1;
+      break;
+    }
+  if (!valid)
+    return ERR_SYNTAX;
+  if (strncmp(target, "NET_APPLY_PRESET ", 17) == 0)
+    resources = "fixed /proc/sys/net preset table";
+  else if (strncmp(target, "SET_DYNAMIC_EPP ", 16) == 0)
+    resources = "fixed amd_pstate dynamic_epp candidate";
+  else if (strncmp(target, "SET_DMA_LATENCY ", 16) == 0)
+    resources = "/dev/cpu_dma_latency descriptor";
+  else if (strncmp(target, "UNIT_BOOT_ENABLE ", 17) == 0)
+    resources = "x3d-toggle.service enablement";
+  else if (strncmp(target, "mode ", 5) == 0)
+    resources = "fixed amd_x3d_mode write/readback plan";
+  else if (strcmp(target, "PROFILE load") == 0)
+    resources = "validated config/rule profile plan";
+  else if (strcmp(target, "PROC_RULE apply") == 0)
+    resources = "bounded process-rule cgroup plan";
+  else
+    resources = "default restore and profile purge plan";
+  int length =
+      printf_sn(out, out_size,
+                "TARGET=%s\nRESULT=VALIDATED\nRESOURCES=%s\nWRITES=0",
+                target, resources);
+  return length > 0 && (size_t)length < out_size ? ERR_SUCCESS : ERR_LONG;
 }
 
 /* cppcheck-suppress constParameter ; signature fixed by CLI dispatch table */

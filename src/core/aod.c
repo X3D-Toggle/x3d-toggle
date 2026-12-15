@@ -10,10 +10,6 @@
 #include "error.h"
 #include "libc.h"
 
-#ifdef GUI_BUILD
-#include <dirent.h>
-#endif
-
 static int aod_read_str(const char *path, char *out, size_t out_sz) {
   if (!out || out_sz == 0)
     return -1;
@@ -125,6 +121,20 @@ int aod_resolve_dir(char *out, size_t out_sz) {
     return -1;
   out[0] = '\0';
 
+  static int s_dir_probed = 0;
+  static int s_dir_found = 0;
+  static char s_dir_path[512] = "";
+  if (s_dir_probed) {
+    if (s_dir_found) {
+      printf_sn(out, out_sz, "%s", s_dir_path);
+      return 0;
+    }
+    return -1;
+  }
+  s_dir_probed = 1;
+  s_dir_found = 0;
+  s_dir_path[0] = '\0';
+
   /* Check common direct paths first before scanning /sys/bus/wmi/devices */
   static const char *const candidates[] = {
       AOD_WMI_BUS_DIR "/" AOD_WMI_GUID_UPPER "-0",
@@ -135,7 +145,9 @@ int aod_resolve_dir(char *out, size_t out_sz) {
   for (size_t i = 0; i < sizeof(candidates) / sizeof(candidates[0]); i++) {
     if (access(candidates[i], F_OK) == 0 &&
         aod_dir_has_driver_attrs(candidates[i])) {
-      printf_sn(out, out_sz, "%s", candidates[i]);
+      printf_sn(s_dir_path, sizeof(s_dir_path), "%s", candidates[i]);
+      s_dir_found = 1;
+      printf_sn(out, out_sz, "%s", s_dir_path);
       return 0;
     }
   }
@@ -149,7 +161,9 @@ int aod_resolve_dir(char *out, size_t out_sz) {
         char cand[512];
         printf_sn(cand, sizeof(cand), "%s/%s", AOD_WMI_BUS_DIR, de->d_name);
         if (aod_dir_has_driver_attrs(cand)) {
-          printf_sn(out, out_sz, "%s", cand);
+          printf_sn(s_dir_path, sizeof(s_dir_path), "%s", cand);
+          s_dir_found = 1;
+          printf_sn(out, out_sz, "%s", s_dir_path);
           closedir(d);
           return 0;
         }
@@ -158,7 +172,7 @@ int aod_resolve_dir(char *out, size_t out_sz) {
     closedir(d);
   }
 #else
-  int dfd = open(AOD_WMI_BUS_DIR, O_RDONLY);
+  int dfd = open(AOD_WMI_BUS_DIR, O_RDONLY | O_CLOEXEC);
   if (dfd >= 0) {
     char dbuf[2048];
     int nread;
@@ -172,7 +186,9 @@ int aod_resolve_dir(char *out, size_t out_sz) {
           char cand[512];
           printf_sn(cand, sizeof(cand), "%s/%s", AOD_WMI_BUS_DIR, de->d_name);
           if (aod_dir_has_driver_attrs(cand)) {
-            printf_sn(out, out_sz, "%s", cand);
+            printf_sn(s_dir_path, sizeof(s_dir_path), "%s", cand);
+            s_dir_found = 1;
+            printf_sn(out, out_sz, "%s", s_dir_path);
             close(dfd);
             return 0;
           }
@@ -193,75 +209,86 @@ int aod_is_supported(void) {
 }
 
 int aod_has_smt(void) {
+  static int s_smt_cached = -1;
+  if (s_smt_cached >= 0)
+    return s_smt_cached;
   char dir[512];
-  if (aod_resolve_dir(dir, sizeof(dir)) != 0)
+  if (aod_resolve_dir(dir, sizeof(dir)) != 0) {
+    s_smt_cached = 0;
     return 0;
+  }
   char p[560];
   printf_sn(p, sizeof(p), "%s/smt_enable", dir);
-  if (access(p, F_OK) == 0)
+  if (access(p, F_OK) == 0) {
+    s_smt_cached = 1;
     return 1;
+  }
   printf_sn(p, sizeof(p), "%s/smt", dir);
-  return (access(p, F_OK) == 0) ? 1 : 0;
+  s_smt_cached = (access(p, F_OK) == 0) ? 1 : 0;
+  return s_smt_cached;
 }
 
 void aod_get_stock_defaults(int *ppt_w, int *tdc_a, int *edc_a, int *mem_mhz) {
-  /* Default baseline: AM5 120W X3D spec */
-  int ppt = 162;
-  int tdc = 120;
-  int edc = 180;
-  int mem = 2600;
+  static int s_cached = 0;
+  static int s_ppt = 162;
+  static int s_tdc = 120;
+  static int s_edc = 180;
+  static int s_mem = 2600;
 
-  char cpu_buf[4096];
-  int fd = open("/proc/cpuinfo", O_RDONLY);
-  if (fd >= 0) {
-    ssize_t n = read(fd, cpu_buf, sizeof(cpu_buf) - 1);
-    close(fd);
-    if (n > 0) {
-      cpu_buf[n] = '\0';
-      if (strstr(cpu_buf, "9950X3D")) {
-        ppt = 200;
-        tdc = 160;
-        edc = 225;
-        mem = 2800;
-      } else if (strstr(cpu_buf, "9900X3D") || strstr(cpu_buf, "9850X3D") ||
-                 strstr(cpu_buf, "9800X3D") || strstr(cpu_buf, "9600X3D")) {
-        ppt = 162;
-        tdc = 120;
-        edc = 180;
-        mem = 2800;
-      } else if (strstr(cpu_buf, "7950X3D") || strstr(cpu_buf, "7900X3D") ||
-                 strstr(cpu_buf, "7800X3D")) {
-        ppt = 162;
-        tdc = 120;
-        edc = 180;
-        mem = 2600;
-      } else if (strstr(cpu_buf, "7600X3D")) {
-        ppt = 88;
-        tdc = 75;
-        edc = 150;
-        mem = 2600;
-      } else if (strstr(cpu_buf, "5800X3D") || strstr(cpu_buf, "5700X3D")) {
-        ppt = 142;
-        tdc = 95;
-        edc = 140;
-        mem = 1600;
-      } else if (strstr(cpu_buf, "5600X3D")) {
-        ppt = 142;
-        tdc = 95;
-        edc = 140;
-        mem = 1600;
+  if (!s_cached) {
+    s_cached = 1;
+    char cpu_buf[4096];
+    int fd = open("/proc/cpuinfo", O_RDONLY | O_CLOEXEC);
+    if (fd >= 0) {
+      ssize_t n = read(fd, cpu_buf, sizeof(cpu_buf) - 1);
+      close(fd);
+      if (n > 0) {
+        cpu_buf[n] = '\0';
+        if (strstr(cpu_buf, "9950X3D")) {
+          s_ppt = 200;
+          s_tdc = 160;
+          s_edc = 225;
+          s_mem = 2800;
+        } else if (strstr(cpu_buf, "9900X3D") || strstr(cpu_buf, "9850X3D") ||
+                   strstr(cpu_buf, "9800X3D") || strstr(cpu_buf, "9600X3D")) {
+          s_ppt = 162;
+          s_tdc = 120;
+          s_edc = 180;
+          s_mem = 2800;
+        } else if (strstr(cpu_buf, "7950X3D") || strstr(cpu_buf, "7900X3D") ||
+                   strstr(cpu_buf, "7800X3D")) {
+          s_ppt = 162;
+          s_tdc = 120;
+          s_edc = 180;
+          s_mem = 2600;
+        } else if (strstr(cpu_buf, "7600X3D")) {
+          s_ppt = 88;
+          s_tdc = 75;
+          s_edc = 150;
+          s_mem = 2600;
+        } else if (strstr(cpu_buf, "5800X3D") || strstr(cpu_buf, "5700X3D")) {
+          s_ppt = 142;
+          s_tdc = 95;
+          s_edc = 140;
+          s_mem = 1600;
+        } else if (strstr(cpu_buf, "5600X3D")) {
+          s_ppt = 142;
+          s_tdc = 95;
+          s_edc = 140;
+          s_mem = 1600;
+        }
       }
     }
   }
 
   if (ppt_w)
-    *ppt_w = ppt;
+    *ppt_w = s_ppt;
   if (tdc_a)
-    *tdc_a = tdc;
+    *tdc_a = s_tdc;
   if (edc_a)
-    *edc_a = edc;
+    *edc_a = s_edc;
   if (mem_mhz)
-    *mem_mhz = mem;
+    *mem_mhz = s_mem;
 }
 
 typedef enum {
@@ -678,9 +705,215 @@ int aod_set_smt(int enable) {
   return ERR_UNSUPPORTED;
 }
 
+/* One-time cached sysfs discovery state for live telemetry fallbacks */
+static int s_aod_smu_state = 0; /* 0 = unprobed, 1 = valid, -1 = absent */
+static uint32_t s_aod_smu_ver = 0;
+
+static int s_aod_hwmon_state = 0; /* 0 = unscanned, 1 = found, -1 = none */
+static char s_aod_hwmon_dir[256] = "";
+static const char *s_aod_hwmon_pwr_attr = NULL;
+static const char *s_aod_hwmon_tdc_attr = NULL;
+static const char *s_aod_hwmon_edc_attr = NULL;
+
+static int s_aod_rapl_state = 0; /* 0 = unscanned, 1 = found, -1 = none */
+static char s_aod_rapl_dir[256] = "";
+
+static void aod_probe_smu_once(void) {
+  if (s_aod_smu_state != 0)
+    return;
+  int vfd = open("/sys/kernel/ryzen_smu_drv/pm_table_version",
+                 O_RDONLY | O_CLOEXEC);
+  if (vfd >= 0) {
+    uint32_t pm_ver = 0;
+    ssize_t vn = read(vfd, &pm_ver, sizeof(pm_ver));
+    close(vfd);
+    if (vn == 4 && pm_ver != 0) {
+      s_aod_smu_ver = pm_ver;
+      s_aod_smu_state = 1;
+      return;
+    }
+  }
+  s_aod_smu_state = -1;
+}
+
+static void aod_check_hwmon_candidate(const char *hname, int *best_has_pwr) {
+  if (!hname || strncmp(hname, "hwmon", 5) != 0)
+    return;
+  char hdir[256], name[64], npath[320];
+  printf_sn(hdir, sizeof(hdir), "/sys/class/hwmon/%s", hname);
+  printf_sn(npath, sizeof(npath), "%s/name", hdir);
+  if (aod_read_str(npath, name, sizeof(name)) != 0)
+    return;
+  if (strcmp(name, "zenpower") != 0 && strcmp(name, "zenpower3") != 0 &&
+      strcmp(name, "zenergy") != 0 && strcmp(name, "k10temp") != 0)
+    return;
+
+  unsigned long long probe_v = 0;
+  const char *pwr_attr = NULL;
+  if (aod_read_ull(hdir, "power1_input", &probe_v) == 0)
+    pwr_attr = "power1_input";
+  else if (aod_read_ull(hdir, "power1_average", &probe_v) == 0)
+    pwr_attr = "power1_average";
+
+  const char *tdc_attr =
+      (aod_read_ull(hdir, "curr1_input", &probe_v) == 0) ? "curr1_input" : NULL;
+  const char *edc_attr =
+      (aod_read_ull(hdir, "curr2_input", &probe_v) == 0) ? "curr2_input" : NULL;
+
+  if (pwr_attr && !*best_has_pwr) {
+    printf_sn(s_aod_hwmon_dir, sizeof(s_aod_hwmon_dir), "%s", hdir);
+    s_aod_hwmon_pwr_attr = pwr_attr;
+    s_aod_hwmon_tdc_attr = tdc_attr;
+    s_aod_hwmon_edc_attr = edc_attr;
+    s_aod_hwmon_state = 1;
+    *best_has_pwr = 1;
+  } else if ((tdc_attr || edc_attr) && s_aod_hwmon_state < 0) {
+    printf_sn(s_aod_hwmon_dir, sizeof(s_aod_hwmon_dir), "%s", hdir);
+    s_aod_hwmon_pwr_attr = pwr_attr;
+    s_aod_hwmon_tdc_attr = tdc_attr;
+    s_aod_hwmon_edc_attr = edc_attr;
+    s_aod_hwmon_state = 1;
+  }
+}
+
+static void aod_probe_hwmon_once(void) {
+  if (s_aod_hwmon_state != 0)
+    return;
+  s_aod_hwmon_state = -1;
+  s_aod_hwmon_dir[0] = '\0';
+  s_aod_hwmon_pwr_attr = NULL;
+  s_aod_hwmon_tdc_attr = NULL;
+  s_aod_hwmon_edc_attr = NULL;
+
+  int best_has_pwr = 0;
+#if defined(GUI_BUILD) || defined(SYSTEM_LIBC_BUILD)
+  DIR *d = opendir("/sys/class/hwmon");
+  if (d) {
+    struct dirent *de;
+    while (!best_has_pwr && (de = readdir(d)) != NULL) {
+      aod_check_hwmon_candidate(de->d_name, &best_has_pwr);
+    }
+    closedir(d);
+  }
+#else
+  int dfd = open("/sys/class/hwmon", O_RDONLY | O_CLOEXEC);
+  if (dfd >= 0) {
+    char dbuf[4096];
+    int nread;
+    while (!best_has_pwr &&
+           (nread = getdents64((unsigned int)dfd,
+                               (struct linux_dirent64 *)dbuf,
+                               sizeof(dbuf))) > 0) {
+      for (int bpos = 0; bpos < nread && !best_has_pwr;) {
+        struct linux_dirent64 *de = (struct linux_dirent64 *)(dbuf + bpos);
+        aod_check_hwmon_candidate(de->d_name, &best_has_pwr);
+        bpos += de->d_reclen;
+      }
+    }
+    close(dfd);
+  }
+#endif
+}
+
+static int aod_is_rapl_pkg_entry(const char *name) {
+  if (!name || name[0] == '.')
+    return 0;
+  const char *colon = strchr(name, ':');
+  if (!colon || colon == name)
+    return 0;
+  /* Top-level package domains have exactly one colon (e.g. intel-rapl:0) */
+  if (strchr(colon + 1, ':') != NULL)
+    return 0;
+  return strstr(name, "rapl") != NULL;
+}
+
+static void aod_check_rapl_candidate(const char *name, int *found_pkg0) {
+  if (!aod_is_rapl_pkg_entry(name))
+    return;
+  char dir[256], epath[320], npath[320], domain_name[64] = "";
+  printf_sn(dir, sizeof(dir), "/sys/class/powercap/%s", name);
+  printf_sn(epath, sizeof(epath), "%s/energy_uj", dir);
+  if (access(epath, R_OK) != 0)
+    return;
+  printf_sn(npath, sizeof(npath), "%s/name", dir);
+  int is_pkg0 = (aod_read_str(npath, domain_name, sizeof(domain_name)) == 0 &&
+                 strcmp(domain_name, "package-0") == 0);
+  if (is_pkg0 || s_aod_rapl_state < 0) {
+    printf_sn(s_aod_rapl_dir, sizeof(s_aod_rapl_dir), "%s", dir);
+    s_aod_rapl_state = 1;
+    if (is_pkg0)
+      *found_pkg0 = 1;
+  }
+}
+
+static void aod_probe_rapl_once(void) {
+  if (s_aod_rapl_state != 0)
+    return;
+  s_aod_rapl_state = -1;
+  s_aod_rapl_dir[0] = '\0';
+
+  int found_pkg0 = 0;
+#if defined(GUI_BUILD) || defined(SYSTEM_LIBC_BUILD)
+  DIR *d = opendir("/sys/class/powercap");
+  if (d) {
+    struct dirent *de;
+    while (!found_pkg0 && (de = readdir(d)) != NULL) {
+      aod_check_rapl_candidate(de->d_name, &found_pkg0);
+    }
+    closedir(d);
+  }
+#else
+  int dfd = open("/sys/class/powercap", O_RDONLY | O_CLOEXEC);
+  if (dfd >= 0) {
+    char dbuf[4096];
+    int nread;
+    while (!found_pkg0 &&
+           (nread = getdents64((unsigned int)dfd,
+                               (struct linux_dirent64 *)dbuf,
+                               sizeof(dbuf))) > 0) {
+      for (int bpos = 0; bpos < nread && !found_pkg0;) {
+        struct linux_dirent64 *de = (struct linux_dirent64 *)(dbuf + bpos);
+        aod_check_rapl_candidate(de->d_name, &found_pkg0);
+        bpos += de->d_reclen;
+      }
+    }
+    close(dfd);
+  }
+#endif
+}
+
+void aod_init_sysfs(void) {
+  char dir[512];
+  (void)aod_resolve_dir(dir, sizeof(dir));
+  (void)aod_has_smt();
+  aod_probe_smu_once();
+  if (s_aod_smu_state != 1) {
+    aod_probe_hwmon_once();
+    if (!s_aod_hwmon_pwr_attr)
+      aod_probe_rapl_once();
+  }
+}
+
 void aod_read_live_telemetry(AodLiveStats *out, const AodState *cached_state) {
   if (!out)
     return;
+
+  static AodLiveStats s_live_cache;
+  static long long s_live_cached_ms = -1;
+  struct timespec ts_now = {0, 0};
+  long long now_ms = 0;
+  if (clock_gettime(CLOCK_MONOTONIC, &ts_now) == 0) {
+    now_ms = ((long long)ts_now.tv_sec * 1000LL) +
+             ((long long)ts_now.tv_nsec / 1000000LL);
+  }
+  if (s_live_cached_ms >= 0 && now_ms >= s_live_cached_ms &&
+      (now_ms - s_live_cached_ms) < 450LL) {
+    *out = s_live_cache;
+    if (cached_state)
+      out->wmi_online = cached_state->supported;
+    return;
+  }
+
   memset(out, 0, sizeof(*out));
   if (cached_state) {
     out->wmi_online = cached_state->supported;
@@ -691,122 +924,104 @@ void aod_read_live_telemetry(AodLiveStats *out, const AodState *cached_state) {
     out->wmi_online = cached_wmi;
   }
 
-  /* 1. Primary: AMD SMU Power Metrics Table (/sys/kernel/ryzen_smu_drv) */
-  int vfd = open("/sys/kernel/ryzen_smu_drv/pm_table_version", O_RDONLY);
-  int tfd = open("/sys/kernel/ryzen_smu_drv/pm_table", O_RDONLY);
-  if (vfd >= 0 && tfd >= 0) {
-    uint32_t pm_ver = 0;
-    float f[96];
-    memset(f, 0, sizeof(f));
-    ssize_t vn = read(vfd, &pm_ver, sizeof(pm_ver));
-    ssize_t tn = read(tfd, f, sizeof(f));
-    if (vn == 4 && tn >= (ssize_t)(24 * sizeof(float))) {
-      uint32_t fam = (pm_ver >> 16) & 0xFFU;
-      if (fam == 0x62U) {
-        /* Zen 5 Granite Ridge (9000 / 9000X3D) */
-        out->has_ppt = 1;
-        out->ppt_lim_w = (double)f[2];
-        out->ppt_val_w = (double)f[3];
-        out->has_tdc = 1;
-        out->tdc_lim_a = (double)f[8];
-        out->tdc_val_a = (double)f[9];
-        out->has_edc = 1;
-        out->edc_val_a = (double)f[20];
-        if (tn >= (ssize_t)(64 * sizeof(float)) && f[63] > 0.0f)
-          out->edc_lim_a = (double)f[63];
-        if (tn >= (ssize_t)(76 * sizeof(float)) && f[75] >= 800.0f &&
-            f[75] <= 6000.0f) {
-          out->has_mem = 1;
-          out->mem_mhz = (int)(f[75] + 0.5f);
+  /* 1. Primary: AMD SMU Power Metrics Table (/sys/kernel/ryzen_smu_drv)
+   * Latch pm_table_version once; invalidate only on read error. */
+  double thm_lim_c = 0.0;
+  double thm_val_c = 0.0;
+  aod_probe_smu_once();
+  if (s_aod_smu_state == 1) {
+    int tfd = open("/sys/kernel/ryzen_smu_drv/pm_table", O_RDONLY | O_CLOEXEC);
+    if (tfd >= 0) {
+      float f[96];
+      memset(f, 0, sizeof(f));
+      ssize_t tn = read(tfd, f, sizeof(f));
+      close(tfd);
+      if (tn >= (ssize_t)(24 * sizeof(float))) {
+        uint32_t fam = (s_aod_smu_ver >> 16) & 0xFFU;
+        if (fam == 0x62U) {
+          /* Zen 5 Granite Ridge (9000 / 9000X3D) */
+          out->has_ppt = 1;
+          out->ppt_lim_w = (double)f[2];
+          out->ppt_val_w = (double)f[3];
+          out->has_tdc = 1;
+          out->tdc_lim_a = (double)f[8];
+          out->tdc_val_a = (double)f[9];
+          thm_lim_c = (double)f[10];
+          thm_val_c = (double)f[11];
+          out->has_edc = 1;
+          out->edc_val_a = (double)f[20];
+          if (tn >= (ssize_t)(64 * sizeof(float)) && f[63] > 0.0f)
+            out->edc_lim_a = (double)f[63];
+          if (tn >= (ssize_t)(76 * sizeof(float)) && f[75] >= 800.0f &&
+              f[75] <= 6000.0f) {
+            out->has_mem = 1;
+            out->mem_mhz = (int)(f[75] + 0.5f);
+          }
+        } else if (fam == 0x54U) {
+          /* Zen 4 Raphael (7000 / 7000X3D) */
+          out->has_ppt = 1;
+          out->ppt_lim_w = (double)f[2];
+          out->ppt_val_w = (double)f[3];
+          out->has_tdc = 1;
+          out->tdc_lim_a = (double)f[4];
+          out->tdc_val_a = (double)f[5];
+          out->has_edc = 1;
+          out->edc_lim_a = (double)f[6];
+          out->edc_val_a = (double)f[7];
+          thm_lim_c = (double)f[8];
+          thm_val_c = (double)f[9];
+        } else if (fam == 0x38U || fam == 0x24U) {
+          /* Zen 3 Vermeer / Zen 2 Matisse (5800X3D / 5700X3D) */
+          out->has_ppt = 1;
+          out->ppt_lim_w = (double)f[0];
+          out->ppt_val_w = (double)f[1];
+          out->has_tdc = 1;
+          out->tdc_lim_a = (double)f[2];
+          out->tdc_val_a = (double)f[3];
+          thm_lim_c = (double)f[4];
+          thm_val_c = (double)f[5];
+          out->has_edc = 1;
+          out->edc_lim_a = (double)f[8];
+          out->edc_val_a = (double)f[9];
         }
-      } else if (fam == 0x54U) {
-        /* Zen 4 Raphael (7000 / 7000X3D) */
-        out->has_ppt = 1;
-        out->ppt_lim_w = (double)f[2];
-        out->ppt_val_w = (double)f[3];
-        out->has_tdc = 1;
-        out->tdc_lim_a = (double)f[4];
-        out->tdc_val_a = (double)f[5];
-        out->has_edc = 1;
-        out->edc_lim_a = (double)f[6];
-        out->edc_val_a = (double)f[7];
-      } else if (fam == 0x38U || fam == 0x24U) {
-        /* Zen 3 Vermeer / Zen 2 Matisse (5800X3D / 5700X3D) */
-        out->has_ppt = 1;
-        out->ppt_lim_w = (double)f[0];
-        out->ppt_val_w = (double)f[1];
-        out->has_tdc = 1;
-        out->tdc_lim_a = (double)f[2];
-        out->tdc_val_a = (double)f[3];
-        out->has_edc = 1;
-        out->edc_lim_a = (double)f[8];
-        out->edc_val_a = (double)f[9];
+      } else {
+        s_aod_smu_state = 0;
       }
+    } else {
+      s_aod_smu_state = 0;
     }
   }
-  if (vfd >= 0)
-    close(vfd);
-  if (tfd >= 0)
-    close(tfd);
 
-  /* 2. Fallback: zenpower / zenergy hwmon CPU sensors (cached path scan) */
+  /* 2. Fallback: zenpower / zenergy hwmon CPU sensors (one-time cached scan) */
   if (!out->has_ppt) {
-    static int hwmon_state = 0; /* 0 = unscanned, 1 = found, -1 = none */
-    static char hwmon_dir[128] = {0};
-
-    if (hwmon_state == 0) {
-      hwmon_state = -1;
-      for (int i = 0; i < 16; i++) {
-        char hdir[128], name[64], npath[160];
-        printf_sn(hdir, sizeof(hdir), "/sys/class/hwmon/hwmon%d", i);
-        printf_sn(npath, sizeof(npath), "%s/name", hdir);
-        if (aod_read_str(npath, name, sizeof(name)) != 0)
-          continue;
-        if (strcmp(name, "zenpower") != 0 && strcmp(name, "zenpower3") != 0 &&
-            strcmp(name, "zenergy") != 0 && strcmp(name, "k10temp") != 0)
-          continue;
-
-        unsigned long long probe_v = 0;
-        int has_pwr = (aod_read_ull(hdir, "power1_input", &probe_v) == 0 ||
-                       aod_read_ull(hdir, "power1_average", &probe_v) == 0);
-        int has_cur = (aod_read_ull(hdir, "curr1_input", &probe_v) == 0 ||
-                       aod_read_ull(hdir, "curr2_input", &probe_v) == 0);
-        if (has_pwr) {
-          printf_sn(hwmon_dir, sizeof(hwmon_dir), "%s", hdir);
-          hwmon_state = 1;
-          break;
-        }
-        if (has_cur && hwmon_state < 0) {
-          printf_sn(hwmon_dir, sizeof(hwmon_dir), "%s", hdir);
-          hwmon_state = 1;
-        }
-      }
-    }
-
-    if (hwmon_state == 1) {
+    aod_probe_hwmon_once();
+    if (s_aod_hwmon_state == 1) {
       unsigned long long uw = 0;
-      if (aod_read_ull(hwmon_dir, "power1_input", &uw) == 0 ||
-          aod_read_ull(hwmon_dir, "power1_average", &uw) == 0) {
+      if (s_aod_hwmon_pwr_attr &&
+          aod_read_ull(s_aod_hwmon_dir, s_aod_hwmon_pwr_attr, &uw) == 0) {
         out->has_ppt = 1;
         out->ppt_val_w = (double)uw / 1000000.0;
       }
       unsigned long long ma = 0;
-      if (!out->has_tdc && aod_read_ull(hwmon_dir, "curr1_input", &ma) == 0) {
+      if (!out->has_tdc && s_aod_hwmon_tdc_attr &&
+          aod_read_ull(s_aod_hwmon_dir, s_aod_hwmon_tdc_attr, &ma) == 0) {
         out->has_tdc = 1;
         out->tdc_val_a = (double)ma / 1000.0;
       }
-      if (!out->has_edc && aod_read_ull(hwmon_dir, "curr2_input", &ma) == 0) {
+      if (!out->has_edc && s_aod_hwmon_edc_attr &&
+          aod_read_ull(s_aod_hwmon_dir, s_aod_hwmon_edc_attr, &ma) == 0) {
         out->has_edc = 1;
         out->edc_val_a = (double)ma / 1000.0;
       }
     }
   }
 
-  /* 3. Fallback: RAPL package energy delta (/sys/class/powercap/intel-rapl:0) */
+  /* 3. Fallback: RAPL package energy delta (dynamically enumerated once) */
   if (!out->has_ppt) {
+    aod_probe_rapl_once();
     unsigned long long cur_uj = 0;
-    if (aod_read_ull("/sys/class/powercap/intel-rapl:0", "energy_uj",
-                     &cur_uj) == 0) {
+    if (s_aod_rapl_state == 1 &&
+        aod_read_ull(s_aod_rapl_dir, "energy_uj", &cur_uj) == 0) {
       static unsigned long long prev_uj = 0;
       static struct timespec prev_ts = {0, 0};
       struct timespec now = {0, 0};
@@ -833,6 +1048,81 @@ void aod_read_live_telemetry(AodLiveStats *out, const AodState *cached_state) {
       }
     }
   }
+
+  /* 4. Determine active CPU throttling (thermal TjMax or PPT/TDC/EDC limit) */
+  int throttled = 0;
+  if (thm_lim_c > 0.0 && thm_val_c >= thm_lim_c - 0.5)
+    throttled = 1;
+  if ((out->has_ppt && out->ppt_lim_w > 0.0 &&
+       out->ppt_val_w >= out->ppt_lim_w * 0.99) ||
+      (out->has_tdc && out->tdc_lim_a > 0.0 &&
+       out->tdc_val_a >= out->tdc_lim_a * 0.99) ||
+      (out->has_edc && out->edc_lim_a > 0.0 &&
+       out->edc_val_a >= out->edc_lim_a * 0.99))
+    throttled = 1;
+  if (!throttled && thm_lim_c <= 0.0) {
+    static int s_pkg_throttle_state = 0;
+    unsigned long long pkg_cnt = 0;
+    if (s_pkg_throttle_state >= 0 &&
+        aod_read_ull("/sys/devices/system/cpu/cpu0/thermal_throttle",
+                     "package_throttle_count", &pkg_cnt) == 0) {
+      s_pkg_throttle_state = 1;
+      static unsigned long long prev_pkg_cnt = 0;
+      static int have_prev_pkg = 0;
+      if (have_prev_pkg && pkg_cnt > prev_pkg_cnt)
+        throttled = 1;
+      prev_pkg_cnt = pkg_cnt;
+      have_prev_pkg = 1;
+    } else if (s_pkg_throttle_state == 0) {
+      s_pkg_throttle_state = -1;
+    }
+  }
+  out->cpu_throttled = throttled;
+
+  /* 5. Smooth PPT/TDC/EDC telemetry with EMA so single-tick spikes don't jitter */
+  {
+    static long long s_last_ms = 0;
+    static int s_has_ppt = 0, s_has_tdc = 0, s_has_edc = 0;
+    static double s_ppt = 0.0, s_tdc = 0.0, s_edc = 0.0;
+
+    if (s_last_ms > 0 && now_ms > s_last_ms && (now_ms - s_last_ms) > 5000LL) {
+      s_has_ppt = s_has_tdc = s_has_edc = 0;
+    }
+    int step = (s_last_ms == 0) ||
+               (now_ms >= s_last_ms && (now_ms - s_last_ms) >= 200LL);
+    if (step)
+      s_last_ms = now_ms;
+
+    if (out->has_ppt) {
+      if (!s_has_ppt) {
+        s_ppt = out->ppt_val_w;
+        s_has_ppt = 1;
+      } else if (step) {
+        s_ppt = 0.20 * out->ppt_val_w + 0.80 * s_ppt;
+      }
+      out->ppt_val_w = s_ppt;
+    }
+    if (out->has_tdc) {
+      if (!s_has_tdc) {
+        s_tdc = out->tdc_val_a;
+        s_has_tdc = 1;
+      } else if (step) {
+        s_tdc = 0.20 * out->tdc_val_a + 0.80 * s_tdc;
+      }
+      out->tdc_val_a = s_tdc;
+    }
+    if (out->has_edc) {
+      if (!s_has_edc) {
+        s_edc = out->edc_val_a;
+        s_has_edc = 1;
+      } else if (step) {
+        s_edc = 0.20 * out->edc_val_a + 0.80 * s_edc;
+      }
+      out->edc_val_a = s_edc;
+    }
+  }
+  s_live_cache = *out;
+  s_live_cached_ms = now_ms;
 }
 
 /* end of AOD.C */

@@ -2,10 +2,11 @@
  * `irq.c`
  * Handles GPU/peripheral IRQ affinity binding, irqbalance lifecycle,
  * MSI verification, udev rule generation, coalescing hints, watch mode,
- * and graceful teardown. Reads configuration from the runtime daemon config.
+ * and graceful teardown. Reads configuration from the runtime config.
  */
 
 #include "irq.h"
+#include "status.h"
 #include "ccd.h"
 #include "error.h"
 #include "ipc.h"
@@ -13,7 +14,7 @@
 #include "xui.h"
 
 #ifndef CONFIG_PATH
-#define CONFIG_PATH "/etc/x3d-toggle.d/daemon.conf"
+#define CONFIG_PATH "/etc/x3d-toggle.d/runtime.conf"
 #endif
 
 extern char **environ;
@@ -156,6 +157,14 @@ static int load_config(void) {
   g_cfg.irq_usb = parse_conf_int(buf, "IRQ_USB");
   g_cfg.irq_nic = parse_conf_int(buf, "IRQ_NIC");
   g_cfg.irq_audio = parse_conf_int(buf, "IRQ_AUDIO");
+  if (!parse_conf_int(buf, "ADVANCED_CONFIG_ENABLE")) {
+    g_cfg.irq_enable = 0;
+    g_cfg.irq_gpu = 0;
+    g_cfg.irq_nvme = 0;
+    g_cfg.irq_usb = 0;
+    g_cfg.irq_nic = 0;
+    g_cfg.irq_audio = 0;
+  }
   g_cfg.irq_coalesce = parse_conf_int(buf, "IRQ_COALESCE");
   g_cfg.irq_watch = parse_conf_int(buf, "IRQ_WATCH");
   g_cfg.thread_control = parse_conf_int(buf, "THREAD_CONTROL");
@@ -355,7 +364,7 @@ static int count_msix_vectors(void) {
     if (nl)
       *nl = '\0';
 
-    if ((strstr(line, "amdgpu") || strstr(line, "nouveau")) &&
+    if (strstr(line, "amdgpu") &&
         (strstr(line, "PCI-MSI") || strstr(line, "PCI-MSIX"))) {
       count++;
     }
@@ -393,16 +402,17 @@ static int save_original_mask(int irq) {
   return ERR_SUCCESS;
 }
 
-static int apply_affinity(int irq, int core) {
+static int apply_affinity_mask(int irq, const char *mask_list) {
+  if (!mask_list || !mask_list[0])
+    return ERR_INVALID_ARGS;
   int save_rc = save_original_mask(irq);
   if (save_rc != ERR_SUCCESS)
     return save_rc;
 
-  char path[256], val[16];
+  char path[256];
   printf_sn(path, sizeof(path), "/proc/irq/%d/smp_affinity_list", irq);
-  printf_sn(val, sizeof(val), "%d", core);
 
-  int wr = write_file(path, val);
+  int wr = write_file(path, mask_list);
   if (wr < 0) {
     int err = -wr;
     if (err == EIO || err == EINVAL) {
@@ -414,6 +424,12 @@ static int apply_affinity(int irq, int core) {
     return ERR_IRQ_BIND;
   }
   return ERR_SUCCESS;
+}
+
+static int apply_affinity(int irq, int core) {
+  char val[16];
+  printf_sn(val, sizeof(val), "%d", core);
+  return apply_affinity_mask(irq, val);
 }
 
 static int restore_affinity(int irq) {
@@ -759,6 +775,157 @@ int irq_init(void) {
   return ERR_SUCCESS;
 }
 
+int irq_mask_parse_bits(const char *list, uint64_t words[4]) {
+  if (!words)
+    return -1;
+  memset(words, 0, sizeof(uint64_t) * 4);
+  if (!list || !list[0])
+    return 0;
+  int count = 0;
+  const char *p = list;
+  while (*p) {
+    while (*p == ' ' || *p == ',' || *p == '\t')
+      p++;
+    if (!*p)
+      break;
+    char *end = NULL;
+    long lo = strtol(p, &end, 10);
+    if (end == p || lo < 0)
+      return -1;
+    long hi = lo;
+    if (*end == '-') {
+      p = end + 1;
+      hi = strtol(p, &end, 10);
+      if (end == p || hi < lo)
+        return -1;
+    }
+    for (long cpu = lo; cpu <= hi && cpu < 256; cpu++) {
+      words[(size_t)cpu / 64] |= (1ULL << ((unsigned int)cpu % 64));
+      count++;
+    }
+    p = end;
+    if (*p == ',')
+      p++;
+  }
+  return count;
+}
+
+static int irq_bits_equal(const uint64_t a[4], const uint64_t b[4]) {
+  return memcmp(a, b, sizeof(uint64_t) * 4) == 0;
+}
+
+int irq_steer_gpu_mask(const char *cpu_mask) {
+  if (!cpu_mask || !cpu_mask[0])
+    return ERR_INVALID_ARGS;
+
+  irq_list_t gpu = {0};
+  discover_irqs("amdgpu", &gpu);
+  if (gpu.count == 0)
+    return ERR_SUCCESS;
+
+  int rc = ERR_SUCCESS;
+  for (int i = 0; i < gpu.count; i++) {
+    if (!verify_msi(gpu.irqs[i]))
+      continue;
+    int wr = apply_affinity_mask(gpu.irqs[i], cpu_mask);
+    if (wr != ERR_SUCCESS)
+      rc = wr;
+  }
+  return rc;
+}
+
+int irq_steer_gpu_for_mode(const char *target_mode, int no_irq) {
+  char cache_mask[128] = {0};
+  char freq_mask[128] = {0};
+  int ccd1_start = 0, total_cores = 0;
+  if (ccd(cache_mask, &ccd1_start, &total_cores) != ERR_SUCCESS ||
+      total_cores <= 0)
+    return ERR_SUCCESS;
+  (void)ccd_freq_mask(freq_mask, sizeof(freq_mask));
+
+  char full_mask[32];
+  printf_sn(full_mask, sizeof(full_mask), "0-%d", total_cores - 1);
+
+  if (no_irq || !target_mode || strcmp(target_mode, "cache") != 0)
+    return irq_steer_gpu_mask(full_mask);
+
+  if (!freq_mask[0] || strcmp(freq_mask, cache_mask) == 0)
+    return irq_steer_gpu_mask(full_mask);
+
+  return irq_steer_gpu_mask(freq_mask);
+}
+
+int irq_gpu_audit(char *steering_out, size_t steering_sz,
+                  int *irqbalance_active_out) {
+  if (irqbalance_active_out) {
+    serviceCONFLICTS conflicts = {0};
+    status_detect_conflicts(&conflicts);
+    *irqbalance_active_out = conflicts.irqbalance_active;
+  }
+  if (!steering_out || steering_sz == 0)
+    return ERR_SUCCESS;
+
+  irq_list_t gpu = {0};
+  discover_irqs("amdgpu", &gpu);
+  if (gpu.count == 0) {
+    printf_sn(steering_out, steering_sz, "NO GPU IRQS");
+    return ERR_SUCCESS;
+  }
+
+  char cache_mask[128] = {0};
+  char freq_mask[128] = {0};
+  int ccd1_start = 0, total_cores = 0;
+  if (ccd(cache_mask, &ccd1_start, &total_cores) != ERR_SUCCESS ||
+      total_cores <= 0) {
+    printf_sn(steering_out, steering_sz, "UNAVAILABLE");
+    return ERR_SUCCESS;
+  }
+  (void)ccd_freq_mask(freq_mask, sizeof(freq_mask));
+
+  char full_mask[32];
+  printf_sn(full_mask, sizeof(full_mask), "0-%d", total_cores - 1);
+
+  uint64_t cache_bits[4], freq_bits[4], full_bits[4];
+  int has_cache = irq_mask_parse_bits(cache_mask, cache_bits) > 0;
+  int has_freq = irq_mask_parse_bits(freq_mask, freq_bits) > 0;
+  int has_full = irq_mask_parse_bits(full_mask, full_bits) > 0;
+
+  int all_full = has_full;
+  int all_freq = has_freq;
+  int all_cache = has_cache;
+  int seen = 0;
+
+  for (int i = 0; i < gpu.count; i++) {
+    char path[256], mask[64] = {0};
+    printf_sn(path, sizeof(path), "/proc/irq/%d/smp_affinity_list",
+              gpu.irqs[i]);
+    if (read_file_line(path, mask, sizeof(mask)) != 0 || !mask[0])
+      continue;
+    uint64_t cur_bits[4];
+    if (irq_mask_parse_bits(mask, cur_bits) <= 0)
+      continue;
+    seen++;
+    if (!irq_bits_equal(cur_bits, full_bits))
+      all_full = 0;
+    if (!irq_bits_equal(cur_bits, freq_bits))
+      all_freq = 0;
+    if (!irq_bits_equal(cur_bits, cache_bits))
+      all_cache = 0;
+  }
+
+  if (seen == 0)
+    printf_sn(steering_out, steering_sz, "NO GPU IRQS");
+  else if (all_full)
+    printf_sn(steering_out, steering_sz, "FULL MASK");
+  else if (all_freq && !all_cache)
+    printf_sn(steering_out, steering_sz, "FREQUENCY CCD");
+  else if (all_cache && !all_freq)
+    printf_sn(steering_out, steering_sz, "CACHE CCD");
+  else
+    printf_sn(steering_out, steering_sz, "CUSTOM / MIXED");
+  return ERR_SUCCESS;
+}
+
 int irq_bind_gpu(void) {
   if (!g_cfg.irq_enable || g_cfg.irq_pinning == 3)
     return ERR_SUCCESS;
@@ -766,12 +933,9 @@ int irq_bind_gpu(void) {
     return ERR_SUCCESS;
 
   discover_irqs("amdgpu", &g_gpu_irqs);
-  if (g_gpu_irqs.count == 0) {
-    discover_irqs("nouveau", &g_gpu_irqs);
-  }
 
   if (g_gpu_irqs.count == 0) {
-    journal_warn(ERR_IRQ_DISCOVER, "GPU");
+    journal_warn(ERR_IRQ_DISCOVER, "AMD GPU");
     return ERR_SUCCESS; /* Non-fatal */
   }
 
@@ -784,6 +948,21 @@ int irq_bind_gpu(void) {
     }
   }
   g_gpu_irqs = verified;
+
+  /* When IRQ_PINNING == 0 (Auto), steer AMD GPU IRQs across the full
+   * frequency CCD mask away from the 3D V-Cache CCD. */
+  if (g_cfg.irq_pinning == 0) {
+    char freq_mask[128] = {0};
+    if (ccd_freq_mask(freq_mask, sizeof(freq_mask)) == ERR_SUCCESS &&
+        freq_mask[0]) {
+      for (int i = 0; i < g_gpu_irqs.count; i++) {
+        int rc = apply_affinity_mask(g_gpu_irqs.irqs[i], freq_mask);
+        if (rc != ERR_SUCCESS)
+          return rc;
+      }
+      return ERR_SUCCESS;
+    }
+  }
 
   return apply_list(&g_gpu_irqs, g_cfg.target_core);
 }
@@ -910,7 +1089,7 @@ int irq_gen_udev(void) {
     int len =
         printf_sn(rule, sizeof(rule),
                   "ACTION==\"add\", SUBSYSTEM==\"pci\", "
-                  "DRIVER==\"amdgpu|nouveau\", ENV{SYSTEMD_IN_INITRD}!=\"1\", "
+                  "DRIVER==\"amdgpu\", ENV{SYSTEMD_IN_INITRD}!=\"1\", "
                   "RUN+=\"/usr/bin/x3d-toggle irq-bind\"\n");
     write_rc = write_all_fd(fd, rule, (size_t)len);
   }
@@ -984,11 +1163,8 @@ static int irq_remove_udev_rules(void) {
 }
 
 static int irq_restore_live(void) {
-  if (g_gpu_irqs.count == 0) {
+  if (g_gpu_irqs.count == 0)
     discover_irqs("amdgpu", &g_gpu_irqs);
-    if (g_gpu_irqs.count == 0)
-      discover_irqs("nouveau", &g_gpu_irqs);
-  }
   if (g_nvme_irqs.count == 0)
     discover_irqs("nvme", &g_nvme_irqs);
   if (g_usb_irqs.count == 0)
@@ -1045,11 +1221,8 @@ int irq_teardown(void) {
 
 int irq_status(void) {
   load_config();
-  if (g_gpu_irqs.count == 0) {
+  if (g_gpu_irqs.count == 0)
     discover_irqs("amdgpu", &g_gpu_irqs);
-    if (g_gpu_irqs.count == 0)
-      discover_irqs("nouveau", &g_gpu_irqs);
-  }
   if (g_nvme_irqs.count == 0)
     discover_irqs("nvme", &g_nvme_irqs);
   if (g_usb_irqs.count == 0)
@@ -1099,10 +1272,18 @@ int irq_status(void) {
     }
   }
 
-  char bal_line[128];
-  len = printf_sn(bal_line, sizeof(bal_line), "\n  irqbalance: %s\n",
-                  file_exists(IRQ_BALANCER_STATE) ? "Disabled (by X3D Toggle)"
-                                                  : "Active/Unmanaged");
+  char steering[64] = {0};
+  int irqbal_active = 0;
+  irq_gpu_audit(steering, sizeof(steering), &irqbal_active);
+  char bal_line[160];
+  len = printf_sn(bal_line, sizeof(bal_line),
+                  "\n  GPU IRQ Steering: %s\n  IRQ Balance:      %s\n",
+                  steering[0] ? steering : "UNAVAILABLE",
+                  irqbal_active
+                      ? "ACTIVE (May Override Steering)"
+                      : (file_exists(IRQ_BALANCER_STATE)
+                             ? "INACTIVE (Disabled by X3D Toggle)"
+                             : "INACTIVE"));
   write(FILENO_STDOUT, bal_line, len);
 
   return ERR_SUCCESS;
@@ -1134,8 +1315,6 @@ int irq_format_summary(char *buf, size_t buf_sz) {
   load_config();
   irq_list_t gpu = {0}, nvme = {0}, usb = {0}, nic = {0}, audio = {0};
   discover_irqs("amdgpu", &gpu);
-  if (gpu.count == 0)
-    discover_irqs("nouveau", &gpu);
   discover_irqs("nvme", &nvme);
   discover_irqs("xhci_hcd", &usb);
   discover_irqs("enp", &nic);
@@ -1156,8 +1335,14 @@ int irq_format_summary(char *buf, size_t buf_sz) {
   format_first_irq_binding(&nic, ccd1_start, s_nic, sizeof(s_nic));
   format_first_irq_binding(&audio, ccd1_start, s_aud, sizeof(s_aud));
 
-  printf_sn(buf, buf_sz, "EN=%d|GPU=%s|NVME=%s|USB=%s|NIC=%s|AUDIO=%s",
-            g_cfg.irq_enable ? 1 : 0, s_gpu, s_nvme, s_usb, s_nic, s_aud);
+  char gpu_steer[48] = "UNKNOWN";
+  int irqbal_active = 0;
+  (void)irq_gpu_audit(gpu_steer, sizeof(gpu_steer), &irqbal_active);
+
+  printf_sn(buf, buf_sz,
+            "EN=%d|GPU=%s|NVME=%s|USB=%s|NIC=%s|AUDIO=%s|STEER=%s|IRQBAL=%s",
+            g_cfg.irq_enable ? 1 : 0, s_gpu, s_nvme, s_usb, s_nic, s_aud,
+            gpu_steer, irqbal_active ? "ACTIVE" : "INACTIVE");
   return ERR_SUCCESS;
 }
 
@@ -1245,8 +1430,6 @@ int irq_watch_tick(void) {
   g_audio_irqs.count = 0;
   if (g_cfg.irq_gpu) {
     discover_irqs("amdgpu", &g_gpu_irqs);
-    if (g_gpu_irqs.count == 0)
-      discover_irqs("nouveau", &g_gpu_irqs);
   }
   if (g_cfg.irq_nvme)
     discover_irqs("nvme", &g_nvme_irqs);

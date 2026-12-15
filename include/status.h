@@ -14,8 +14,27 @@ typedef struct {
 } CPUStats;
 
 typedef struct {
+  char load[64];
+  char clocks[96];
+  char temperature[64];
+} cpuSTATUS;
+
+typedef struct {
+  int irqbalance_active;
+  int ananicy_cpp_active;
+  int gamemode_renice_active;
+} serviceCONFLICTS;
+
+typedef struct {
+  int supported;
+  int active;
+  int partial;
+  char ops[64];
+} schedEXT_STATE;
+
+typedef struct {
   char d_mode[BUFF_MODE];
-  char daemon_state[BUFF_DAEMON];
+  char runtime_state[BUFF_SERVICE];
   char ipc_status[BUFF_STATUS];
   char ebpf_status[BUFF_EBPF];
   char c_mode[BUFF_MODE];
@@ -29,16 +48,26 @@ typedef struct {
   char smt[BUFF_SMT];
   char plat[BUFF_PLAT];
   double refresh_interval;
+  serviceCONFLICTS conflicts;
+  schedEXT_STATE sched_ext;
 
   const char *d_icon;
   const char *c_icon;
   const char *ccd_icon;
 } Status;
 
-int daemon_status(Status *st);
+void status_init_sysfs(void);
+int service_status(Status *st);
+void status_detect_conflicts(serviceCONFLICTS *out);
+int status_parse_gamemode_renice_file(const char *path, int *found_out,
+                                      int *renice_out);
+void status_detect_sched_ext(schedEXT_STATE *out);
+int status_sched_ext_bypass_bore(void);
+int status_parse_proc_sched_ext_enabled(const char *buf);
 const char *diag_ebpf(void);
 void stats(CPUStats *stats);
 double status_cpu(const CPUStats *prev, const CPUStats *curr);
+int status_cpu_snapshot(double load_percent, cpuSTATUS *out);
 
 int cli_status_dialog(int argc, char *argv[]);
 int cli_status_monitor(int argc, char *argv[]);

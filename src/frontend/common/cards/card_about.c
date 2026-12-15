@@ -1,11 +1,15 @@
 #include "cards.h"
 
+#ifndef PACKAGE_VERSION_STR
+#define PACKAGE_VERSION_STR "2.2.0"
+#endif
+
 static const cardITEM k_items[] = {
     {.id = "program", .label = "Program", .kind = CARD_ITEM_TELEMETRY,
      .binding = CARD_BIND_STATIC, .default_value = "X3D Toggle",
      .backend_ready = 1},
     {.id = "version", .label = "Version", .kind = CARD_ITEM_TELEMETRY,
-     .binding = CARD_BIND_STATIC, .default_value = "Development",
+     .binding = CARD_BIND_STATIC, .default_value = PACKAGE_VERSION_STR,
      .backend_ready = 1},
     {.id = "author", .label = "Author", .kind = CARD_ITEM_TELEMETRY,
      .binding = CARD_BIND_STATIC, .default_value = "Pyrotiger",

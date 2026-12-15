@@ -28,8 +28,8 @@ export X3D_TOGGLE
 export DIR_SRC="$X3D_TOGGLE/src"
 export X3D_FW="$X3D_TOGGLE/framework"
 
-export X3D_BIN="$X3D_TOGGLE/bin"
-export X3D_BUILD="$X3D_TOGGLE/build"
+export X3D_BIN="${X3D_BIN:-$X3D_TOGGLE/bin}"
+export X3D_BUILD="${X3D_BUILD:-$X3D_TOGGLE/build}"
 if [ ! -d "$X3D_BUILD" ]; then
     export X3D_BUILD="$X3D_TOGGLE"
 fi
@@ -439,7 +439,7 @@ framework_install() {
 
     _l_lib="${DESTDIR}${USR_LIBS}"
     install -dm755 "$_l_lib/framework" "$_l_lib/extras/toolsets"
-    for _l_fw in framework config ccd ebpftool irq xui gtk kdialog policies assets; do
+    for _l_fw in framework config ccd ebpftool irq xui gtk kdialog policies assets ycruncher; do
         install -m755 "$X3D_FW/$_l_fw.sh" "$_l_lib/framework/" || return 1
     done
 
@@ -501,8 +501,13 @@ if [ "$X3D_FRAMEWORK" = "1" ] && [ "$(basename -- "$0")" = "framework.sh" ]; the
                         --gen-ccd)
                             conf_framework "CCD Bridge" "$X3D_FW/ccd.sh" "$X3D_BUILD/ccd.c" "/proc/cpuinfo" --gen-ccd; shift ;;
                         --gen-ebpf|--gen-scheduler)
-                            conf_framework "eBPF Object Constructor" "$X3D_FW/ebpftool.sh" "$X3D_BUILD/bpf.o" "$X3D_TOGGLE/src/runtime/engine/bpf/bpf.c" --gen-ebpf; shift ;;
+                            conf_framework "eBPF Skeleton Constructor" "$X3D_FW/ebpftool.sh" "$X3D_BUILD/bpf.skel.h" "$X3D_TOGGLE/src/runtime/engine/bpf/bpf.c" --gen-ebpf; shift ;;
                         --gen-config)
+                            if [ ! -s "$X3D_BUILD/config.h" ] ||
+                               [ ! -s "$X3D_BUILD/runtime.conf" ]; then
+                                rm -f "$X3D_BUILD/config.h" \
+                                    "$X3D_BUILD/runtime.conf"
+                            fi
                             conf_framework "Core Configurator" "$X3D_FW/config.sh" "$X3D_BUILD/config.h" "$X3D_TOGGLE/config/settings.conf $X3D_TOGGLE/config/games.conf $X3D_TOGGLE/config/irq.conf"; shift ;;
                         --gen-irq)
                             conf_framework "IRQ Binding Bridge" "$X3D_FW/irq.sh" "$X3D_BUILD/irq_rules.stamp" "$X3D_TOGGLE/config/settings.conf $X3D_TOGGLE/config/irq.conf" --gen-irq; shift ;;

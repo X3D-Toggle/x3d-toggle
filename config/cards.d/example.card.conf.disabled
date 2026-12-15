@@ -1,7 +1,6 @@
-# Copy this file to /etc/x3d-toggle.d/cards.d/example.card.conf or to
-# ~/.config/x3d-toggle/cards.d/example.card.conf and remove ".disabled" to
-# enable it. Cards are declarative data; shell commands and arbitrary writes
-# are rejected.
+# Copy to /etc/x3d-toggle.d/cards.d/example.card.conf or
+# ~/.config/x3d-toggle/cards.d/example.card.conf and remove ".disabled".
+# See /usr/share/doc/x3d-toggle/CUSTOM_CARDS.md for the exact parser contract.
 
 [card]
 id=custom-host-example
@@ -18,6 +17,13 @@ type=telemetry
 binding=path
 read_path=/sys/class/hwmon/hwmon0/temp1_input
 unit=C
+backend_ready=1
+
+[item.cache-action]
+label=Prioritize Cache
+type=action
+binding=static
+apply_command=SET_MODE cache
 backend_ready=1
 
 [item.debug-logging]

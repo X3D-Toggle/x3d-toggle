@@ -6,7 +6,11 @@ static const cardOPTION k_qdisc[] = {
     {"fq_codel", "fq_codel"}, {"cake", "cake"}, {"fq", "fq"},
     {"pfifo_fast", "pfifo_fast"}};
 static const cardOPTION k_buffers[] = {
-    {"Stock", "0"}, {"1 Gbps", "1"}, {"2.5+ Gbps", "2"}};
+    {"Stock", "stock"}, {"Balanced", "balanced"},
+    {"Throughput", "throughput"}, {"Custom (read-only state)", "custom"}};
+static const cardOPTION k_congestion[] = {
+    {"Cubic", "cubic"}, {"BBR", "bbr"}, {"BBRv2", "bbr2"},
+    {"Reno", "reno"}, {"Vegas", "vegas"}, {"Westwood+", "westwood"}};
 static const cardOPTION k_ssh[] = {
     {"Local", "local"}, {"Remote", "remote"}, {"Enabled", "enabled"}};
 
@@ -18,26 +22,40 @@ static const cardITEM k_items[] = {
      .apply_command = "ADVANCED_SET net.core.default_qdisc {value}",
      .capability_mask = CAP_QDISC, .backend_ready = 1},
     {.id = "tcp-congestion", .label = "TCP Congestion Control",
-     .kind = CARD_ITEM_DROPDOWN, .binding = CARD_BIND_STUB,
-     .capability_mask = CAP_TCP_CONG, .backend_ready = 0},
+     .kind = CARD_ITEM_DROPDOWN, .binding = CARD_BIND_CONFIG,
+     .config_key = "NET_TCP_CONGESTION",
+     .apply_command =
+         "ADVANCED_SET net.ipv4.tcp_congestion_control {value}",
+     .options = k_congestion,
+     .option_count = sizeof(k_congestion) / sizeof(k_congestion[0]),
+     .capability_mask = CAP_TCP_CONG, .backend_ready = 1},
     {.id = "buffer-preset", .label = "Throughput Buffer Preset",
-     .kind = CARD_ITEM_DROPDOWN, .binding = CARD_BIND_STUB,
+     .kind = CARD_ITEM_DROPDOWN, .binding = CARD_BIND_CONFIG,
+     .config_key = "NET_PRESET",
+     .apply_command = "NET_APPLY_PRESET {value}",
      .options = k_buffers,
      .option_count = sizeof(k_buffers) / sizeof(k_buffers[0]),
-     .default_value = "0", .backend_ready = 0},
+     .default_value = "stock", .backend_ready = 1},
     {.id = "fastopen", .label = "TCP Fast Open",
      .kind = CARD_ITEM_NUMBER, .binding = CARD_BIND_CONFIG,
      .config_key = "NET_FASTOPEN", .minimum = 0, .maximum = 3, .step = 1,
      .apply_command = "ADVANCED_SET net.ipv4.tcp_fastopen {value}",
      .capability_mask = CAP_FASTOPEN, .backend_ready = 1},
     {.id = "slow-start-idle", .label = "TCP Slow Start After Idle",
-     .kind = CARD_ITEM_TOGGLE, .binding = CARD_BIND_STUB,
-     .backend_ready = 0},
+     .kind = CARD_ITEM_TOGGLE, .binding = CARD_BIND_CONFIG,
+     .config_key = "NET_SLOW_START_IDLE",
+     .apply_command =
+         "ADVANCED_SET net.ipv4.tcp_slow_start_after_idle {value}",
+     .value_on = "1", .value_off = "0", .backend_ready = 1},
     {.id = "tcp-ecn", .label = "TCP ECN", .kind = CARD_ITEM_TOGGLE,
-     .binding = CARD_BIND_STUB, .backend_ready = 0},
+     .binding = CARD_BIND_CONFIG, .config_key = "NET_TCP_ECN",
+     .apply_command = "ADVANCED_SET net.ipv4.tcp_ecn {value}",
+     .value_on = "2", .value_off = "0", .backend_ready = 1},
     {.id = "5g-keepalive", .label = "5G / CGNAT Keepalive",
-     .kind = CARD_ITEM_TOGGLE, .binding = CARD_BIND_STUB,
-     .backend_ready = 0},
+     .kind = CARD_ITEM_TOGGLE, .binding = CARD_BIND_CONFIG,
+     .config_key = "NET_KEEPALIVE_ENABLED",
+     .apply_command = "NET_KEEPALIVE {value}",
+     .value_on = "1", .value_off = "0", .backend_ready = 1},
     {.id = "nic-coalescing", .label = "NIC Coalescing Hints",
      .kind = CARD_ITEM_TOGGLE, .binding = CARD_BIND_CONFIG,
      .config_key = "IRQ_COALESCE", .value_on = "1", .value_off = "0",
@@ -54,6 +72,10 @@ static const cardITEM k_items[] = {
      .apply_command =
          "ADVANCED_SET net.ipv4.conf.all.accept_source_route {value}",
      .backend_ready = 1},
+    {.id = "server-enabled", .label = "HTTPS Web Server",
+     .kind = CARD_ITEM_TOGGLE, .binding = CARD_BIND_CONFIG,
+     .config_key = "SERVER_ENABLED", .value_on = "1", .value_off = "0",
+     .default_value = "0", .backend_ready = 1},
     {.id = "server-address", .label = "Server IP Address",
      .kind = CARD_ITEM_INPUT, .binding = CARD_BIND_CONFIG,
      .config_key = "SERVER_ADDRESS", .default_value = "127.0.0.1",

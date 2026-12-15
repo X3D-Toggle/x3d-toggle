@@ -1,15 +1,13 @@
-/* Hysteresis Baselines & AOD Firmware Restart Notice Popups Header
- * `popups/popup_baselines.h`
- */
+#pragma once
 
-#ifndef X3D_POPUP_BASELINES_H
-#define X3D_POPUP_BASELINES_H
+#include "../lib/controller.hpp"
 
-#include "../gui_popups.h"
+#include <QDialog>
 
-void popup_baselines_show_hysteresis(gtkWINDOW *parent,
-                                     stagedWIDGET *owner_staged);
+class HysteresisDialog final : public QDialog {
+    Q_OBJECT
 
-void popup_baselines_show_aod_restart(gtkWINDOW *parent);
-
-#endif /* X3D_POPUP_BASELINES_H */
+public:
+    explicit HysteresisDialog(Controller *controller,
+                              QWidget *parent = nullptr);
+};

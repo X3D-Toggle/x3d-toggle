@@ -19,7 +19,7 @@ fi
 # the program starts. We probe natively first and, if that fails, run the exact
 # same smoke tests inside the `arch-valgrind` container (generic x86-64 glibc).
 printf_step "${WAND} Running valgrind (CLI smoke tests) for memory and FD leaks..."
-_val_bin="$ROOT_REPO/bin/x3d-toggle"
+_val_bin="${X3D_BIN:-$ROOT_REPO/bin}/x3d-toggle"
 [ ! -x "$_val_bin" ] && [ -x "/usr/bin/x3d-toggle" ] && _val_bin="/usr/bin/x3d-toggle"
 _val_out="$JOURNAL_AUDIT/valgrind.txt"
 _val_img="${X3D_VALGRIND_IMAGE:-arch-valgrind}"
@@ -113,7 +113,7 @@ else
             echo "Valgrind could not run on this host (probe exit code: $_native_probe)."
             echo "The host dynamic linker (ld-linux-x86-64.so.2) uses x86-64-v4 AVX-512"
             echo "instructions that Valgrind cannot decode, and the '$_val_img' container"
-            echo "is not reachable (docker missing, daemon stopped, or no permission)."
+            echo "is not reachable (docker missing, service stopped, or no permission)."
             echo "Build it once, then rerun: x3d-toggle linter valgrind"
         } >> "$_val_out"
         printf_step "2,${WARN} Notice: Valgrind cannot run natively (x86-64-v4 glibc) and '$_val_img' container is unavailable."
@@ -124,6 +124,7 @@ rm -f vgcore.* "$_smoke"
 
 if [ "$_val_ran" -eq 1 ] && [ "$_val_res" -ne 0 ]; then
     journal_write -audit "valgrind" "$_val_out" "$_val_res"
+    exit "$_val_res"
 fi
 
 lint_report "valgrind" "$_val_out"

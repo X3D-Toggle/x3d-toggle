@@ -1,12 +1,8 @@
-/* GPU Page Slice Header
- * `pages/gui_gpu.h`
- */
+#pragma once
 
-#ifndef X3D_GUI_GPU_H
-#define X3D_GUI_GPU_H
+#include "../lib/widgets.hpp"
 
-#include "../gui_view.h"
-
-const pgMODULE *gui_gpu_get_module(void);
-
-#endif /* X3D_GUI_GPU_H */
+class GpuPage final : public PageWidget {
+public:
+    explicit GpuPage(Controller *controller, QWidget *parent = nullptr);
+};

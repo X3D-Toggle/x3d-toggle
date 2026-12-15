@@ -12,6 +12,8 @@ extern "C" {
 
 typedef struct {
   const char *cyan;
+  const char *warn;
+  const char *dim;
   const char *reset;
   const char *br;
 } XuiStyle;

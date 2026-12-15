@@ -1,43 +1,54 @@
 #ifndef GTK_API_HEADERS_H
 #define GTK_API_HEADERS_H
 
+#if defined(GUI_BUILD) || defined(SYSTEM_LIBC_BUILD)
+#include "libc.h"
+#else
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#endif
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-typedef struct uiApp uiAPP;
-typedef struct uiShell uiSHELL;
-typedef struct uiWindow uiWINDOW;
-typedef struct uiWidget uiWIDGET;
-typedef struct uiDialog uiDIALOG;
-typedef struct uiToast uiTOAST;
-typedef struct uiTimer uiTIMER;
-typedef struct uiSlider uiSLIDER;
+typedef struct gtkAPP_IMPL gtkAPP;
+typedef struct shellSTATE_IMPL shellSTATE;
+typedef struct gtkWINDOW_IMPL gtkWINDOW;
+typedef struct gtkWIDGET_IMPL gtkWIDGET;
+typedef struct dialogSTATE_IMPL dialogSTATE;
+typedef struct toastSTATE_IMPL toastSTATE;
+typedef struct timerSTATE_IMPL timerSTATE;
+typedef struct sliderSTATE_IMPL sliderSTATE;
+typedef struct fdWATCH_IMPL fdWATCH;
 
 typedef enum {
-  UI_DIALOG_CANCEL = 0,
-  UI_DIALOG_DISCARD,
-  UI_DIALOG_SAVE,
-  UI_DIALOG_CONFIRM
-} uiDIALOG_CHOICE;
+  FILE_PICK_OPEN = 0,
+  FILE_PICK_SAVE,
+  FILE_PICK_FOLDER
+} filePICK_MODE;
 
 typedef enum {
-  UI_EXTERNAL_DIALOG_TERMINAL = 0,
-  UI_EXTERNAL_DIALOG_TEXT,
-  UI_EXTERNAL_DIALOG_MESSAGE
-} uiEXTERNAL_DIALOG_KIND;
+  DIALOG_CANCEL = 0,
+  DIALOG_DISCARD,
+  DIALOG_SAVE,
+  DIALOG_CONFIRM
+} dialogCHOICE;
 
 typedef enum {
-  UI_SHELL_ACTION_APPLY = 0,
-  UI_SHELL_ACTION_CANCEL,
-  UI_SHELL_ACTION_DEFAULT,
-  UI_SHELL_ACTION_QUIT,
-  UI_SHELL_ACTION_BACK
-} uiSHELL_ACTION;
+  DIALOG_EXTERNAL_TERMINAL = 0,
+  DIALOG_EXTERNAL_TEXT,
+  DIALOG_EXTERNAL_MESSAGE
+} dialogEXTERNAL_KIND;
+
+typedef enum {
+  SHELL_ACTION_APPLY = 0,
+  SHELL_ACTION_CANCEL,
+  SHELL_ACTION_DEFAULT,
+  SHELL_ACTION_QUIT,
+  SHELL_ACTION_BACK
+} shellACTION;
 
 typedef struct {
   unsigned theme_index;
@@ -45,222 +56,358 @@ typedef struct {
   unsigned font_index;
   int font_size_pt;
   unsigned update_interval_ms;
-} uiTHEME_PREFS;
+} themeVIEW_PREFS;
+
+typedef enum {
+  CONTROL_ALIGN_FILL = 0,
+  CONTROL_ALIGN_START,
+  CONTROL_ALIGN_END,
+  CONTROL_ALIGN_CENTER
+} controlALIGN;
+
+typedef struct {
+  const char *key;
+  const char *value;
+} controlKV_ROW;
+
+#define TELEMETRY_VISUAL_MAX_METRICS 6
+#define TELEMETRY_VISUAL_MAX_ROWS 8
+
+typedef struct {
+  char name[32];
+  char unit[16];
+  double value;
+  double maximum;
+} telemetryVISUAL_METRIC;
+
+typedef struct {
+  char subtitle[192];
+  char row_keys[TELEMETRY_VISUAL_MAX_ROWS][32];
+  char row_values[TELEMETRY_VISUAL_MAX_ROWS][192];
+  size_t row_count;
+  unsigned key_column_width;
+  telemetryVISUAL_METRIC metrics[TELEMETRY_VISUAL_MAX_METRICS];
+  size_t metric_count;
+} telemetryVISUAL_DATA;
+
+typedef bool (*telemetryVISUAL_SAMPLER)(telemetryVISUAL_DATA *out,
+                                        void *userdata);
+typedef void (*telemetrySCOPE_CALLBACK)(unsigned selected_index,
+                                        void *userdata);
 
 typedef struct {
   const char *id;
   const char *label;
-  uiDIALOG_CHOICE choice;
+  dialogCHOICE choice;
   bool suggested;
   bool destructive;
-} uiDIALOG_ACTION;
+} dialogACTION;
 
-typedef void (*uiAppCallback)(uiAPP *app, void *userdata);
-typedef int (*uiAppCommandLineCallback)(uiAPP *app, int argc, char **argv,
+typedef void (*appACTIVATE_CALLBACK)(gtkAPP *app, void *userdata);
+typedef int (*appCOMMAND_CALLBACK)(gtkAPP *app, int argc, char **argv,
                                         void *userdata);
-typedef void (*uiWidgetCallback)(uiWIDGET *widget, void *userdata);
-typedef bool (*uiWidgetApplyCallback)(uiWIDGET *widget, void *userdata);
-typedef bool (*uiTimerCallback)(void *userdata);
-typedef void (*uiDestroyCallback)(void *userdata);
-typedef void (*uiDialogCallback)(uiDIALOG_CHOICE choice, void *userdata);
-typedef void (*uiNavigationCallback)(const char *page_id, void *userdata);
-typedef bool (*uiShellCloseCallback)(void *userdata);
-typedef bool (*uiShellActionCallback)(uiSHELL_ACTION action, void *userdata);
-typedef bool (*uiExternalDialogCallback)(uiEXTERNAL_DIALOG_KIND kind,
-                                         uiWINDOW *parent,
+typedef void (*widgetCALLBACK)(gtkWIDGET *widget, void *userdata);
+typedef bool (*widgetAPPLY_CALLBACK)(gtkWIDGET *widget, void *userdata);
+typedef bool (*timerCALLBACK)(void *userdata);
+typedef bool (*fdWATCH_CALLBACK)(int fd, void *userdata);
+typedef void (*filePICK_CALLBACK)(const char *path, void *userdata);
+typedef void (*destroyCALLBACK)(void *userdata);
+typedef void (*dialogCALLBACK)(dialogCHOICE choice, void *userdata);
+typedef void (*navigationCALLBACK)(const char *page_id, void *userdata);
+typedef bool (*shellCLOSE_CALLBACK)(void *userdata);
+typedef bool (*shellACTION_CALLBACK)(shellACTION action, void *userdata);
+typedef void (*cardORDER_CALLBACK)(const char *page_key, const char *order_csv,
+                                   void *userdata);
+typedef bool (*dialogEXTERNAL_CALLBACK)(dialogEXTERNAL_KIND kind,
+                                         gtkWINDOW *parent,
                                          const char *payload,
                                          void *userdata);
 
 typedef struct {
-  uiAppCallback activate;
-  uiAppCallback shutdown;
-  uiAppCommandLineCallback command_line;
+  appACTIVATE_CALLBACK activate;
+  appACTIVATE_CALLBACK shutdown;
+  appCOMMAND_CALLBACK command_line;
   void *userdata;
-} uiAPP_CALLBACKS;
+} appCALLBACKS;
 
-bool ui_types_register(void);
+bool app_types_register(void);
 
-uiAPP *ui_app_new(const char *application_id,
-                  const uiAPP_CALLBACKS *callbacks);
-int ui_app_run(uiAPP *app, int argc, char **argv);
-void ui_app_unref(uiAPP *app);
+gtkAPP *app_new(const char *application_id,
+                  const appCALLBACKS *callbacks);
+int app_run(gtkAPP *app, int argc, char **argv);
+void app_hold(gtkAPP *app);
+void app_release(gtkAPP *app);
+void app_quit(gtkAPP *app);
+void app_unref(gtkAPP *app);
+void app_open_uri(gtkWINDOW *parent, const char *uri);
 
-uiSHELL *ui_shell_new(uiAPP *app);
-void ui_shell_free(uiSHELL *shell);
-void ui_shell_present(uiSHELL *shell);
-void ui_shell_close(uiSHELL *shell);
-uiWINDOW *ui_shell_window(uiSHELL *shell);
-uiTOAST *ui_shell_toast(uiSHELL *shell);
-uiWIDGET *ui_shell_add_page(uiSHELL *shell, const char *page_id,
+shellSTATE *shell_new(gtkAPP *app);
+void shell_free(shellSTATE *shell);
+void shell_present(shellSTATE *shell);
+void shell_hide(shellSTATE *shell);
+bool shell_is_visible(const shellSTATE *shell);
+void shell_close(shellSTATE *shell);
+gtkWINDOW *shell_window(shellSTATE *shell);
+toastSTATE *shell_toast(shellSTATE *shell);
+gtkWIDGET *shell_add_page(shellSTATE *shell, const char *page_id,
                             const char *title);
-void ui_shell_show_page(uiSHELL *shell, const char *page_id);
-bool ui_shell_add_navigation(uiSHELL *shell, const char *page_id,
+void shell_show_page(shellSTATE *shell, const char *page_id);
+const char *shell_visible_page(const shellSTATE *shell);
+bool shell_add_navigation(shellSTATE *shell, const char *page_id,
                              const char *title, bool subnav, bool hidden);
-void ui_shell_add_separator(uiSHELL *shell);
-void ui_shell_set_navigation_visible(uiSHELL *shell, const char *page_id,
+void shell_add_separator(shellSTATE *shell);
+void shell_set_navigation_visible(shellSTATE *shell, const char *page_id,
                                      bool visible);
-void ui_shell_select_navigation(uiSHELL *shell, const char *page_id);
-void ui_shell_set_actions(uiSHELL *shell, bool can_apply, bool can_cancel,
+void shell_select_navigation(shellSTATE *shell, const char *page_id);
+void shell_set_actions(shellSTATE *shell, bool can_apply, bool can_cancel,
                           bool can_default);
-void ui_shell_hide_sidebar(uiSHELL *shell);
-void ui_shell_connect_navigation(uiSHELL *shell,
-                                 uiNavigationCallback callback,
+void shell_hide_sidebar(shellSTATE *shell);
+void shell_connect_navigation(shellSTATE *shell,
+                                 navigationCALLBACK callback,
                                  void *userdata);
-void ui_shell_connect_action(uiSHELL *shell,
-                             uiShellActionCallback callback, void *userdata);
-void ui_shell_connect_close(uiSHELL *shell, uiShellCloseCallback callback,
+void shell_connect_action(shellSTATE *shell,
+                             shellACTION_CALLBACK callback, void *userdata);
+void shell_connect_close(shellSTATE *shell, shellCLOSE_CALLBACK callback,
                             void *userdata);
 
-bool ui_theme_init(void);
-bool ui_theme_apply(const uiTHEME_PREFS *prefs);
-void ui_theme_shutdown(void);
+bool theme_init(void);
+bool theme_apply(const themeVIEW_PREFS *prefs);
+void theme_shutdown(void);
 
-bool ui_resource_read_text(const char *resource_path, char *out,
+bool resource_read_text(const char *resource_path, char *out,
                            size_t out_size);
-bool ui_resource_exists(const char *resource_path);
+bool resource_exists(const char *resource_path);
 
-uiTIMER *ui_timer_add(unsigned interval_ms, bool repeat,
-                      uiTimerCallback callback, void *userdata,
-                      uiDestroyCallback destroy);
-void ui_timer_remove(uiTIMER *timer);
+timerSTATE *timer_add(unsigned interval_ms, bool repeat,
+                      timerCALLBACK callback, void *userdata,
+                      destroyCALLBACK destroy);
+void timer_remove(timerSTATE *timer);
+fdWATCH *fd_watch_add(int fd, fdWATCH_CALLBACK callback, void *userdata,
+                      destroyCALLBACK destroy);
+void fd_watch_remove(fdWATCH *watch);
 
-bool ui_window_apply_hints(uiWINDOW *window, bool sticky, bool below);
-uiWINDOW *ui_window_new(uiWINDOW *parent, const char *title, int width,
-                        int height, bool modal, uiWIDGET **content_out);
-void ui_window_present(uiWINDOW *window);
-void ui_window_close(uiWINDOW *window);
-void ui_window_set_resizable(uiWINDOW *window, bool resizable);
-void ui_window_set_size(uiWINDOW *window, int width, int height);
-bool ui_window_get_size(uiWINDOW *window, int *width, int *height);
-void ui_window_set_destroy_with_parent(uiWINDOW *window, bool enabled);
-
-uiDIALOG *ui_dialog_choice(uiWINDOW *parent, const char *heading,
-                           const char *body,
-                           const uiDIALOG_ACTION *actions,
-                           size_t action_count,
-                           uiDIALOG_CHOICE default_choice,
-                           uiDIALOG_CHOICE close_choice,
-                           uiDialogCallback callback, void *userdata,
-                           uiDestroyCallback destroy);
-void ui_external_dialog_set(uiExternalDialogCallback callback,
+bool window_apply_hints(gtkWINDOW *window, bool sticky, bool below);
+gtkWINDOW *window_new(gtkWINDOW *parent, const char *title, int width,
+                        int height, bool modal, gtkWIDGET **content_out);
+gtkWINDOW *window_new_with_header_widget(gtkWINDOW *parent, const char *title,
+                                         int width, int height, bool modal,
+                                         gtkWIDGET *title_widget,
+                                         gtkWIDGET **content_out);
+void window_set_default_action(gtkWINDOW *window, gtkWIDGET *button);
+gtkWINDOW *window_telemetry_visualizer_new(gtkWINDOW *parent, const char *title,
+                                           unsigned interval_ms,
+                                           telemetryVISUAL_SAMPLER sampler,
+                                           void *userdata,
+                                           destroyCALLBACK destroy);
+gtkWINDOW *window_telemetry_visualizer_new_scoped(
+    gtkWINDOW *parent, const char *title, unsigned interval_ms,
+    const char *const *scope_labels, size_t scope_count, unsigned initial_scope,
+    telemetrySCOPE_CALLBACK on_scope_changed, telemetryVISUAL_SAMPLER sampler,
+    void *userdata, destroyCALLBACK destroy);
+void window_present(gtkWINDOW *window);
+void window_close(gtkWINDOW *window);
+void window_set_resizable(gtkWINDOW *window, bool resizable);
+void window_set_size(gtkWINDOW *window, int width, int height);
+bool window_get_size(gtkWINDOW *window, int *width, int *height);
+void window_set_destroy_with_parent(gtkWINDOW *window, bool enabled);
+void window_connect_destroy(gtkWINDOW *window, destroyCALLBACK callback,
                             void *userdata);
-bool ui_external_dialog_run(uiEXTERNAL_DIALOG_KIND kind, uiWINDOW *parent,
-                            const char *payload);
 
-bool ui_toast_show(uiTOAST *host, const char *message,
+dialogSTATE *dialog_choice(gtkWINDOW *parent, const char *heading,
+                           const char *body,
+                           const dialogACTION *actions,
+                           size_t action_count,
+                           dialogCHOICE default_choice,
+                           dialogCHOICE close_choice,
+                           dialogCALLBACK callback, void *userdata,
+                           destroyCALLBACK destroy);
+void dialog_external_set(dialogEXTERNAL_CALLBACK callback,
+                            void *userdata);
+bool dialog_external_run(dialogEXTERNAL_KIND kind, gtkWINDOW *parent,
+                            const char *payload);
+void dialog_file_pick(gtkWINDOW *parent, const char *title, filePICK_MODE mode,
+                      const char *initial_path, filePICK_CALLBACK callback,
+                      void *userdata);
+
+bool toast_show(toastSTATE *host, const char *message,
                    unsigned timeout_ms);
 
-uiWIDGET *ui_current_widget_new(const char *title, bool clickable);
-uiWIDGET *ui_current_widget_body(uiWIDGET *widget);
-void ui_current_widget_add_header_suffix(uiWIDGET *widget, uiWIDGET *suffix);
-void ui_current_widget_connect_activated(uiWIDGET *widget,
-                                         uiWidgetCallback callback,
+gtkWIDGET *card_current_new(const char *title, bool clickable);
+gtkWIDGET *card_current_body(gtkWIDGET *widget);
+void card_current_add_header_suffix(gtkWIDGET *widget, gtkWIDGET *suffix);
+void card_current_connect_activated(gtkWIDGET *widget,
+                                         widgetCALLBACK callback,
                                          void *userdata);
+void card_current_set_hover_hint(gtkWIDGET *widget, const char *hint);
 
-uiWIDGET *ui_staged_widget_new(const char *title, bool standalone);
-uiWIDGET *ui_staged_widget_body(uiWIDGET *widget);
-void ui_staged_widget_add_header_suffix(uiWIDGET *widget, uiWIDGET *suffix);
-void ui_staged_widget_add_left_action(uiWIDGET *widget, uiWIDGET *action);
-void ui_staged_widget_set_grid_items(uiWIDGET *widget,
-                                     uiWIDGET *const *items,
+gtkWIDGET *staged_new(const char *title, bool standalone);
+gtkWIDGET *staged_body(gtkWIDGET *widget);
+void staged_add_header_suffix(gtkWIDGET *widget, gtkWIDGET *suffix);
+void staged_add_left_action(gtkWIDGET *widget, gtkWIDGET *action);
+void staged_set_grid_items(gtkWIDGET *widget,
+                                     gtkWIDGET *const *items,
                                      size_t item_count);
-void ui_staged_widget_watch_control(uiWIDGET *widget, uiWIDGET *control);
-bool ui_staged_widget_get_syncing(const uiWIDGET *widget);
-void ui_staged_widget_set_syncing(uiWIDGET *widget, bool syncing);
-bool ui_staged_widget_get_dirty(const uiWIDGET *widget);
-void ui_staged_widget_set_dirty(uiWIDGET *widget, bool dirty);
-bool ui_staged_widget_apply(uiWIDGET *widget);
-void ui_staged_widget_cancel(uiWIDGET *widget);
-void ui_staged_widget_default(uiWIDGET *widget);
-void ui_staged_widget_connect_default(uiWIDGET *widget,
-                                      uiWidgetCallback callback,
+void staged_set_action_bar(gtkWIDGET *widget,
+                                     gtkWIDGET *const *items,
+                                     size_t item_count);
+void staged_set_action_bar_visible(gtkWIDGET *widget, bool visible);
+void staged_watch_control(gtkWIDGET *widget, gtkWIDGET *control);
+bool staged_get_syncing(const gtkWIDGET *widget);
+void staged_set_syncing(gtkWIDGET *widget, bool syncing);
+bool staged_get_dirty(const gtkWIDGET *widget);
+void staged_set_dirty(gtkWIDGET *widget, bool dirty);
+bool staged_apply(gtkWIDGET *widget);
+void staged_cancel(gtkWIDGET *widget);
+void staged_default(gtkWIDGET *widget);
+void staged_connect_default(gtkWIDGET *widget,
+                                      widgetCALLBACK callback,
                                       void *userdata);
-void ui_staged_widget_connect_cancel(uiWIDGET *widget,
-                                     uiWidgetCallback callback,
+void staged_connect_cancel(gtkWIDGET *widget,
+                                     widgetCALLBACK callback,
                                      void *userdata);
-void ui_staged_widget_connect_apply(uiWIDGET *widget,
-                                    uiWidgetApplyCallback callback,
+void staged_connect_apply(gtkWIDGET *widget,
+                                    widgetAPPLY_CALLBACK callback,
                                     void *userdata);
-void ui_staged_widget_connect_close(uiWIDGET *widget,
-                                    uiWidgetCallback callback,
+void staged_connect_close(gtkWIDGET *widget,
+                                    widgetCALLBACK callback,
                                     void *userdata);
-void ui_staged_widget_connect_dirty(uiWIDGET *widget,
-                                    uiWidgetCallback callback,
+void staged_connect_dirty(gtkWIDGET *widget,
+                                    widgetCALLBACK callback,
                                     void *userdata);
 
-uiWIDGET *ui_immediate_widget_new(const char *title);
-uiWIDGET *ui_immediate_widget_body(uiWIDGET *widget);
-void ui_immediate_widget_set_grid_items(uiWIDGET *widget,
-                                        uiWIDGET *const *items,
+gtkWIDGET *immediate_new(const char *title);
+gtkWIDGET *immediate_body(gtkWIDGET *widget);
+void immediate_set_grid_items(gtkWIDGET *widget,
+                                        gtkWIDGET *const *items,
+                                        size_t item_count);
+void immediate_set_action_bar(gtkWIDGET *widget,
+                                        gtkWIDGET *const *items,
                                         size_t item_count);
 
-uiWIDGET *ui_danger_widget_new(const char *title, const char *description,
+gtkWIDGET *danger_new(const char *title, const char *description,
                                const char *button_label,
                                const char *confirm_heading,
                                const char *confirm_body);
-void ui_danger_widget_connect_confirmed(uiWIDGET *widget,
-                                        uiWidgetCallback callback,
+void danger_connect_confirmed(gtkWIDGET *widget,
+                                        widgetCALLBACK callback,
                                         void *userdata);
 
-uiWIDGET *ui_grid_new(void);
-void ui_grid_pack_centered(uiWIDGET *grid, uiWIDGET *const *items,
+gtkWIDGET *control_grid_new(void);
+void control_grid_pack_centered(gtkWIDGET *grid, gtkWIDGET *const *items,
                            size_t item_count);
-void ui_grid_attach(uiWIDGET *grid, uiWIDGET *item, unsigned column,
+void control_grid_attach(gtkWIDGET *grid, gtkWIDGET *item, unsigned column,
                     unsigned row, unsigned width, unsigned height);
-uiWIDGET *ui_box_new(bool vertical, unsigned spacing);
-uiWIDGET *ui_label_new(const char *text);
-void ui_label_set_text(uiWIDGET *label, const char *text);
-uiWIDGET *ui_toggle_new(const char *label);
-uiWIDGET *ui_popup_button_new(const char *label);
-uiWIDGET *ui_button_new(const char *label);
-uiWIDGET *ui_entry_new(const char *placeholder);
-uiWIDGET *ui_number_new(int minimum, int maximum, int step, int initial);
-uiWIDGET *ui_dropdown_new(const char *const *labels, size_t label_count);
-uiWIDGET *ui_text_view_new(const char *text, bool editable);
-uiWIDGET *ui_scrolled_new(uiWIDGET *child);
+void control_grid_set_homogeneous(gtkWIDGET *grid, bool columns, bool rows);
+void control_grid_set_spacing(gtkWIDGET *grid, unsigned column_spacing,
+                              unsigned row_spacing);
+gtkWIDGET *control_grid_child_at(gtkWIDGET *grid, int column, int row);
+gtkWIDGET *control_card_grid_new(unsigned columns);
+void control_card_grid_append(gtkWIDGET *card_grid, gtkWIDGET *card);
+void control_card_grid_append_named(gtkWIDGET *card_grid, gtkWIDGET *card,
+                                    const char *card_id);
+void control_card_grid_set_column_banner(gtkWIDGET *card_grid, unsigned column,
+                                         gtkWIDGET *banner);
+void control_card_grid_set_columns(gtkWIDGET *card_grid, unsigned columns);
+void control_card_grid_set_reposition(gtkWIDGET *card_grid, bool enabled);
+void control_card_grid_set_order(gtkWIDGET *card_grid, const char *order_csv);
+bool control_card_grid_get_order(const gtkWIDGET *card_grid, char *out,
+                                 size_t out_size);
+bool control_card_grid_move(gtkWIDGET *card_grid, const char *src_id,
+                            const char *dst_id);
+bool control_card_grid_move_to_column(gtkWIDGET *card_grid, const char *src_id,
+                                      unsigned column);
+void control_card_grid_connect_reordered(gtkWIDGET *card_grid,
+                                         const char *page_key,
+                                         cardORDER_CALLBACK callback,
+                                         void *userdata);
+void control_card_grid_relayout(gtkWIDGET *card_grid);
+gtkWIDGET *control_box_new(bool vertical, unsigned spacing);
+gtkWIDGET *control_label_new(const char *text);
+void control_label_set_text(gtkWIDGET *label, const char *text);
+void control_label_set_kv_rows(gtkWIDGET *label, const controlKV_ROW *rows,
+                               size_t count, unsigned indent_spaces,
+                               unsigned key_column_width);
+void control_label_set_kv_inline(gtkWIDGET *label, const char *key,
+                                 const char *value);
+void control_label_set_ellipsize(gtkWIDGET *label, bool enabled);
+void control_label_set_selectable(gtkWIDGET *label, bool selectable);
+gtkWIDGET *control_toggle_new(const char *label);
+gtkWIDGET *control_checkbox_new(const char *label);
+gtkWIDGET *control_progress_bar_new(void);
+void control_progress_bar_set(gtkWIDGET *bar, double fraction,
+                              const char *text);
+gtkWIDGET *control_popup_button_new(const char *label);
+gtkWIDGET *control_action_button_new(const char *label);
+gtkWIDGET *control_action_bar_new(gtkWIDGET *const *buttons, size_t count);
+gtkWIDGET *control_button_new(const char *label);
+gtkWIDGET *control_entry_new(const char *placeholder);
+gtkWIDGET *control_number_new(int minimum, int maximum, int step, int initial);
+gtkWIDGET *control_dropdown_new(const char *const *labels, size_t label_count);
+void control_dropdown_set_items(gtkWIDGET *dropdown, const char *const *labels,
+                                size_t label_count);
+gtkWIDGET *control_list_box_new(void);
+void control_list_box_clear(gtkWIDGET *list_box);
+void control_list_box_append_row(gtkWIDGET *list_box, const char *row_id,
+                                 const char *text);
+int control_list_box_selected_index(const gtkWIDGET *list_box);
+bool control_list_box_selected_id(const gtkWIDGET *list_box, char *out,
+                                  size_t out_size);
+gtkWIDGET *control_text_view_new(const char *text, bool editable);
+void control_text_view_set_plain(gtkWIDGET *widget, const char *text);
+void control_text_view_append(gtkWIDGET *widget, const char *text);
+void control_text_view_set_markdown(gtkWIDGET *widget, const char *markdown);
+void control_text_view_scroll_end(gtkWIDGET *widget);
+gtkWIDGET *control_scrolled_new(gtkWIDGET *child);
 
-uiSLIDER *ui_slider_new(double minimum, double maximum, double step,
+sliderSTATE *control_slider_new(double minimum, double maximum, double step,
                         double initial, const char *unit);
-uiWIDGET *ui_slider_widget(uiSLIDER *slider);
-void ui_slider_set_bounds(uiSLIDER *slider, double minimum, double maximum,
+gtkWIDGET *control_slider_widget(sliderSTATE *slider);
+void control_slider_set_bounds(sliderSTATE *slider, double minimum, double maximum,
                           double step);
-void ui_slider_set_value(uiSLIDER *slider, double value);
-int ui_slider_get_int(uiSLIDER *slider);
+void control_slider_set_value(sliderSTATE *slider, double value);
+int control_slider_get_int(sliderSTATE *slider);
 
-void ui_widget_set_text(uiWIDGET *widget, const char *text);
-bool ui_widget_get_text(const uiWIDGET *widget, char *out, size_t out_size);
-void ui_widget_set_active(uiWIDGET *widget, bool active);
-bool ui_widget_get_active(const uiWIDGET *widget);
-void ui_widget_set_int(uiWIDGET *widget, int value);
-int ui_widget_get_int(const uiWIDGET *widget);
-void ui_widget_set_selected(uiWIDGET *widget, unsigned index);
-unsigned ui_widget_get_selected(const uiWIDGET *widget);
-void ui_widget_set_css_class(uiWIDGET *widget, const char *css_class);
-void ui_widget_set_expand(uiWIDGET *widget, bool horizontal, bool vertical);
-void ui_widget_connect_clicked(uiWIDGET *widget, uiWidgetCallback callback,
+void widget_set_text(gtkWIDGET *widget, const char *text);
+bool widget_get_text(const gtkWIDGET *widget, char *out, size_t out_size);
+void widget_set_active(gtkWIDGET *widget, bool active);
+bool widget_get_active(const gtkWIDGET *widget);
+void widget_set_int(gtkWIDGET *widget, int value);
+int widget_get_int(const gtkWIDGET *widget);
+void widget_set_selected(gtkWIDGET *widget, unsigned index);
+unsigned widget_get_selected(const gtkWIDGET *widget);
+void widget_set_css_class(gtkWIDGET *widget, const char *css_class);
+void widget_remove_css_class(gtkWIDGET *widget, const char *css_class);
+void widget_set_size_request(gtkWIDGET *widget, int width, int height);
+void widget_set_align(gtkWIDGET *widget, controlALIGN halign,
+                      controlALIGN valign);
+void widget_set_margins(gtkWIDGET *widget, int start, int end, int top,
+                        int bottom);
+void widget_set_expand(gtkWIDGET *widget, bool horizontal, bool vertical);
+void widget_connect_clicked(gtkWIDGET *widget, widgetCALLBACK callback,
                                void *userdata);
-void ui_widget_connect_changed(uiWIDGET *widget, uiWidgetCallback callback,
+void widget_connect_changed(gtkWIDGET *widget, widgetCALLBACK callback,
                                void *userdata);
 
-uiWIDGET *ui_form_row_new(const char *title, const char *subtitle,
-                          uiWIDGET *control);
-uiWIDGET *ui_live_toggle_row_new(const char *title, const char *subtitle,
-                                 uiWIDGET **toggle_out);
-uiWIDGET *ui_subsection_label_new(const char *title);
-uiWIDGET *ui_page_header_new(const char *title);
-uiWIDGET *ui_page_box_new(uiWIDGET *stack, const char *page_name,
+gtkWIDGET *control_form_row_new(const char *title, const char *subtitle,
+                          gtkWIDGET *control);
+gtkWIDGET *control_live_toggle_row_new(const char *title, const char *subtitle,
+                                 gtkWIDGET **toggle_out);
+gtkWIDGET *control_subsection_label_new(const char *title);
+gtkWIDGET *control_page_header_new(const char *title);
+gtkWIDGET *control_page_box_new(gtkWIDGET *stack, const char *page_name,
                           const char *title);
 
-void ui_widget_append(uiWIDGET *parent, uiWIDGET *child);
-void ui_widget_set_visible(uiWIDGET *widget, bool visible);
-void ui_widget_set_sensitive(uiWIDGET *widget, bool sensitive);
+void widget_append(gtkWIDGET *parent, gtkWIDGET *child);
+void widget_set_visible(gtkWIDGET *widget, bool visible);
+void widget_set_sensitive(gtkWIDGET *widget, bool sensitive);
+void widget_set_tooltip(gtkWIDGET *widget, const char *text);
 
-bool ui_tree_has_staged(const uiWIDGET *root);
-bool ui_tree_has_dirty(const uiWIDGET *root);
-bool ui_tree_apply_dirty(uiWIDGET *root);
-void ui_tree_cancel_dirty(uiWIDGET *root);
-void ui_tree_default_all(uiWIDGET *root);
-void ui_tree_connect_dirty(uiWIDGET *root, uiWidgetCallback callback,
+bool widget_tree_has_staged(const gtkWIDGET *root);
+bool widget_tree_has_dirty(const gtkWIDGET *root);
+bool widget_tree_apply_dirty(gtkWIDGET *root);
+void widget_tree_cancel_dirty(gtkWIDGET *root);
+void widget_tree_default_all(gtkWIDGET *root);
+void widget_tree_connect_dirty(gtkWIDGET *root, widgetCALLBACK callback,
                            void *userdata);
 
 #ifdef __cplusplus

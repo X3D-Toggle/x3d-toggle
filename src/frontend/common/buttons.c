@@ -2,6 +2,7 @@
 
 #include "error.h"
 #include "ipc.h"
+#include "xui.h"
 
 extern char **environ;
 
@@ -23,9 +24,10 @@ static const buttonSPEC k_buttons[] = {
     {"debug", "Real-Time Observer", BUTTON_EXTERNAL, NULL, NULL, NULL,
      "x3d-debug", 0, DEV_BUILD_ENABLED},
     {"service-boot", "Systemd Unit Boot Persistence",
-     BUTTON_UNSUPPORTED, NULL, NULL, NULL, NULL, 1, 0},
+     BUTTON_IPC_TOGGLE, NULL, "UNIT_BOOT_ENABLE 1",
+     "UNIT_BOOT_ENABLE 0", NULL, 0, 1},
     {"emergency-override", "Emergency Override", BUTTON_IPC_ACTION,
-     "RESTORE_DEFAULTS", NULL, NULL, NULL, 1, 1},
+     "EMERGENCY OVERRIDE", NULL, NULL, NULL, 1, 1},
 };
 
 const buttonSPEC *button_catalog(size_t *count) {
@@ -49,6 +51,47 @@ int button_launcher_supported(const char *launcher_id) {
          (strcmp(launcher_id, "lact") == 0 ||
           strcmp(launcher_id, "corectrl") == 0 ||
           (DEV_BUILD_ENABLED && strcmp(launcher_id, "x3d-debug") == 0));
+}
+
+static int desktop_entry_exists(const char *desktop_id) {
+  if (!desktop_id || !desktop_id[0])
+    return 0;
+  char path[256];
+  printf_sn(path, sizeof(path),
+            "/var/lib/flatpak/exports/share/applications/%s", desktop_id);
+  if (access(path, F_OK) == 0)
+    return 1;
+  const char *home = getenv("HOME");
+  if (home && home[0]) {
+    printf_sn(path, sizeof(path),
+              "%s/.local/share/flatpak/exports/share/applications/%s", home,
+              desktop_id);
+    if (access(path, F_OK) == 0)
+      return 1;
+  }
+  return 0;
+}
+
+int button_launcher_installed(const char *launcher_id) {
+  if (!launcher_id || !launcher_id[0])
+    return 0;
+  if (strcmp(launcher_id, "lact") == 0) {
+    return access("/usr/bin/lact", X_OK) == 0 ||
+           desktop_entry_exists("io.github.ilya_zlobintsev.LACT.desktop");
+  }
+  if (strcmp(launcher_id, "corectrl") == 0) {
+    return access("/usr/bin/corectrl", X_OK) == 0 ||
+           desktop_entry_exists("org.corectrl.CoreCtrl.desktop");
+  }
+  if (strcmp(launcher_id, "x3d-debug") == 0) {
+#if DEV_BUILD_ENABLED
+    return access("/usr/lib/x3d-toggle/extras/dev/dev-toolsets/debug.sh",
+                  X_OK) == 0;
+#else
+    return 0;
+#endif
+  }
+  return 0;
 }
 
 static int button_wait_reaper(pid_t pid) {
@@ -82,7 +125,7 @@ int button_launch(const char *launcher_id) {
     return ERR_INVALID_ARGS;
 
   if (strcmp(launcher_id, "lact") == 0) {
-    char *args[] = {(char *)"/usr/bin/lact", NULL};
+    char *args[] = {(char *)"/usr/bin/lact", (char *)"gui", NULL};
     return button_spawn_fixed(args);
   }
   if (strcmp(launcher_id, "corectrl") == 0) {

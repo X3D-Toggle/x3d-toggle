@@ -242,11 +242,11 @@ int stubs_core_dry_run(const StubState *state, const modelSTATE *model,
   if (!state || !model || !out || out_size == 0)
     return ERR_INVALID_ARGS;
   char mode[96] = "N/A";
-  char daemon[96] = "STOPPED";
+  char service[96] = "STOPPED";
   char driver[96] = "N/A";
   char epp[96] = "N/A";
   (void)model_lookup(model, "VCACHE", mode, sizeof(mode));
-  (void)model_lookup(model, "DAEMON", daemon, sizeof(daemon));
+  (void)model_lookup(model, "SERVICE", service, sizeof(service));
   (void)model_lookup(model, "DRIVER", driver, sizeof(driver));
   (void)model_lookup(model, "EPP", epp, sizeof(epp));
   int len = printf_sn(
@@ -254,11 +254,11 @@ int stubs_core_dry_run(const StubState *state, const modelSTATE *model,
       "[DRY RUN - NO HOST STATE WRITES]\n"
       "Target Action : %s\n"
       "Active Mode   : %s\n"
-      "Daemon State  : %s\n"
+      "Service State : %s\n"
       "Driver / EPP  : %s / %s\n"
       "Capabilities  : %zu\n"
       "Validation    : unavailable until Phase 8 backend wiring\n",
-      target_action ? target_action : "mode cache", mode, daemon, driver, epp,
+      target_action ? target_action : "mode cache", mode, service, driver, epp,
       (size_t)model->capabilities);
   return len > 0 && (size_t)len < out_size ? ERR_SUCCESS : ERR_LONG;
 }
@@ -270,7 +270,8 @@ int stubs_core_emergency_override(StubState *state, modelSTATE *model,
   if (!confirmed)
     return ERR_PERMISSION;
   char response[256] = {0};
-  int rc = model_send(model, "RESTORE_DEFAULTS", response, sizeof(response));
+  int rc = model_send(model, "EMERGENCY OVERRIDE", response,
+                      sizeof(response));
   if (rc != ERR_SUCCESS)
     return rc;
   state->process_rule_count = 0;

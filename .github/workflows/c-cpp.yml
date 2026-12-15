@@ -20,13 +20,24 @@ jobs:
     - name: Install dependencies
       run: |
         sudo apt-get update
-        sudo apt-get install -y libbpf-dev libsystemd-dev libgtk-4-dev libadwaita-1-dev clang make pkg-config linux-tools-generic bpftool
-
-    - name: Generate vmlinux.h
-      run: |
-        mkdir -p build
-        sudo bpftool btf dump file /sys/kernel/btf/vmlinux format c > build/vmlinux.h
-
+        sudo apt-get install -y \
+          libbpf-dev \
+          libsystemd-dev \
+          libgtk-4-dev \
+          libadwaita-1-dev \
+          qt6-base-dev \
+          qt6-wayland-dev \
+          cmake \
+          ninja-build \
+          golang-go \
+          clang \
+          make \
+          pkg-config \
+          linux-tools-generic \
+          bpftool
+        # Wayland layer-shell dev packages (available natively on Ubuntu 26.04+;
+        # guarded so Ubuntu 24.04 runners fall back cleanly to non-layer-shell builds)
+        sudo apt-get install -y libgtk4-layer-shell-dev liblayershellqtinterface-dev || true
     - name: Build and Install
       run: sudo make purge install
 

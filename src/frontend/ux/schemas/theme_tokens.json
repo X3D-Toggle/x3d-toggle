@@ -1,0 +1,40 @@
+{
+  "version": "1.0.0",
+  "colors": {
+    "surface_base": "#0B0D0A",
+    "surface_elevated": "#121E10",
+    "surface_accent": "#C0A36A",
+    "surface_input": "#142410",
+    "text_primary": "#D8D5CA",
+    "text_muted": "#9E9580",
+    "text_disabled": "#5F5541",
+    "border_subtle": "#9068248C",
+    "border_focus": "#C0A36A",
+    "control_track": "#1A2118",
+    "control_thumb": "#C0A36A",
+    "control_active": "#906824",
+    "status_ok": "#4ADE80",
+    "status_critical": "#EF4444",
+    "data_trend": "#00D084"
+  },
+  "typography": {
+    "font_family": "Cinzel, Inter, sans-serif",
+    "font_mono_family": "Share Tech Mono, DejaVu Sans Mono, monospace",
+    "size_body_px": 14,
+    "size_heading_px": 21,
+    "size_mono_px": 13
+  },
+  "metrics": {
+    "radius_sm_px": 4,
+    "radius_md_px": 6,
+    "spacing_unit_px": 4,
+    "border_width_px": 1,
+    "control_height_px": 36,
+    "toggle_width_px": 44,
+    "toggle_height_px": 24,
+    "slider_track_px": 8,
+    "slider_thumb_px": 16,
+    "tab_indicator_px": 3,
+    "grid_row_min_height_px": 26
+  }
+}

@@ -46,7 +46,7 @@
                 <property name="vexpand">true</property>
                 <property name="hexpand">true</property>
                 <property name="sidebar-width-fraction">0.24</property>
-                <property name="min-sidebar-width">200</property>
+                <property name="min-sidebar-width">168</property>
                 <property name="max-sidebar-width">270</property>
 
                 <property name="sidebar">
@@ -135,10 +135,10 @@
                         <property name="transition-type">crossfade</property>
                         <property name="vhomogeneous">false</property>
                         <property name="hhomogeneous">false</property>
-                        <property name="margin-start">24</property>
-                        <property name="margin-end">24</property>
-                        <property name="margin-top">16</property>
-                        <property name="margin-bottom">20</property>
+                        <property name="margin-start">16</property>
+                        <property name="margin-end">16</property>
+                        <property name="margin-top">14</property>
+                        <property name="margin-bottom">18</property>
                       </object>
                     </property>
                   </object>

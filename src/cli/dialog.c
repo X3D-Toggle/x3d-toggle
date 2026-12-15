@@ -8,6 +8,7 @@
 #include "xui.h"
 #include "cli.h"
 #include "ipc.h"
+#include "irq.h"
 #include "status.h"
 #include "xui_adapter.h"
 
@@ -75,11 +76,24 @@ static void json_field(int *first, const char *key, const char *value) {
   json_string(value);
 }
 
-static void status_print_json(const Status *st, const char *bpf_health) {
+static void json_bool_field(int *first, const char *key, int value) {
+  if (!*first)
+    write(1, ",", 1);
+  *first = 0;
+  json_string(key);
+  write(1, ":", 1);
+  if (value)
+    write(1, "true", 4);
+  else
+    write(1, "false", 5);
+}
+
+static void status_print_json(const Status *st, const char *bpf_health,
+                              const char *gpu_irq, const char *irqbal) {
   int first = 1;
   write(1, "{", 1);
-  json_field(&first, "daemon", st->d_mode);
-  json_field(&first, "daemon_state", st->daemon_state);
+  json_field(&first, "service", st->d_mode);
+  json_field(&first, "runtime_state", st->runtime_state);
   json_field(&first, "ipc", st->ipc_status);
   json_field(&first, "ebpf", bpf_health);
   json_field(&first, "scheduler", st->ebpf_status);
@@ -93,22 +107,38 @@ static void status_print_json(const Status *st, const char *bpf_health) {
   json_field(&first, "governor", st->gov);
   json_field(&first, "smt", st->smt);
   json_field(&first, "platform", st->plat);
+  json_field(&first, "gpu_irq_steering", gpu_irq);
+  json_field(&first, "irqbalance", irqbal);
+  json_bool_field(&first, "irqbalance_active", st->conflicts.irqbalance_active);
+  json_bool_field(&first, "ananicy_cpp_active",
+                  st->conflicts.ananicy_cpp_active);
+  json_bool_field(&first, "gamemode_renice_active",
+                  st->conflicts.gamemode_renice_active);
+  json_bool_field(&first, "sched_ext_supported", st->sched_ext.supported);
+  json_bool_field(&first, "sched_ext_active", st->sched_ext.active);
+  json_bool_field(&first, "sched_ext_partial", st->sched_ext.partial);
+  json_field(&first, "sched_ext_ops",
+             st->sched_ext.active ? st->sched_ext.ops : "");
   char refresh[32];
   printf_sn(refresh, sizeof(refresh), "%.1f", st->refresh_interval);
   json_field(&first, "refresh_interval", refresh);
   write(1, "}\n", 2);
 }
 
-static void status_print_porcelain(const Status *st, const char *bpf_health) {
+static void status_print_porcelain(const Status *st, const char *bpf_health,
+                                   const char *gpu_irq, const char *irqbal) {
   static const char *const keys[] = {
-      "daemon", "daemon_state", "ipc",      "ebpf",     "scheduler",
-      "vcache", "boost",        "ccd",      "ccd0",     "ccd1",
-      "driver", "epp",          "governor", "smt",      "platform"};
+      "service",  "runtime_state", "ipc",      "ebpf",
+      "scheduler","vcache",        "boost",    "ccd",
+      "ccd0",     "ccd1",          "driver",   "epp",
+      "governor", "smt",           "platform", "gpu_irq_steering",
+      "irqbalance"};
   const char *values[] = {
-      st->d_mode,       st->daemon_state, st->ipc_status, bpf_health,
+      st->d_mode,       st->runtime_state, st->ipc_status, bpf_health,
       st->ebpf_status,  st->c_mode,       st->st_buff,   st->ccd_state,
       st->st_buff_ccd0, st->st_buff_ccd1, st->d_buff,    st->epp,
-      st->gov,          st->smt,          st->plat};
+      st->gov,          st->smt,          st->plat,      gpu_irq,
+      irqbal};
   char line[512];
   char refresh[32];
   printf_sn(refresh, sizeof(refresh), "%.1f", st->refresh_interval);
@@ -116,7 +146,21 @@ static void status_print_porcelain(const Status *st, const char *bpf_health) {
     int len = printf_sn(line, sizeof(line), "%s=%s\n", keys[i], values[i]);
     write(1, line, (size_t)len);
   }
-  int len = printf_sn(line, sizeof(line), "refresh_interval=%s\n", refresh);
+  int len = printf_sn(line, sizeof(line),
+                      "irqbalance_active=%d\n"
+                      "ananicy_cpp_active=%d\n"
+                      "gamemode_renice_active=%d\n"
+                      "sched_ext_supported=%d\n"
+                      "sched_ext_active=%d\n"
+                      "sched_ext_partial=%d\n"
+                      "sched_ext_ops=%s\n"
+                      "refresh_interval=%s\n",
+                      st->conflicts.irqbalance_active,
+                      st->conflicts.ananicy_cpp_active,
+                      st->conflicts.gamemode_renice_active,
+                      st->sched_ext.supported, st->sched_ext.active,
+                      st->sched_ext.partial,
+                      st->sched_ext.active ? st->sched_ext.ops : "", refresh);
   write(1, line, (size_t)len);
 }
 
@@ -243,45 +287,70 @@ static int dialog_open(void) {
 int cli_status_monitor(int argc, char *argv[]) {
   (void)argc;
   (void)argv;
-  DaemonConfig cfg;
+  RuntimeConfig cfg;
   config_load(&cfg);
 
   Status st;
 
-  write(1, "\x1b[?25l", 6);
+  int tty = isatty(FILENO_STDOUT);
+  if (tty)
+    write(1, "\x1b[?25l", 6);
 
   while (1) {
-    if (daemon_status(&st) != 0) {
+    if (service_status(&st) != 0) {
       break;
     }
 
-    write(1, "\x1b[H\x1b[2J", 7);
+    if (tty)
+      write(1, "\x1b[H\x1b[2J", 7);
 
     printf_br();
     const char *bpf_health = diag_ebpf();
+    int use_emoji = xui_use_emoji();
 
-    printf_step(
-        "${COLOR_CYAN}%s${COLOR_RESET}  Daemon Status:  ${COLOR_CYAN}%s",
-        st.d_icon, st.d_mode);
-    printf_step("${TOOLS}  IPC Status:     ${COLOR_CYAN}%s", st.ipc_status);
-    printf_step("${SCHED}  eBPF Health:    ${COLOR_CYAN}%s", bpf_health);
-    printf_step("${SCHED}  Scheduler Mode: ${COLOR_CYAN}%s", st.ebpf_status);
-    printf_step("===========================================");
-    printf_step("${COLOR_CYAN}%s  v-Cache Mode:   ${COLOR_CYAN}%s", st.c_icon,
-                st.c_mode);
-    printf_step("${BOOST}  Boost Mode:     ${COLOR_CYAN}%s", st.st_buff);
-    printf_step("${COLOR_CYAN}%s  CCD State:      ${COLOR_CYAN}%s", st.ccd_icon,
-                st.ccd_state);
-    printf_br();
-    printf_step("${CCD0}  CCD0 Status:    ${COLOR_CYAN}%s", st.st_buff_ccd0);
-    printf_step("${CCD1}  CCD1 Status:    ${COLOR_CYAN}%s", st.st_buff_ccd1);
-    printf_step("===========================================");
-    printf_step("${DRIVER}  Driver Mode:    ${COLOR_CYAN}%s", st.d_buff);
-    printf_step("${EPP}  EPP Profile:    ${COLOR_CYAN}%s", st.epp);
-    printf_step("${GOV}  Governor:       ${COLOR_CYAN}%s", st.gov);
-    printf_br();
-    printf_step("${SMT}  SMT Status:     ${COLOR_CYAN}%s", st.smt);
-    printf_step("${PLAT}  Platform:       ${COLOR_CYAN}%s", st.plat);
+    if (use_emoji) {
+      printf_step(
+          "${COLOR_CYAN}%s${COLOR_RESET}  Service Status: ${COLOR_CYAN}%s",
+          st.d_icon, st.d_mode);
+      printf_step("${TOOLS}  IPC Status:     ${COLOR_CYAN}%s", st.ipc_status);
+      printf_step("${SCHED}  eBPF Health:    ${COLOR_CYAN}%s", bpf_health);
+      printf_step("${SCHED}  Scheduler Mode: ${COLOR_CYAN}%s", st.ebpf_status);
+      printf_step("===========================================");
+      printf_step("${COLOR_CYAN}%s  v-Cache Mode:   ${COLOR_CYAN}%s", st.c_icon,
+                  st.c_mode);
+      printf_step("${BOOST}  Boost Mode:     ${COLOR_CYAN}%s", st.st_buff);
+      printf_step("${COLOR_CYAN}%s  CCD State:      ${COLOR_CYAN}%s", st.ccd_icon,
+                  st.ccd_state);
+      printf_br();
+      printf_step("${CCD0}  CCD0 Status:    ${COLOR_CYAN}%s", st.st_buff_ccd0);
+      printf_step("${CCD1}  CCD1 Status:    ${COLOR_CYAN}%s", st.st_buff_ccd1);
+      printf_step("===========================================");
+      printf_step("${DRIVER}  Driver Mode:    ${COLOR_CYAN}%s", st.d_buff);
+      printf_step("${EPP}  EPP Profile:    ${COLOR_CYAN}%s", st.epp);
+      printf_step("${GOV}  Governor:       ${COLOR_CYAN}%s", st.gov);
+      printf_br();
+      printf_step("${SMT}  SMT Status:     ${COLOR_CYAN}%s", st.smt);
+      printf_step("${PLAT}  Platform:       ${COLOR_CYAN}%s", st.plat);
+    } else {
+      printf_step("Service Status: ${COLOR_CYAN}%s", st.d_mode);
+      printf_step("IPC Status:     ${COLOR_CYAN}%s", st.ipc_status);
+      printf_step("eBPF Health:    ${COLOR_CYAN}%s", bpf_health);
+      printf_step("Scheduler Mode: ${COLOR_CYAN}%s", st.ebpf_status);
+      printf_step("===========================================");
+      printf_step("v-Cache Mode:   ${COLOR_CYAN}%s", st.c_mode);
+      printf_step("Boost Mode:     ${COLOR_CYAN}%s", st.st_buff);
+      printf_step("CCD State:      ${COLOR_CYAN}%s", st.ccd_state);
+      printf_br();
+      printf_step("CCD0 Status:    ${COLOR_CYAN}%s", st.st_buff_ccd0);
+      printf_step("CCD1 Status:    ${COLOR_CYAN}%s", st.st_buff_ccd1);
+      printf_step("===========================================");
+      printf_step("Driver Mode:    ${COLOR_CYAN}%s", st.d_buff);
+      printf_step("EPP Profile:    ${COLOR_CYAN}%s", st.epp);
+      printf_step("Governor:       ${COLOR_CYAN}%s", st.gov);
+      printf_br();
+      printf_step("SMT Status:     ${COLOR_CYAN}%s", st.smt);
+      printf_step("Platform:       ${COLOR_CYAN}%s", st.plat);
+    }
     printf_br();
     printf_step("2,${COLOR_DIM}(Heartbeat: %.1fs)", st.refresh_interval);
 
@@ -292,7 +361,8 @@ int cli_status_monitor(int argc, char *argv[]) {
     nanosleep(&ts, NULL);
   }
 
-  write(1, "\x1b[?25h", 6);
+  if (tty)
+    write(1, "\x1b[?25h", 6);
   return 0;
 }
 
@@ -373,6 +443,24 @@ int cli_status_dialog(int argc, char *argv[]) {
   return 0;
 }
 
+static void status_print_row_color(int show_emoji, const char *icon,
+                                   const char *label, const char *color,
+                                   const XuiStyle *style, const char *value) {
+  const char *c = color ? color : "";
+  const char *r = c[0] ? style->reset : "";
+  if (show_emoji && icon && icon[0]) {
+    printf_step("%s  %-16s %s%s%s%s", icon, label, c, value, r, style->br);
+  } else {
+    printf_step("%-16s %s%s%s%s", label, c, value, r, style->br);
+  }
+}
+
+static void status_print_row(int show_emoji, const char *icon,
+                             const char *label, const XuiStyle *style,
+                             const char *value) {
+  status_print_row_color(show_emoji, icon, label, style->cyan, style, value);
+}
+
 int cli_diag_status(int argc, char *argv[]) {
   int is_gui = 0;
   for (int i = 1; i < argc; i++) {
@@ -382,55 +470,95 @@ int cli_diag_status(int argc, char *argv[]) {
   StatusFormat format = status_format(argc, argv);
 
   Status st;
-  if (daemon_status(&st) != ERR_SUCCESS) {
-    journal_error(ERR_STATUS);
+  if (service_status(&st) != ERR_SUCCESS) {
+    if (format == STATUS_JSON || format == STATUS_PORCELAIN)
+      watch_print_error(format, ERR_STATUS);
+    else
+      journal_error(ERR_STATUS);
     return ERR_STATUS;
   }
 
   const char *bpf_health = diag_ebpf();
+  char gpu_irq[64] = "UNAVAILABLE";
+  int irqbal_active = st.conflicts.irqbalance_active;
+  (void)irq_gpu_audit(gpu_irq, sizeof(gpu_irq), NULL);
+  const char *irqbal =
+      irqbal_active ? "ACTIVE (May Override Steering)" : "INACTIVE";
   if (format == STATUS_JSON) {
-    status_print_json(&st, bpf_health);
+    status_print_json(&st, bpf_health, gpu_irq, irqbal);
     return ERR_SUCCESS;
   }
   if (format == STATUS_PORCELAIN) {
-    status_print_porcelain(&st, bpf_health);
+    status_print_porcelain(&st, bpf_health, gpu_irq, irqbal);
     return ERR_SUCCESS;
   }
 
   buffer_set();
   XuiStyle style = xui_adapter_style();
-  const char *color_cyan = style.cyan;
-  const char *br = style.br;
+  int show_emoji = is_gui || xui_use_emoji();
 
   if (is_gui)
     printf_string("<html><pre>");
 
-  printf_step("%s  Daemon Status:  %s%s%s", st.d_icon, color_cyan, st.d_mode,
-              br);
-  printf_step("%s  IPC Status:     %s%s%s", TOOLS, color_cyan, st.ipc_status,
-              br);
-  printf_step("%s  eBPF Health:    %s%s%s", SCHED, color_cyan, bpf_health, br);
-  printf_step("%s  Scheduler Mode: %s%s%s", SCHED, color_cyan, st.ebpf_status,
-              br);
+  status_print_row(show_emoji, st.d_icon, "Service Status:", &style, st.d_mode);
+  status_print_row(show_emoji, TOOLS, "IPC Status:", &style, st.ipc_status);
+  status_print_row(show_emoji, SCHED, "eBPF Health:", &style, bpf_health);
+  status_print_row(show_emoji, SCHED, "Scheduler Mode:", &style,
+                   st.ebpf_status);
+  if (st.sched_ext.active) {
+    char scx_line[160];
+    const char *ops = st.sched_ext.ops[0] ? st.sched_ext.ops : "unknown";
+    if (st.sched_ext.partial) {
+      printf_sn(scx_line, sizeof(scx_line),
+                "sched_ext (%s, Partial) [BORE Active for Fair Class]", ops);
+      status_print_row_color(show_emoji, SCHED, "Host Scheduler:", style.cyan,
+                             &style, scx_line);
+    } else {
+      printf_sn(scx_line, sizeof(scx_line),
+                "sched_ext (%s) [BORE Bypassed]", ops);
+      status_print_row_color(show_emoji, WARN, "Host Scheduler:", style.warn,
+                             &style, scx_line);
+    }
+  }
   printf_step("========================================");
-  printf_step("%s  v-Cache Mode:   %s%s%s", st.c_icon, color_cyan, st.c_mode,
-              br);
-  printf_step("%s  Boost Mode:     %s%s%s", BOOST, color_cyan, st.st_buff, br);
-  printf_step("%s  CCD State:      %s%s%s", st.ccd_icon, color_cyan,
-              st.ccd_state, br);
-  printf_step("%s", br);
-  printf_step("%s  CCD0 Status:    %s%s%s", CCD0, color_cyan, st.st_buff_ccd0,
-              br);
-  printf_step("%s  CCD1 Status:    %s%s%s", CCD1, color_cyan, st.st_buff_ccd1,
-              br);
+  status_print_row(show_emoji, st.c_icon, "v-Cache Mode:", &style, st.c_mode);
+  status_print_row(show_emoji, BOOST, "Boost Mode:", &style, st.st_buff);
+  status_print_row(show_emoji, st.ccd_icon, "CCD State:", &style, st.ccd_state);
+  if (is_gui)
+    printf_step("%s", style.br);
+  else
+    printf_br();
+  status_print_row(show_emoji, CCD0, "CCD0 Status:", &style, st.st_buff_ccd0);
+  status_print_row(show_emoji, CCD1, "CCD1 Status:", &style, st.st_buff_ccd1);
   printf_step("========================================");
-  printf_step("%s  Driver Mode:    %s%s%s", DRIVER, color_cyan, st.d_buff, br);
-  printf_step("%s  EPP Profile:    %s%s%s", EPP, color_cyan, st.epp, br);
-  printf_step("%s  Governor:       %s%s%s", GOV, color_cyan, st.gov, br);
-
-  printf_step("%s", br);
-  printf_step("%s  SMT Status:     %s%s%s", SMT, color_cyan, st.smt, br);
-  printf_step("%s  Platform:       %s%s%s", PLAT, color_cyan, st.plat, br);
+  status_print_row(show_emoji, DRIVER, "Driver Mode:", &style, st.d_buff);
+  status_print_row(show_emoji, EPP, "EPP Profile:", &style, st.epp);
+  status_print_row(show_emoji, GOV, "Governor:", &style, st.gov);
+  if (is_gui)
+    printf_step("%s", style.br);
+  else
+    printf_br();
+  status_print_row(show_emoji, SMT, "SMT Status:", &style, st.smt);
+  status_print_row(show_emoji, PLAT, "Platform:", &style, st.plat);
+  status_print_row(show_emoji, SHIELD, "GPU IRQs:", &style, gpu_irq);
+  status_print_row_color(show_emoji, irqbal_active ? WARN : GEAR,
+                         "IRQ Balance:",
+                         irqbal_active ? style.warn : style.dim, &style,
+                         irqbal);
+  if (st.conflicts.ananicy_cpp_active) {
+    status_print_row_color(show_emoji, WARN, "Ananicy-CPP:", style.warn,
+                           &style,
+                           "ACTIVE (May Override Nice/I/O Rules)");
+  }
+  if (st.conflicts.gamemode_renice_active) {
+    status_print_row_color(show_emoji, WARN, "GameMode Renice:", style.warn,
+                           &style,
+                           "ACTIVE (May Override Process Nice)");
+  }
+  if (!is_gui) {
+    printf_br();
+    printf_step("To view list of commands, run: x3d-toggle help");
+  }
 
   buffer_flush();
 

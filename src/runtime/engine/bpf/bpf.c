@@ -1,8 +1,7 @@
 /* eBPF Game Detection Logic for the x3D Toggle Project
  * `bpf.c`
- * This is the Restricted C code that runs in the kernel context.
- * It monitors process execution and cross-references against a 
- * BPF hash map populated by the userspace daemon.
+ * Restricted C code that emits bounded process events for the userspace
+ * skeleton owner to classify and count.
  */
 
 #pragma clang diagnostic push
@@ -25,23 +24,9 @@ struct process_event {
 };
 
 struct {
-    __uint(type, BPF_MAP_TYPE_HASH);
-    __uint(max_entries, 256);
-    __type(key, char[16]);
-    __type(value, __u32);
-} game_map SEC(".maps");
-
-struct {
     __uint(type, BPF_MAP_TYPE_RINGBUF);
     __uint(max_entries, 256 * 1024);
 } events SEC(".maps");
-
-struct {
-    __uint(type, BPF_MAP_TYPE_ARRAY);
-    __uint(max_entries, 1);
-    __type(key, __u32);
-    __type(value, __u32);
-} state_map SEC(".maps");
 
 SEC("tp/sched/sched_process_exec")
 int handle_exec(struct trace_event_raw_sched_process_exec *ctx) {

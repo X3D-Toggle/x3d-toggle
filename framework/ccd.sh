@@ -149,9 +149,9 @@ int cpu_in_cpulist(int cpu, const char *cpulist);
 */
 
 #include \"ccd.h\"
-#include \"../include/libc.h\"
-#include \"../include/error.h\"
-#include \"../build/xui.h\"
+#include \"libc.h\"
+#include \"error.h\"
+#include \"xui.h\"
                     
 static int get_physical_id(int logical_core) {
 if (TOTAL_CORES < 2) return logical_core;

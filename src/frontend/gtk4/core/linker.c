@@ -10,11 +10,10 @@
 #include "../pages/pg_service.h"
 #include "../pages/pg_thread.h"
 #include "../pages/pg_widgets.h"
+#include "../pages/pg_ycruncher.h"
+#include "libc.h"
 
-#include <stddef.h>
-#include <string.h>
-
-#define PAGE_MODULE_COUNT 10
+#define PAGE_MODULE_COUNT 11
 
 static pgCTX g_ctx;
 static const pgMODULE *g_modules[PAGE_MODULE_COUNT];
@@ -27,12 +26,13 @@ void linker_init(const pgCTX *ctx) {
   g_modules[1] = pg_dashboard_get_module();
   g_modules[2] = pg_cpu_get_module();
   g_modules[3] = pg_gpu_get_module();
-  g_modules[4] = pg_thread_get_module();
-  g_modules[5] = pg_service_get_module();
-  g_modules[6] = pg_config_get_module();
+  g_modules[4] = pg_service_get_module();
+  g_modules[5] = pg_config_get_module();
+  g_modules[6] = pg_thread_get_module();
   g_modules[7] = pg_dev_get_module();
   g_modules[8] = pg_profile_get_module();
-  g_modules[9] = pg_extras_get_module();
+  g_modules[9] = pg_ycruncher_get_module();
+  g_modules[10] = pg_extras_get_module();
   g_initialized = ctx != NULL;
 }
 
@@ -60,6 +60,8 @@ const pgMODULE *linker_find_page(const char *page_id) {
   if (strcmp(page_id, "hardware_modes_view") == 0 ||
       strcmp(page_id, "system_profile_view") == 0)
     return pg_cpu_get_module();
+  if (strcmp(page_id, "service_behavior_view") == 0)
+    return pg_service_get_module();
   for (size_t index = 0; index < PAGE_MODULE_COUNT; index++) {
     const pgMODULE *module = g_modules[index];
     if (module && module->id && strcmp(module->id, page_id) == 0)

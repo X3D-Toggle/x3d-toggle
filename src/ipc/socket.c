@@ -1,6 +1,6 @@
 /* Socket Server for the X3D Toggle Project
  * `socket.c`
- * Handles Daemon-side UNIX Domain Socket creation and listens for CLI commands.
+ * Handles Runtime-side UNIX Domain Socket creation and listens for CLI commands.
  * Employs a non-blocking select() loop for graceful termination.
  */
 
@@ -8,18 +8,25 @@
 #include "../build/config.h"
 #include "../build/xui.h"
 #include "aod.h"
+#include "cli.h"
 #include "cppc.h"
-#include "../runtime/engine/bpf/bpf-user.h"
+#include "detection.h"
+#include "desktop.h"
 #include "error.h"
 #include "games.h"
 #include "ipc.h"
 #include "irq.h"
 #include "libc.h"
 #include "affinity.h"
+#include "network.h"
+#include "polling.h"
+#include "profiles.h"
+#include "systemd.h"
 #include "sysfs.h"
 #include "modes.h"
 #include "scheduler.h"
 #include "server.h"
+#include "status.h"
 
 #ifndef MAX_CONNECTIONS
 #define MAX_CONNECTIONS 5
@@ -27,8 +34,7 @@
 
 extern volatile sig_atomic_t active_keep;
 extern volatile int active_override;
-extern DaemonConfig cfg;
-extern bool bpf_active;
+extern RuntimeConfig cfg;
 extern volatile int wrapper_pid;
 extern volatile int poll_now;
 
@@ -183,15 +189,22 @@ static int socket_read_request(int fd, char *frame, size_t frame_len,
   size_t used = 0;
 
   for (;;) {
-    char c;
-    ssize_t n = read(fd, &c, 1);
-    if (n == 1) {
-      if (used + 1 >= frame_len)
-        return ERR_SYNTAX;
-      frame[used++] = c;
+    size_t avail = frame_len - 1 - used;
+    if (avail == 0)
+      return ERR_SYNTAX;
+    ssize_t n = read(fd, frame + used, avail);
+    if (n > 0) {
+      for (ssize_t i = 0; i < n; i++) {
+        if (frame[used + (size_t)i] == '\n') {
+          used += (size_t)i + 1;
+          frame[used] = '\0';
+          return ERR_SUCCESS;
+        }
+      }
+      used += (size_t)n;
       frame[used] = '\0';
-      if (c == '\n')
-        return ERR_SUCCESS;
+      if (used >= frame_len - 1)
+        return ERR_SYNTAX;
       continue;
     }
     if (n == 0)
@@ -234,7 +247,7 @@ static int socket_read_request(int fd, char *frame, size_t frame_len,
 }
 
 static void sock_read_sysfs(const char *path, char *out, size_t max_len) {
-  int fd = open(path, O_RDONLY);
+  int fd = open(path, O_RDONLY | O_CLOEXEC);
   if (fd < 0) {
     printf_sn(out, max_len, "N/A");
     return;
@@ -266,15 +279,21 @@ static void sock_ensure_aod(void) {
   }
 }
 
-static void sock_format_status(char *out, size_t out_sz) {
+static void sock_format_status_ex(char *out, size_t out_sz,
+                                  int include_aod_live) {
   sock_ensure_aod();
 
   char d_state[32], d_mode[32], ebpf[32], sched[32];
-  printf_sn(d_state, sizeof(d_state), "%s", cfg.daemon_state);
+  printf_sn(d_state, sizeof(d_state), "%s", cfg.runtime_state);
   sock_to_upper(d_state);
 
-  printf_sn(ebpf, sizeof(ebpf), "%s",
-            bpf_active ? "HEALTHY" : "POLLING (FALLBACK)");
+  if (detection_engine() == DETECTION_EBPF)
+    printf_sn(ebpf, sizeof(ebpf), "HEALTHY");
+  else
+    printf_sn(ebpf, sizeof(ebpf), "%s",
+              detection_reason() == DETECTION_REASON_USER_DISABLED
+                  ? "POLLING (MANUAL)"
+                  : "POLLING (FALLBACK)");
   printf_sn(sched, sizeof(sched), "INACTIVE (MANUAL OVERRIDE)");
 
   if (strcmp(d_state, "DEFAULT") == 0) {
@@ -285,7 +304,8 @@ static void sock_format_status(char *out, size_t out_sz) {
     printf_sn(d_mode, sizeof(d_mode), "CPPC NATIVE");
   } else {
     printf_sn(d_mode, sizeof(d_mode), "SUSPENDED");
-    printf_sn(ebpf, sizeof(ebpf), "INACTIVE (MANUAL OVERRIDE)");
+    printf_sn(ebpf, sizeof(ebpf), "%s",
+              detection_engine_name(detection_engine()));
   }
 
   char vcache[32] = "N/A";
@@ -294,11 +314,17 @@ static void sock_format_status(char *out, size_t out_sz) {
 
   char ccd0[16] = "ONLINE", ccd1[16] = "ONLINE";
   char b0[8] = "1";
-  int fd = open("/sys/devices/system/cpu/cpu0/online", O_RDONLY);
-  if (fd >= 0) {
-    if (read(fd, b0, sizeof(b0) - 1) > 0 && b0[0] == '0')
-      printf_sn(ccd0, sizeof(ccd0), "PARKED");
-    close(fd);
+  static int s_cpu0_online = -1;
+  if (s_cpu0_online != 0) {
+    int fd = open("/sys/devices/system/cpu/cpu0/online", O_RDONLY | O_CLOEXEC);
+    if (fd >= 0) {
+      s_cpu0_online = 1;
+      if (read(fd, b0, sizeof(b0) - 1) > 0 && b0[0] == '0')
+        printf_sn(ccd0, sizeof(ccd0), "PARKED");
+      close(fd);
+    } else if (s_cpu0_online < 0) {
+      s_cpu0_online = 0;
+    }
   }
 #ifndef CCD1_START
 #define CCD1_START 8
@@ -307,14 +333,21 @@ static void sock_format_status(char *out, size_t out_sz) {
 #define CCD_COUNT 2
 #endif
   if (CCD_COUNT >= 2 && CCD1_START > 0) {
-    char p[128];
-    printf_sn(p, sizeof(p), "/sys/devices/system/cpu/cpu%d/online", CCD1_START);
-    b0[0] = '1';
-    fd = open(p, O_RDONLY);
-    if (fd >= 0) {
-      if (read(fd, b0, sizeof(b0) - 1) > 0 && b0[0] == '0')
-        printf_sn(ccd1, sizeof(ccd1), "PARKED");
-      close(fd);
+    static int s_ccd1_online = -1;
+    if (s_ccd1_online != 0) {
+      char p[128];
+      printf_sn(p, sizeof(p), "/sys/devices/system/cpu/cpu%d/online",
+                CCD1_START);
+      b0[0] = '1';
+      int fd = open(p, O_RDONLY | O_CLOEXEC);
+      if (fd >= 0) {
+        s_ccd1_online = 1;
+        if (read(fd, b0, sizeof(b0) - 1) > 0 && b0[0] == '0')
+          printf_sn(ccd1, sizeof(ccd1), "PARKED");
+        close(fd);
+      } else if (s_ccd1_online < 0) {
+        s_ccd1_online = 0;
+      }
     }
   } else {
     printf_sn(ccd1, sizeof(ccd1), "SINGLE-CCD");
@@ -340,13 +373,47 @@ static void sock_format_status(char *out, size_t out_sz) {
   sock_read_sysfs("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor", gov,
                   sizeof(gov));
   sock_read_sysfs("/sys/devices/system/cpu/smt/control", smt, sizeof(smt));
-  sock_read_sysfs("/sys/firmware/acpi/platform_profile", plat, sizeof(plat));
-  if (strcmp(plat, "N/A") == 0)
+  static int s_plat_exists = -1;
+  if (s_plat_exists != 0) {
+    sock_read_sysfs("/sys/firmware/acpi/platform_profile", plat, sizeof(plat));
+    if (strcmp(plat, "N/A") == 0) {
+      if (s_plat_exists < 0)
+        s_plat_exists = 0;
+      printf_sn(plat, sizeof(plat), "DESKTOP");
+    } else {
+      s_plat_exists = 1;
+    }
+  } else {
     printf_sn(plat, sizeof(plat), "DESKTOP");
+  }
 
-  if (access("/sys/devices/system/cpu/amd_pstate/dynamic_epp", R_OK) == 0) {
-    sock_read_sysfs("/sys/devices/system/cpu/amd_pstate/dynamic_epp", dynepp,
-                    sizeof(dynepp));
+  static int s_dynepp_probed = 0;
+  static const char *s_dynepp_path = NULL;
+  if (!s_dynepp_probed) {
+    s_dynepp_probed = 1;
+    if (access("/sys/devices/system/cpu/amd_pstate/dynamic_epp", R_OK) == 0) {
+      s_dynepp_path = "/sys/devices/system/cpu/amd_pstate/dynamic_epp";
+    } else if (access("/sys/devices/system/cpu/cpu0/cpufreq/dynamic_epp",
+                      R_OK) == 0) {
+      s_dynepp_path = "/sys/devices/system/cpu/cpu0/cpufreq/dynamic_epp";
+    }
+  }
+
+  if (s_dynepp_path) {
+    char dynepp_raw[32] = "";
+    sock_read_sysfs(s_dynepp_path, dynepp_raw, sizeof(dynepp_raw));
+    sock_to_upper(dynepp_raw);
+    if (strcmp(dynepp_raw, "1") == 0 || strcmp(dynepp_raw, "ENABLED") == 0 ||
+        strcmp(dynepp_raw, "TRUE") == 0 || strcmp(dynepp_raw, "ON") == 0) {
+      printf_sn(dynepp, sizeof(dynepp), "ENABLED");
+    } else if (strcmp(dynepp_raw, "0") == 0 ||
+               strcmp(dynepp_raw, "DISABLED") == 0 ||
+               strcmp(dynepp_raw, "FALSE") == 0 ||
+               strcmp(dynepp_raw, "OFF") == 0) {
+      printf_sn(dynepp, sizeof(dynepp), "DISABLED");
+    } else {
+      printf_sn(dynepp, sizeof(dynepp), "%s", dynepp_raw);
+    }
   } else {
     printf_sn(dynepp, sizeof(dynepp), "UNSUPPORTED");
   }
@@ -390,17 +457,221 @@ static void sock_format_status(char *out, size_t out_sz) {
       printf_sn(edc_s, sizeof(edc_s), "%.1f A", aod.edc_val_a);
   }
   if (aod.has_mem)
-    printf_sn(mem_s, sizeof(mem_s), "%d MHz", aod.mem_mhz);
+    printf_sn(mem_s, sizeof(mem_s), "%d MT/s", aod.mem_mhz * 2);
   else if (g_aod_cache.has_mem && g_aod_cache.mem_cur_mhz > 0)
-    printf_sn(mem_s, sizeof(mem_s), "%d MHz", g_aod_cache.mem_cur_mhz);
+    printf_sn(mem_s, sizeof(mem_s), "%d MT/s", g_aod_cache.mem_cur_mhz * 2);
 
-  printf_sn(out, out_sz,
-            "DAEMON=%s|EBPF=%s|SCHED=%s|VCACHE=%s|BOOST=%s|CCD=%s|CCD0=%s|"
-            "CCD1=%s|DRIVER=%s|EPP=%s|DYNEPP=%s|GOV=%s|SMT=%s|PLAT=%s|"
-            "CAPS=%zu|AOD_SUP=%d|PPT=%s|TDC=%s|EDC=%s|MEM=%s",
-            d_mode, ebpf, sched, vcache, boost, ccd_state, ccd0, ccd1, drv, epp,
-            dynepp, gov, smt, plat, (size_t)cfg.capabilities,
-            aod_online, ppt_s, tdc_s, edc_s, mem_s);
+  cpuSTATUS cpu = {
+      .load = "N/A", .clocks = "N/A", .temperature = "N/A"};
+  double load_percent = 0.0;
+  if (polling_load_estimate(&load_percent) == ERR_SUCCESS)
+    (void)status_cpu_snapshot(load_percent, &cpu);
+
+  serviceCONFLICTS conflicts = {0};
+  status_detect_conflicts(&conflicts);
+
+  schedEXT_STATE scx = {0};
+  status_detect_sched_ext(&scx);
+
+  int written = printf_sn(out, out_sz,
+            "SERVICE=%s|EBPF=%s|DET_ENGINE=%s|DET_REASON=%s|DET_ERROR=%d|"
+            "SCHED=%s|VCACHE=%s|BOOST=%s|CCD=%s|CCD0=%s|CCD1=%s|DRIVER=%s|"
+            "EPP=%s|DYNEPP=%s|GOV=%s|SMT=%s|PLAT=%s|CAPS=%zu|AOD_SUP=%d|"
+            "DET_TRACKED=%zu|"
+            "CPU_LOAD=%s|CPU_CLOCKS=%s|CPU_TEMP=%s|"
+            "PPT=%s|TDC=%s|EDC=%s|MEM=%s|CPU_THROTTLED=%s|"
+            "IRQBALANCE_ACTIVE=%d|ANANICY_CPP_ACTIVE=%d|"
+            "GAMEMODE_RENICE_ACTIVE=%d|"
+            "SCHED_EXT_SUPPORTED=%d|SCHED_EXT_ACTIVE=%d|"
+            "SCHED_EXT_PARTIAL=%d|SCHED_EXT_OPS=%s",
+            d_mode, ebpf, detection_engine_name(detection_engine()),
+            detection_reason_name(detection_reason()), detection_error(), sched,
+            vcache, boost, ccd_state, ccd0, ccd1, drv, epp, dynepp, gov, smt,
+            plat, (size_t)cfg.capabilities, aod_online, detection_tracked(),
+            cpu.load, cpu.clocks, cpu.temperature, ppt_s, tdc_s, edc_s, mem_s,
+            aod.cpu_throttled ? "Yes" : "No", conflicts.irqbalance_active,
+            conflicts.ananicy_cpp_active, conflicts.gamemode_renice_active,
+            scx.supported, scx.active, scx.partial, scx.ops);
+  if (include_aod_live && written > 0 && (size_t)written < out_sz) {
+    int mem_ok = aod.has_mem;
+    int mem_v = aod.mem_mhz;
+    if (!mem_ok && g_aod_cache.has_mem && g_aod_cache.mem_cur_mhz > 0) {
+      mem_ok = 1;
+      mem_v = g_aod_cache.mem_cur_mhz;
+    }
+    printf_sn(out + written, out_sz - (size_t)written,
+              "|AOD_WMI=%d|AOD_PPT=%d,%.1f,%d|AOD_TDC=%d,%.1f,%d|"
+              "AOD_EDC=%d,%.1f,%d|AOD_MEM=%d,%d|AOD_THROTTLED=%d",
+              aod_online, aod.has_ppt, aod.ppt_val_w,
+              (int)(aod.ppt_lim_w + 0.5), aod.has_tdc, aod.tdc_val_a,
+              (int)(aod.tdc_lim_a + 0.5), aod.has_edc, aod.edc_val_a,
+              (int)(aod.edc_lim_a + 0.5), mem_ok, mem_v, aod.cpu_throttled);
+  }
+}
+
+static void sock_format_status(char *out, size_t out_sz) {
+  sock_format_status_ex(out, out_sz, 0);
+}
+
+static void sock_format_live_snapshot(char *out, size_t out_sz) {
+  sock_format_status_ex(out, out_sz, 1);
+}
+
+static int socket_policy_append(char *out, size_t out_size, const char *key,
+                                const char *value) {
+  if (!out || !key || !value || strlen(key) + strlen(value) + 2 >= out_size)
+    return ERR_LONG;
+  size_t used = strlen(out);
+  if (used >= out_size)
+    return ERR_LONG;
+  int length = printf_sn(out + used, out_size - used, "%s%s=%s",
+                         used ? "|" : "", key, value);
+  return length > 0 && (size_t)length < out_size - used ? ERR_SUCCESS
+                                                          : ERR_LONG;
+}
+
+static int socket_policy_append_int(char *out, size_t out_size,
+                                    const char *key, int value) {
+  char text[64];
+  printf_sn(text, sizeof(text), "%d", value);
+  return socket_policy_append(out, out_size, key, text);
+}
+
+static int socket_policy_append_double(char *out, size_t out_size,
+                                       const char *key, double value) {
+  char text[64];
+  printf_sn(text, sizeof(text), "%.2f", value);
+  return socket_policy_append(out, out_size, key, text);
+}
+
+static int socket_policy_append_long_long(char *out, size_t out_size,
+                                          const char *key,
+                                          long long value) {
+  char text[96];
+  printf_sn(text, sizeof(text), "%lld", value);
+  return socket_policy_append(out, out_size, key, text);
+}
+
+static int socket_policy_append_unsigned_long_long(
+    char *out, size_t out_size, const char *key,
+    unsigned long long value) {
+  char text[96];
+  printf_sn(text, sizeof(text), "%llu", value);
+  return socket_policy_append(out, out_size, key, text);
+}
+
+static const char *socket_network_policy_value(const char *key,
+                                               char *scratch,
+                                               size_t scratch_size) {
+  if (network_read(key, scratch, scratch_size) == ERR_SUCCESS &&
+      scratch[0])
+    return scratch;
+  printf_sn(scratch, scratch_size, "N/A");
+  return scratch;
+}
+
+static int socket_format_policy_status(char *out, size_t out_size) {
+  if (!out || out_size < 256)
+    return ERR_INVALID_ARGS;
+  out[0] = '\0';
+
+  double load = 0.0;
+  if (polling_load_estimate(&load) != ERR_SUCCESS)
+    load = 0.0;
+  char value[NETWORK_VALUE_MAX] = {0};
+  char aspm[32] = "N/A";
+  (void)scheduler_get_aspm(aspm, sizeof(aspm));
+  int boot_enabled = 0;
+  int boot_known = 0;
+  (void)unit_boot_status(&boot_enabled, &boot_known);
+  long long latency_ns = 0;
+  int latency_result = ERR_SUCCESS;
+  unsigned long long latency_samples = 0;
+  (void)mode_latency_snapshot(&latency_ns, &latency_result,
+                              &latency_samples);
+
+#define APPEND_INT(_key, _value)                                               \
+  do {                                                                          \
+    int result = socket_policy_append_int(out, out_size, (_key), (_value));   \
+    if (result != ERR_SUCCESS)                                                 \
+      return result;                                                           \
+  } while (0)
+#define APPEND_DOUBLE(_key, _value)                                            \
+  do {                                                                          \
+    int result = socket_policy_append_double(                                  \
+        out, out_size, (_key), (double)(_value));                              \
+    if (result != ERR_SUCCESS)                                                 \
+      return result;                                                           \
+  } while (0)
+#define APPEND_TEXT(_key, _value)                                              \
+  do {                                                                          \
+    int result = socket_policy_append(out, out_size, (_key), (_value));        \
+    if (result != ERR_SUCCESS)                                                 \
+      return result;                                                           \
+  } while (0)
+
+  APPEND_INT("HYST_START_STOP", cfg.hyst_start_stop);
+  APPEND_DOUBLE("HYST_BEARING", cfg.hyst_bearing);
+  APPEND_INT("HYST_UP_THRESH", cfg.hyst_up_thresh);
+  APPEND_INT("HYST_DOWN_THRESH", cfg.hyst_down_thresh);
+  APPEND_INT("HYST_COOLDOWN_S", cfg.hyst_cooldown_s);
+  APPEND_INT("HYST_SAMPLE_MS", cfg.hyst_sample_ms);
+  APPEND_DOUBLE("LOAD_ESTIMATE", load);
+  APPEND_TEXT("NET_PRESET", cfg.net_preset);
+  APPEND_TEXT("NET_QDISC",
+              socket_network_policy_value(
+                  "net.core.default_qdisc", value, sizeof(value)));
+  APPEND_TEXT("NET_CONGESTION",
+              socket_network_policy_value(
+                  "net.ipv4.tcp_congestion_control", value,
+                  sizeof(value)));
+  APPEND_TEXT("NET_FASTOPEN",
+              socket_network_policy_value(
+                  "net.ipv4.tcp_fastopen", value, sizeof(value)));
+  APPEND_TEXT("NET_SLOW_START_IDLE",
+              socket_network_policy_value(
+                  "net.ipv4.tcp_slow_start_after_idle", value,
+                  sizeof(value)));
+  APPEND_TEXT("NET_ECN",
+              socket_network_policy_value(
+                  "net.ipv4.tcp_ecn", value, sizeof(value)));
+  APPEND_TEXT("NET_KEEPALIVE_TIME",
+              socket_network_policy_value(
+                  "net.ipv4.tcp_keepalive_time", value, sizeof(value)));
+  APPEND_TEXT("NET_KEEPALIVE_INTVL",
+              socket_network_policy_value(
+                  "net.ipv4.tcp_keepalive_intvl", value, sizeof(value)));
+  APPEND_TEXT("NET_KEEPALIVE_PROBES",
+              socket_network_policy_value(
+                  "net.ipv4.tcp_keepalive_probes", value, sizeof(value)));
+  APPEND_INT("DYNAMIC_EPP", cfg.dynamic_epp);
+  APPEND_TEXT("PCIE_ASPM", aspm);
+  APPEND_INT("DMA_LATENCY_GUARD", cfg.dma_latency_guard);
+  APPEND_INT("BOOT_ENABLED", boot_enabled);
+  APPEND_INT("BOOT_KNOWN", boot_known);
+  APPEND_INT("LAT_TIMER", mode_latency_active());
+  {
+    int result = socket_policy_append_long_long(out, out_size, "LAT_NS",
+                                                latency_ns);
+    if (result != ERR_SUCCESS)
+      return result;
+  }
+  {
+    int result = socket_policy_append_unsigned_long_long(
+        out, out_size, "LAT_SAMPLES", latency_samples);
+    if (result != ERR_SUCCESS)
+      return result;
+  }
+  APPEND_INT("LAT_LAST", latency_result);
+  APPEND_INT("ADVANCED_ENABLED", cfg.advanced_config_enable);
+  APPEND_INT("DEV_ENABLED", cfg.dev_enable);
+  APPEND_INT("FORCE_UNSUPPORTED", cfg.force_unsupported_display);
+  APPEND_TEXT("RUNTIME_STATE", cfg.runtime_state);
+
+#undef APPEND_INT
+#undef APPEND_DOUBLE
+#undef APPEND_TEXT
+  return ERR_SUCCESS;
 }
 
 static void sock_format_games_list(char *out, size_t out_sz) {
@@ -522,53 +793,432 @@ static int socket_run_irq_handler(int operation) {
   return ipc_wait_process(pid, IPC_SERVICE_TIMEOUT_MS);
 }
 
-static int socket_apply_networking(void) {
-  struct {
-    const char *path;
-    const char *value;
-    char previous[128];
-    int had_previous;
-    int applied;
-  } writes[] = {
-      {"/proc/sys/kernel/sysrq", "16", "", 0, 0},
-      {"/proc/sys/kernel/core_uses_pid", "1", "", 0, 0},
-      {"/proc/sys/kernel/pid_max", "4194304", "", 0, 0},
-      {"/proc/sys/net/ipv4/conf/default/rp_filter", "2", "", 0, 0},
-      {"/proc/sys/net/ipv4/conf/all/rp_filter", "2", "", 0, 0},
-      {"/proc/sys/net/ipv4/conf/default/accept_source_route", "0", "", 0, 0},
-      {"/proc/sys/net/ipv4/conf/all/accept_source_route", "0", "", 0, 0},
-      {"/proc/sys/net/ipv4/conf/default/promote_secondaries", "1", "", 0, 0},
-      {"/proc/sys/net/ipv4/conf/all/promote_secondaries", "1", "", 0, 0},
-      {"/proc/sys/net/core/default_qdisc", "fq_codel", "", 0, 0},
-      {"/proc/sys/net/ipv4/ping_group_range", "0 2147483647", "", 0, 0},
-  };
-
-  size_t applied = 0;
-  for (size_t i = 0; i < sizeof(writes) / sizeof(writes[0]); i++) {
-    if (access(writes[i].path, F_OK) != 0)
-      continue;
-    if (sysctl_read(writes[i].path, writes[i].previous,
-                   sizeof(writes[i].previous)) != 0)
-      return ERR_IO;
-    writes[i].had_previous = 1;
-    if (sysctl_write(writes[i].path, writes[i].value) != 0) {
-      (void)sysctl_write(writes[i].path, writes[i].previous);
-      for (size_t j = i; j-- > 0;) {
-        if (writes[j].applied && writes[j].had_previous)
-          (void)sysctl_write(writes[j].path, writes[j].previous);
-      }
-      return ERR_IO;
+static int socket_apply_network_setting(const char *key, const char *value) {
+  networkTRANSACTION transaction;
+  int result = network_apply_setting(key, value, &transaction);
+  if (result != ERR_SUCCESS)
+    return result;
+  const char *config_key = network_config_key(key);
+  if (config_key) {
+    char previous_value[128] = {0};
+    printf_sn(previous_value, sizeof(previous_value), "%s",
+              config_get(config_key));
+    if (config_update(config_key, value) != ERR_SUCCESS) {
+      int rollback = network_rollback(&transaction);
+      return rollback == ERR_SUCCESS ? ERR_IO : ERR_UNCERTAIN;
     }
-    writes[i].applied = 1;
-    applied++;
+    if (config_update("NET_PRESET", "custom") != ERR_SUCCESS) {
+      int rollback_persist =
+          config_update(config_key, previous_value);
+      int rollback_network = network_rollback(&transaction);
+      return (rollback_persist == ERR_SUCCESS &&
+              rollback_network == ERR_SUCCESS)
+                 ? ERR_IO
+                 : ERR_UNCERTAIN;
+    }
   }
-  return applied > 0 ? ERR_SUCCESS : ERR_UNSUPPORTED;
+  network_transaction_clear(&transaction);
+  return ERR_SUCCESS;
+}
+
+static int socket_apply_network_preset(const char *preset) {
+  char canonical[32] = {0};
+  if (network_canonical_preset(preset, canonical, sizeof(canonical)) !=
+      ERR_SUCCESS)
+    return ERR_SYNTAX;
+  networkTRANSACTION transaction;
+  int result = network_apply_preset(canonical, &transaction);
+  if (result != ERR_SUCCESS)
+    return result;
+  if (config_update("NET_PRESET", canonical) != ERR_SUCCESS) {
+    int rollback = network_rollback(&transaction);
+    return rollback == ERR_SUCCESS ? ERR_IO : ERR_UNCERTAIN;
+  }
+  network_transaction_clear(&transaction);
+  return ERR_SUCCESS;
+}
+
+static int socket_apply_network_keepalive(int enable) {
+  if (enable != 0 && enable != 1)
+    return ERR_INVALID_ARGS;
+  networkTRANSACTION transaction;
+  int result = network_apply_keepalive(enable, &transaction);
+  if (result != ERR_SUCCESS)
+    return result;
+  char previous[16] = {0};
+  printf_sn(previous, sizeof(previous), "%d", cfg.net_keepalive_enabled);
+  if (config_update("NET_KEEPALIVE_ENABLED", enable ? "1" : "0") !=
+          ERR_SUCCESS ||
+      config_update("NET_PRESET", "custom") != ERR_SUCCESS) {
+    (void)config_update("NET_KEEPALIVE_ENABLED", previous);
+    int rollback = network_rollback(&transaction);
+    return rollback == ERR_SUCCESS ? ERR_IO : ERR_UNCERTAIN;
+  }
+  network_transaction_clear(&transaction);
+  return ERR_SUCCESS;
+}
+
+typedef struct {
+  networkTRANSACTION network[12];
+  size_t network_count;
+  cppcTRANSACTION cppc;
+  char previous_aspm[32];
+  int previous_dma;
+  int has_network;
+  int has_cppc;
+  int has_aspm;
+  int has_dma;
+  int selected_ebpf;
+  int previous_override;
+  profileDOCUMENT previous;
+} SocketProfileJournal;
+
+static int socket_validate_profile_document(const profileDOCUMENT *document) {
+  if (!document || !profiles_valid_name(document->name))
+    return ERR_SYNTAX;
+  int up_threshold = cfg.hyst_up_thresh;
+  int down_threshold = cfg.hyst_down_thresh;
+  for (size_t index = 0; index < document->config_count; index++) {
+    if (strcmp(document->config[index].key, "NET_PRESET") == 0 &&
+        strcmp(document->config[index].value, "custom") == 0)
+      continue;
+    char command[IPC_FRAME_MAX];
+    int length =
+        printf_sn(command, sizeof(command), "SET_CONFIG %s %s",
+                  document->config[index].key,
+                  document->config[index].value);
+    const IpcCommandSpec *spec =
+        length > 0 && (size_t)length < sizeof(command)
+            ? ipc_command_spec(command)
+            : NULL;
+    if (!spec || ipc_command_validate(command, spec) != 0)
+      return ERR_SYNTAX;
+    if (strcmp(document->config[index].key, "HYST_UP_THRESH") == 0)
+      up_threshold = atoi(document->config[index].value);
+    if (strcmp(document->config[index].key, "HYST_DOWN_THRESH") == 0)
+      down_threshold = atoi(document->config[index].value);
+  }
+  for (size_t index = 0; index < document->rule_count; index++) {
+    if (!profiles_valid_process(document->rules[index].process) ||
+        (strcmp(document->rules[index].route, "cache") != 0 &&
+         strcmp(document->rules[index].route, "frequency") != 0))
+      return ERR_SYNTAX;
+  }
+  return up_threshold > down_threshold ? ERR_SUCCESS : ERR_CONF;
+}
+
+static int socket_profile_requires_kernel(const profileDOCUMENT *document) {
+  for (size_t index = 0; index < document->config_count; index++) {
+    const char *key = document->config[index].key;
+    if (strcmp(key, "NET_QDISC") == 0 ||
+        strcmp(key, "NET_FASTOPEN") == 0 ||
+        strcmp(key, "NET_RP_FILTER") == 0 ||
+        strcmp(key, "NET_SOURCE_ROUTE") == 0 ||
+        strcmp(key, "NET_TCP_CONGESTION") == 0 ||
+        strcmp(key, "NET_SLOW_START_IDLE") == 0 ||
+        strcmp(key, "NET_TCP_ECN") == 0 ||
+        strcmp(key, "NET_KEEPALIVE_ENABLED") == 0 ||
+        strcmp(key, "NET_PRESET") == 0 ||
+        strcmp(key, "PCIE_ASPM") == 0 ||
+        strcmp(key, "DMA_LATENCY_GUARD") == 0)
+      return 1;
+  }
+  return 0;
+}
+
+static int socket_profile_value_apply(const profileCONFIG *entry,
+                                      SocketProfileJournal *journal) {
+  if (!entry || !journal)
+    return ERR_INVALID_ARGS;
+  int result = ERR_SUCCESS;
+  const char *network_key = network_key_for_config(entry->key);
+  if (network_key) {
+    networkTRANSACTION transaction;
+    result = network_apply_setting(network_key, entry->value, &transaction);
+    if (result == ERR_SUCCESS) {
+      if (journal->network_count >=
+          sizeof(journal->network) / sizeof(journal->network[0]))
+        return ERR_LONG;
+      journal->network[journal->network_count++] = transaction;
+      journal->has_network = 1;
+      result = config_update(entry->key, entry->value);
+      if (result == ERR_SUCCESS)
+        result = config_update("NET_PRESET", "custom");
+      if (result != ERR_SUCCESS)
+        result = network_rollback(&transaction) == ERR_SUCCESS
+                     ? ERR_IO
+                     : ERR_UNCERTAIN;
+    }
+    return result;
+  }
+  if (strcmp(entry->key, "NET_PRESET") == 0) {
+    if (strcmp(entry->value, "custom") == 0)
+      return config_update("NET_PRESET", "custom");
+    networkTRANSACTION transaction;
+    char canonical[32] = {0};
+    result = network_canonical_preset(entry->value, canonical,
+                                      sizeof(canonical));
+    if (result == ERR_SUCCESS)
+      result = network_apply_preset(canonical, &transaction);
+    if (result == ERR_SUCCESS) {
+      if (journal->network_count >=
+          sizeof(journal->network) / sizeof(journal->network[0]))
+        return ERR_LONG;
+      journal->network[journal->network_count++] = transaction;
+      journal->has_network = 1;
+      result = config_update("NET_PRESET", canonical);
+      if (result != ERR_SUCCESS)
+        result = network_rollback(&transaction) == ERR_SUCCESS
+                     ? ERR_IO
+                     : ERR_UNCERTAIN;
+    }
+    return result;
+  }
+  if (strcmp(entry->key, "NET_KEEPALIVE_ENABLED") == 0) {
+    int enable = 0;
+    if (!ipc_decode_bool(entry->value, &enable))
+      return ERR_SYNTAX;
+    networkTRANSACTION transaction;
+    result = network_apply_keepalive(enable, &transaction);
+    if (result == ERR_SUCCESS) {
+      if (journal->network_count >=
+          sizeof(journal->network) / sizeof(journal->network[0]))
+        return ERR_LONG;
+      journal->network[journal->network_count++] = transaction;
+      journal->has_network = 1;
+      result = config_update("NET_KEEPALIVE_ENABLED",
+                             enable ? "1" : "0");
+      if (result == ERR_SUCCESS)
+        result = config_update("NET_PRESET", "custom");
+      if (result != ERR_SUCCESS) {
+        result = network_rollback(&transaction) == ERR_SUCCESS
+                     ? ERR_IO
+                     : ERR_UNCERTAIN;
+      }
+    }
+    return result;
+  }
+  if (strcmp(entry->key, "DYNAMIC_EPP") == 0) {
+    int enable = 0;
+    if (!ipc_decode_bool(entry->value, &enable))
+      return ERR_SYNTAX;
+    cppcTRANSACTION transaction;
+    result = cppc_dynamic_epp(enable, &transaction);
+    if (result == ERR_SUCCESS) {
+      journal->cppc = transaction;
+      journal->has_cppc = 1;
+      result = config_update("DYNAMIC_EPP", enable ? "1" : "0");
+      if (result != ERR_SUCCESS)
+        result = cppc_rollback(&transaction) == ERR_SUCCESS
+                     ? ERR_IO
+                     : ERR_UNCERTAIN;
+    }
+    return result;
+  }
+  if (strcmp(entry->key, "PCIE_ASPM") == 0) {
+    int capture =
+        scheduler_get_aspm(journal->previous_aspm,
+                           sizeof(journal->previous_aspm));
+    if (capture != ERR_SUCCESS)
+      return capture;
+    journal->has_aspm = 1;
+    result = scheduler_set_aspm(entry->value);
+    if (result == ERR_SUCCESS) {
+      result = config_update("PCIE_ASPM", entry->value);
+      if (result != ERR_SUCCESS)
+        result = scheduler_set_aspm(journal->previous_aspm) ==
+                         ERR_SUCCESS
+                     ? ERR_IO
+                     : ERR_UNCERTAIN;
+    }
+    return result;
+  }
+  if (strcmp(entry->key, "DMA_LATENCY_GUARD") == 0) {
+    int enable = 0;
+    if (!ipc_decode_bool(entry->value, &enable))
+      return ERR_SYNTAX;
+    journal->previous_dma = scheduler_dma_latency_active();
+    result = scheduler_dma_latency(enable);
+    if (result == ERR_SUCCESS) {
+      journal->has_dma = 1;
+      result = config_update("DMA_LATENCY_GUARD", enable ? "1" : "0");
+      if (result != ERR_SUCCESS)
+        result = scheduler_dma_latency(journal->previous_dma) ==
+                         ERR_SUCCESS
+                     ? ERR_IO
+                     : ERR_UNCERTAIN;
+    }
+    return result;
+  }
+  return config_update(entry->key, entry->value);
+}
+
+static int socket_reconcile_profile_runtime(void) {
+  if (!cfg.affinity_mask[0] || !cfg.affinity_freq_mask[0])
+    return ERR_CONF;
+  if (affinity_set_masks(cfg.affinity_mask, cfg.affinity_freq_mask) !=
+      ERR_SUCCESS)
+    return ERR_AFFINITY;
+  if (strcmp(cfg.runtime_state, "auto") == 0 ||
+      strcmp(cfg.runtime_state, "default") == 0)
+    active_override = 0;
+  polling_hysteresis_pending_reset();
+  poll_now = 1;
+  return ERR_SUCCESS;
+}
+
+static int socket_restore_profile_journal(SocketProfileJournal *journal) {
+  int result = ERR_SUCCESS;
+  if (journal->has_dma &&
+      scheduler_dma_latency(journal->previous_dma) != ERR_SUCCESS)
+    result = ERR_UNCERTAIN;
+  if (journal->has_aspm &&
+      scheduler_set_aspm(journal->previous_aspm) != ERR_SUCCESS)
+    result = ERR_UNCERTAIN;
+  if (journal->has_cppc &&
+      cppc_rollback(&journal->cppc) != ERR_SUCCESS)
+    result = ERR_UNCERTAIN;
+  if (journal->has_network) {
+    for (size_t index = journal->network_count; index-- > 0;) {
+      if (network_rollback(&journal->network[index]) != ERR_SUCCESS)
+        result = ERR_UNCERTAIN;
+    }
+  }
+  for (size_t index = journal->previous.config_count; index-- > 0;) {
+    if (config_update(journal->previous.config[index].key,
+                      journal->previous.config[index].value) != ERR_SUCCESS)
+      result = ERR_UNCERTAIN;
+  }
+  if (profiles_rule_replace(journal->previous.rules,
+                            journal->previous.rule_count) != ERR_SUCCESS)
+    result = ERR_UNCERTAIN;
+  config_load(&cfg);
+  (void)detection_reconcile(cfg.ebpf_enable, 0);
+  if (socket_reconcile_profile_runtime() != ERR_SUCCESS)
+    result = ERR_UNCERTAIN;
+  active_override = journal->previous_override;
+  return result;
+}
+
+static int socket_apply_profile_document(const profileDOCUMENT *document) {
+  if (socket_validate_profile_document(document) != ERR_SUCCESS)
+    return ERR_SYNTAX;
+  SocketProfileJournal journal;
+  memset(&journal, 0, sizeof(journal));
+  int result = profiles_snapshot(&journal.previous, "runtime-rollback");
+  if (result != ERR_SUCCESS)
+    return result;
+  journal.previous_override = active_override;
+
+  for (size_t index = 0; index < document->config_count; index++) {
+    if (strcmp(document->config[index].key, "EBPF_ENABLE") == 0 &&
+        strcmp(document->config[index].value, "1") == 0)
+      journal.selected_ebpf = 1;
+    result = socket_profile_value_apply(&document->config[index], &journal);
+    if (result != ERR_SUCCESS)
+      goto profile_rollback;
+  }
+  result = profiles_rule_replace(document->rules, document->rule_count);
+  if (result != ERR_SUCCESS)
+    goto profile_rollback;
+  config_load(&cfg);
+  active_override = journal.previous_override;
+  (void)detection_reconcile(cfg.ebpf_enable, journal.selected_ebpf);
+  result = socket_reconcile_profile_runtime();
+  if (result != ERR_SUCCESS)
+    goto profile_rollback;
+  for (size_t index = 0; index < journal.network_count; index++)
+    network_transaction_clear(&journal.network[index]);
+  cppc_transaction_clear(&journal.cppc);
+  return ERR_SUCCESS;
+
+profile_rollback:
+  return socket_restore_profile_journal(&journal) == ERR_SUCCESS
+             ? result
+             : ERR_UNCERTAIN;
+}
+
+static int socket_format_dry_run(const char *target, char *out,
+                                 size_t out_size) {
+  return diag_dry_run(target, out, out_size);
+}
+
+static int socket_profile_add_default(profileDOCUMENT *document,
+                                      const char *key, const char *value) {
+  if (!document || document->config_count >= PROFILE_CONFIG_MAX)
+    return ERR_LONG;
+  profileCONFIG *entry = &document->config[document->config_count++];
+  int key_result =
+      printf_sn(entry->key, sizeof(entry->key), "%s", key);
+  int value_result =
+      printf_sn(entry->value, sizeof(entry->value), "%s", value);
+  return key_result > 0 && value_result > 0 &&
+                 (size_t)key_result < sizeof(entry->key) &&
+                 (size_t)value_result < sizeof(entry->value)
+             ? ERR_SUCCESS
+             : ERR_LONG;
+}
+
+static int socket_emergency_defaults(profileDOCUMENT *document) {
+  if (!document)
+    return ERR_INVALID_ARGS;
+  memset(document, 0, sizeof(*document));
+  printf_sn(document->name, sizeof(document->name), "emergency-defaults");
+  char value[64];
+  int result = ERR_SUCCESS;
+#define PROFILE_DEFAULT(_key, _value)                                            \
+  do {                                                                          \
+    if (result == ERR_SUCCESS)                                                  \
+      result = socket_profile_add_default(document, (_key), (_value));         \
+  } while (0)
+
+  printf_sn(value, sizeof(value), "%d", CONFIG_POLLING_INTERVAL);
+  PROFILE_DEFAULT("POLLING_INTERVAL", value);
+  printf_sn(value, sizeof(value), "%.2f", (double)CONFIG_LOAD_THRESHOLD);
+  PROFILE_DEFAULT("LOAD_THRESHOLD", value);
+  printf_sn(value, sizeof(value), "%d", CONFIG_HYST_START_STOP);
+  PROFILE_DEFAULT("HYST_START_STOP", value);
+  printf_sn(value, sizeof(value), "%.2f", (double)CONFIG_HYST_BEARING);
+  PROFILE_DEFAULT("HYST_BEARING", value);
+  printf_sn(value, sizeof(value), "%d", CONFIG_HYST_UP_THRESH);
+  PROFILE_DEFAULT("HYST_UP_THRESH", value);
+  printf_sn(value, sizeof(value), "%d", CONFIG_HYST_DOWN_THRESH);
+  PROFILE_DEFAULT("HYST_DOWN_THRESH", value);
+  printf_sn(value, sizeof(value), "%d", CONFIG_HYST_COOLDOWN_S);
+  PROFILE_DEFAULT("HYST_COOLDOWN_S", value);
+  printf_sn(value, sizeof(value), "%d", CONFIG_HYST_SAMPLE_MS);
+  PROFILE_DEFAULT("HYST_SAMPLE_MS", value);
+  printf_sn(value, sizeof(value), "%d", CONFIG_DETECTION_LEVEL);
+  PROFILE_DEFAULT("DETECTION_LEVEL", value);
+  printf_sn(value, sizeof(value), "%d", CONFIG_EBPF_ENABLE);
+  PROFILE_DEFAULT("EBPF_ENABLE", value);
+  PROFILE_DEFAULT("RUNTIME_STATE", "default");
+  PROFILE_DEFAULT("FALLBACK_PROFILE", CONFIG_FALLBACK_PROFILE);
+  printf_sn(value, sizeof(value), "%d", CONFIG_AFFINITY_LEVEL);
+  PROFILE_DEFAULT("AFFINITY_LEVEL", value);
+  PROFILE_DEFAULT("AFFINITY_MASK", CONFIG_AFFINITY_MASK);
+  PROFILE_DEFAULT("AFFINITY_FREQ_MASK", CONFIG_AFFINITY_FREQ_MASK);
+  PROFILE_DEFAULT("NET_QDISC", "fq_codel");
+  PROFILE_DEFAULT("NET_TCP_CONGESTION", "cubic");
+  PROFILE_DEFAULT("NET_FASTOPEN", "3");
+  PROFILE_DEFAULT("NET_RP_FILTER", "2");
+  PROFILE_DEFAULT("NET_SOURCE_ROUTE", "0");
+  PROFILE_DEFAULT("NET_SLOW_START_IDLE", "1");
+  PROFILE_DEFAULT("NET_TCP_ECN", "2");
+  PROFILE_DEFAULT("NET_KEEPALIVE_ENABLED", "0");
+  PROFILE_DEFAULT("NET_PRESET", "stock");
+  PROFILE_DEFAULT("DYNAMIC_EPP", "0");
+  PROFILE_DEFAULT("PCIE_ASPM", CONFIG_PCIE_ASPM);
+  printf_sn(value, sizeof(value), "%d", CONFIG_DMA_LATENCY_GUARD);
+  PROFILE_DEFAULT("DMA_LATENCY_GUARD", value);
+#undef PROFILE_DEFAULT
+  return result;
 }
 
 static int socket_restore_defaults(void) {
   extern const char *config_get(const char *key);
   static const char *const keys[] = {
-      "DAEMON_STATE", "POLLING_INTERVAL", "LOAD_THRESHOLD", "DETECTION_LEVEL",
+      "RUNTIME_STATE", "POLLING_INTERVAL", "LOAD_THRESHOLD", "DETECTION_LEVEL",
       "EBPF_ENABLE"};
   char old_values[5][64] = {{0}};
   char values[5][64] = {
@@ -739,19 +1389,232 @@ void socket_handle(int server_fd) {
       char current[32];
       mode(current, sizeof(current));
       socket_reply_payload(client_fd, current, strlen(current));
+    } else if (strcmp(buf, "LIVE_SNAPSHOT") == 0) {
+      char snap[1792] = {0};
+      sock_format_live_snapshot(snap, sizeof(snap));
+      socket_reply_payload(client_fd, snap, strlen(snap));
     } else if (strncmp(buf, "STATUS", 6) == 0) {
-      char snap[1024] = {0};
+      char snap[1536] = {0};
       sock_format_status(snap, sizeof(snap));
       socket_reply_payload(client_fd, snap, strlen(snap));
-    } else if (strncmp(buf, "DAEMON_INFO", 11) == 0) {
+    } else if (strcmp(buf, "POLICY_STATUS") == 0) {
+      char snap[2048] = {0};
+      int ret = socket_format_policy_status(snap, sizeof(snap));
+      if (ret == ERR_SUCCESS)
+        socket_reply_payload(client_fd, snap, strlen(snap));
+      else
+        socket_reply_error(client_fd, ret);
+    } else if (strcmp(buf, "FLOOR_FREQ_STATUS") == 0) {
+      char snap[IPC_RESPONSE_MAX] = {0};
+      int ret = cppc_floor_frequency_status(snap, sizeof(snap));
+      if (ret == ERR_SUCCESS || ret == ERR_UNSUPPORTED)
+        socket_reply_payload(client_fd, snap, strlen(snap));
+      else
+        socket_reply_error(client_fd, ret);
+    } else if (strcmp(buf, "DESKTOP_STATUS") == 0) {
+      desktopPREFS prefs;
+      int ret = desktop_get(peer.uid, &prefs);
+      char payload[256] = {0};
+      if (ret == ERR_SUCCESS)
+        ret = desktop_format(&prefs, payload, sizeof(payload));
+      if (ret == ERR_SUCCESS)
+        socket_reply_payload(client_fd, payload, strlen(payload));
+      else
+        socket_reply_error(client_fd, ret);
+    } else if (strncmp(buf, "DESKTOP_SET ", 12) == 0) {
+      char args[96];
+      printf_sn(args, sizeof(args), "%s", buf + 12);
+      char *value = strchr(args, ' ');
+      int ret = ERR_SYNTAX;
+      if (value) {
+        *value++ = '\0';
+        ret = desktop_set(peer.uid, args, value);
+      }
+      send(client_fd, (ret == ERR_SUCCESS) ? "OK" : "ERR",
+           (ret == ERR_SUCCESS) ? 2 : 3, MSG_NOSIGNAL);
+    } else if (strcmp(buf, "ELEVATE_SELF") == 0) {
+      struct rlimit rt_lim = {99ULL, 99ULL};
+      struct rlimit nice_lim = {40ULL, 40ULL};
+      struct rlimit mem_lim = {RLIM_INFINITY, RLIM_INFINITY};
+      if (peer.pid > 1 &&
+          prlimit(peer.pid, RLIMIT_RTPRIO, &rt_lim, NULL) == 0 &&
+          prlimit(peer.pid, RLIMIT_NICE, &nice_lim, NULL) == 0 &&
+          prlimit(peer.pid, RLIMIT_MEMLOCK, &mem_lim, NULL) == 0) {
+        send(client_fd, "OK", 2, MSG_NOSIGNAL);
+      } else {
+        socket_reply_error(client_fd, ERR_PERMISSION);
+      }
+    } else if (strncmp(buf, "RUNTIME_INFO", 12) == 0) {
       char info[512];
       printf_sn(info, sizeof(info),
-                "STATE=%s|OVERRIDE=%d|BPF_ACTIVE=%d|REFRESH_INTERVAL=%.1f|"
-                "MASK=%s|CAPS=%zu",
-                cfg.daemon_state, active_override, bpf_active ? 1 : 0,
-                cfg.refresh_interval, cfg.affinity_mask,
+              "STATE=%s|OVERRIDE=%d|BPF_ACTIVE=%d|DETECTION_ENGINE=%s|"
+              "DETECTION_REASON=%s|DETECTION_ERROR=%d|"
+              "REFRESH_INTERVAL=%.1f|MASK=%s|CAPS=%zu",
+              cfg.runtime_state, active_override,
+              detection_engine() == DETECTION_EBPF ? 1 : 0,
+              detection_engine_name(detection_engine()),
+              detection_reason_name(detection_reason()), detection_error(),
+              cfg.refresh_interval, cfg.affinity_mask,
                 (size_t)cfg.capabilities);
       socket_reply_payload(client_fd, info, strlen(info));
+    } else if (strcmp(buf, "GET_SWITCH_LATENCY") == 0) {
+      long long nanoseconds = 0;
+      int last_result = ERR_SUCCESS;
+      unsigned long long samples = 0;
+      int ret =
+          mode_latency_snapshot(&nanoseconds, &last_result, &samples);
+      if (ret != ERR_SUCCESS) {
+        socket_reply_error(client_fd, ret);
+      } else {
+        char payload[128];
+        printf_sn(payload, sizeof(payload),
+                  "ENABLED=%d|NS=%lld|SAMPLES=%llu|LAST=%d",
+                  mode_latency_active(), nanoseconds, samples, last_result);
+        socket_reply_payload(client_fd, payload, strlen(payload));
+      }
+    } else if (strncmp(buf, "DRY_RUN ", 8) == 0) {
+      char payload[IPC_RESPONSE_MAX] = {0};
+      int ret = socket_format_dry_run(buf + 8, payload, sizeof(payload));
+      if (ret == ERR_SUCCESS)
+        socket_reply_payload(client_fd, payload, strlen(payload));
+      else
+        socket_reply_error(client_fd, ret);
+    } else if (strncmp(buf, "PROFILE ", 8) == 0) {
+      const char *argument = buf + 8;
+      int ret = ERR_SYNTAX;
+      char payload[PROFILE_LIST_MAX] = {0};
+      if (strcmp(argument, "list") == 0) {
+        ret = profiles_list(payload, sizeof(payload));
+        if (ret == ERR_SUCCESS)
+          socket_reply_payload(client_fd, payload, strlen(payload));
+      } else if (strcmp(argument, "purge") == 0) {
+        ret = profiles_purge();
+      } else {
+        char operation[24] = {0};
+        char name[PROFILE_NAME_MAX] = {0};
+        const char *separator = strchr(argument, ' ');
+        if (separator) {
+          size_t operation_length = (size_t)(separator - argument);
+          if (operation_length >= sizeof(operation))
+            goto profile_dispatch_done;
+          memcpy(operation, argument, operation_length);
+          operation[operation_length] = '\0';
+          const char *name_argument = separator + 1;
+          if (!name_argument[0] || strchr(name_argument, ' ') ||
+              strlen(name_argument) >= sizeof(name))
+            goto profile_dispatch_done;
+          printf_sn(name, sizeof(name), "%s", name_argument);
+          if (strcmp(operation, "save") == 0) {
+            ret = profiles_save(name, 0);
+          } else if (strcmp(operation, "overwrite") == 0) {
+            ret = profiles_save(name, 1);
+          } else if (strcmp(operation, "delete") == 0) {
+            ret = profiles_delete(name);
+          } else if (strcmp(operation, "backup") == 0) {
+            ret = profiles_backup(name);
+          } else if (strcmp(operation, "load") == 0) {
+            profileDOCUMENT document;
+            ret = profiles_read(name, &document);
+            if (ret == ERR_SUCCESS) {
+              ret = socket_validate_profile_document(&document);
+              if (ret == ERR_SUCCESS &&
+                  socket_profile_requires_kernel(&document) &&
+                  ipc_polkit_authorize(peer.pid, peer.uid,
+                                       IPC_POLKIT_KERNEL, 0) !=
+                      ERR_SUCCESS)
+                ret = ERR_POLKIT;
+              if (ret == ERR_SUCCESS)
+                ret = socket_apply_profile_document(&document);
+            }
+          }
+        }
+      }
+profile_dispatch_done:
+      if (strcmp(argument, "list") != 0) {
+        send(client_fd, (ret == ERR_SUCCESS) ? "OK" : "ERR",
+             (ret == ERR_SUCCESS) ? 2 : 3, MSG_NOSIGNAL);
+      } else if (ret != ERR_SUCCESS) {
+        socket_reply_error(client_fd, ret);
+      }
+    } else if (strncmp(buf, "PROC_RULE ", 10) == 0) {
+      const char *argument = buf + 10;
+      int ret = ERR_SYNTAX;
+      char payload[PROFILE_LIST_MAX] = {0};
+      if (strcmp(argument, "list") == 0) {
+        ret = profiles_rule_list(payload, sizeof(payload));
+        if (ret == ERR_SUCCESS)
+          socket_reply_payload(client_fd, payload, strlen(payload));
+      } else {
+        char operation[16] = {0};
+        char process[PROFILE_PROCESS_MAX] = {0};
+        char route[16] = {0};
+        const char *first_space = strchr(argument, ' ');
+        if (first_space) {
+          size_t operation_length = (size_t)(first_space - argument);
+          if (operation_length < sizeof(operation)) {
+            memcpy(operation, argument, operation_length);
+            operation[operation_length] = '\0';
+            const char *process_argument = first_space + 1;
+            const char *second_space = strchr(process_argument, ' ');
+            if (second_space) {
+              size_t process_length =
+                  (size_t)(second_space - process_argument);
+              if (process_length && process_length < sizeof(process) &&
+                  strlen(second_space + 1) < sizeof(route)) {
+                memcpy(process, process_argument, process_length);
+                process[process_length] = '\0';
+                printf_sn(route, sizeof(route), "%s", second_space + 1);
+                if (!strchr(route, ' ') && strcmp(operation, "add") == 0)
+                  ret = profiles_rule_add(process, route);
+              }
+            } else if (process_argument[0] &&
+                       strlen(process_argument) < sizeof(process)) {
+              printf_sn(process, sizeof(process), "%s", process_argument);
+              if (strcmp(operation, "remove") == 0)
+                ret = profiles_rule_remove(process);
+            }
+          }
+        }
+      }
+      if (strcmp(argument, "list") != 0) {
+        if (ret == ERR_SUCCESS)
+          poll_now = 1;
+        send(client_fd, (ret == ERR_SUCCESS) ? "OK" : "ERR",
+             (ret == ERR_SUCCESS) ? 2 : 3, MSG_NOSIGNAL);
+      } else if (ret != ERR_SUCCESS) {
+        socket_reply_error(client_fd, ret);
+      }
+    } else if (strcmp(buf, "EMERGENCY OVERRIDE") == 0) {
+      profileDOCUMENT defaults;
+      profileDOCUMENT previous;
+      char previous_mode[32] = {0};
+      (void)mode(previous_mode, sizeof(previous_mode));
+      int ret = socket_emergency_defaults(&defaults);
+      if (ret == ERR_SUCCESS)
+        ret = profiles_snapshot(&previous, "emergency-rollback");
+      if (ret == ERR_SUCCESS &&
+          ipc_polkit_authorize(peer.pid, peer.uid, IPC_POLKIT_KERNEL, 0) ==
+              ERR_SUCCESS)
+        ret = socket_apply_profile_document(&defaults);
+      else if (ret == ERR_SUCCESS)
+        ret = ERR_POLKIT;
+      if (ret == ERR_SUCCESS) {
+        ret = cli_set_mode("frequency");
+        if (ret != ERR_SUCCESS) {
+          int rollback = socket_apply_profile_document(&previous);
+          if (previous_mode[0] &&
+              cli_set_mode(previous_mode) != ERR_SUCCESS)
+            rollback = ERR_UNCERTAIN;
+          if (rollback != ERR_SUCCESS)
+            ret = ERR_UNCERTAIN;
+        }
+      }
+      if (ret == ERR_SUCCESS)
+        ret = profiles_purge();
+      if (ret == ERR_SUCCESS)
+        ret = profiles_clear_active_rules();
+      send(client_fd, (ret == ERR_SUCCESS) ? "OK" : "ERR",
+           (ret == ERR_SUCCESS) ? 2 : 3, MSG_NOSIGNAL);
     } else if (strncmp(buf, "GET_CONFIG ", 11) == 0) {
       extern const char *config_get(const char *key);
       const char *val = config_get(buf + 11);
@@ -772,7 +1635,24 @@ void socket_handle(int server_fd) {
       send(client_fd, (ret == ERR_SUCCESS) ? "OK" : "ERR",
            (ret == ERR_SUCCESS) ? 2 : 3, MSG_NOSIGNAL);
     } else if (strncmp(buf, "SET_MODE ", 9) == 0) {
-      const char *val = buf + 9;
+      const char *raw_val = buf + 9;
+      char val[32];
+      int no_irq = 0;
+      const char *flag = strchr(raw_val, ' ');
+      if (flag) {
+        size_t vlen = (size_t)(flag - raw_val);
+        if (vlen == 0 || vlen >= sizeof(val) ||
+            strcmp(flag + 1, "--no-irq") != 0) {
+          send(client_fd, "ERR", 3, MSG_NOSIGNAL);
+          close(client_fd);
+          return;
+        }
+        memcpy(val, raw_val, vlen);
+        val[vlen] = '\0';
+        no_irq = 1;
+      } else {
+        printf_sn(val, sizeof(val), "%s", raw_val);
+      }
       int previous_override = active_override;
       char previous_mode[32] = {0};
       (void)mode(previous_mode, sizeof(previous_mode));
@@ -820,6 +1700,13 @@ void socket_handle(int server_fd) {
         active_override = previous_override;
         if (previous_mode[0])
           (void)cli_set_mode(previous_mode);
+      } else if (no_irq || (cfg.irq_enable && cfg.irq_gpu)) {
+        char effective_mode[32] = {0};
+        if (strcmp(val, "swap") == 0)
+          (void)mode(effective_mode, sizeof(effective_mode));
+        else
+          printf_sn(effective_mode, sizeof(effective_mode), "%s", val);
+        (void)irq_steer_gpu_for_mode(effective_mode, no_irq);
       }
       send(client_fd, (ret == ERR_SUCCESS) ? "OK" : "ERR",
            (ret == ERR_SUCCESS) ? 2 : 3, MSG_NOSIGNAL);
@@ -827,13 +1714,13 @@ void socket_handle(int server_fd) {
       int ret = socket_restore_defaults();
       send(client_fd, (ret == ERR_SUCCESS) ? "OK" : "ERR",
            (ret == ERR_SUCCESS) ? 2 : 3, MSG_NOSIGNAL);
-    } else if (strcmp(buf, "DAEMON_WAKE") == 0) {
+    } else if (strcmp(buf, "SERVICE_WAKE") == 0) {
       char previous_state[32];
       char previous_mode[32] = {0};
       int previous_override = active_override;
-      printf_sn(previous_state, sizeof(previous_state), "%s", cfg.daemon_state);
+      printf_sn(previous_state, sizeof(previous_state), "%s", cfg.runtime_state);
       (void)mode(previous_mode, sizeof(previous_mode));
-      int ret = config_update("DAEMON_STATE", "default");
+      int ret = config_update("RUNTIME_STATE", "default");
       if (ret != ERR_SUCCESS) {
         socket_reply_error(client_fd, ret);
         close(client_fd);
@@ -846,7 +1733,7 @@ void socket_handle(int server_fd) {
         active_override = previous_override;
         if (previous_mode[0])
           (void)cli_set_mode(previous_mode);
-        (void)config_update("DAEMON_STATE", previous_state);
+        (void)config_update("RUNTIME_STATE", previous_state);
         config_load(&cfg);
       }
       poll_now = 1;
@@ -865,14 +1752,9 @@ void socket_handle(int server_fd) {
         ret = config_update("EBPF_ENABLE", enable ? "1" : "0");
       if (ret == ERR_SUCCESS) {
         config_load(&cfg);
-        if (enable && !bpf_active) {
-          bpf_active = bpf_init();
-          if (!bpf_active)
-            ret = ERR_LOAD;
-        } else if (!enable && bpf_active) {
-          bpf_cleanup();
-          bpf_active = false;
-        }
+        (void)detection_reconcile(enable, 1);
+        polling_hysteresis_pending_reset();
+        poll_now = 1;
       }
       if (ret != ERR_SUCCESS) {
         (void)config_update("DETECTION_LEVEL", old_level_value);
@@ -1042,8 +1924,46 @@ void socket_handle(int server_fd) {
                                                    : ERR_INVALID_ARGS;
       send(client_fd, (ret == ERR_SUCCESS) ? "OK" : "ERR",
            (ret == ERR_SUCCESS) ? 2 : 3, MSG_NOSIGNAL);
-    } else if (strncmp(buf, "SET_DAEMON ", 11) == 0) {
-      char *val = buf + 11;
+    } else if (strncmp(buf, "SET_DYNAMIC_EPP ", 16) == 0) {
+      int enable = -1;
+      int ret = ERR_SYNTAX;
+      if (ipc_decode_bool(buf + 16, &enable)) {
+        cppcTRANSACTION transaction;
+        ret = cppc_dynamic_epp(enable, &transaction);
+        if (ret == ERR_SUCCESS) {
+          if (config_update("DYNAMIC_EPP", enable ? "1" : "0") ==
+              ERR_SUCCESS) {
+            cppc_transaction_clear(&transaction);
+            config_load(&cfg);
+          } else {
+            int rollback = cppc_rollback(&transaction);
+            ret = rollback == ERR_SUCCESS ? ERR_IO : ERR_UNCERTAIN;
+          }
+        }
+      }
+      send(client_fd, (ret == ERR_SUCCESS) ? "OK" : "ERR",
+           (ret == ERR_SUCCESS) ? 2 : 3, MSG_NOSIGNAL);
+    } else if (strncmp(buf, "SET_FLOOR_FREQ ", 15) == 0) {
+      char args[96];
+      printf_sn(args, sizeof(args), "%s", buf + 15);
+      char *khz_text = strchr(args, ' ');
+      int ret = ERR_SYNTAX;
+      if (khz_text) {
+        *khz_text++ = '\0';
+        char *end = NULL;
+        errno = 0;
+        long khz = strtol(khz_text, &end, 10);
+        if (end != khz_text && *end == '\0' && errno != ERANGE) {
+          cppcTRANSACTION transaction;
+          ret = cppc_floor_frequency(args, khz, &transaction);
+          if (ret == ERR_SUCCESS)
+            cppc_transaction_clear(&transaction);
+        }
+      }
+      send(client_fd, (ret == ERR_SUCCESS) ? "OK" : "ERR",
+           (ret == ERR_SUCCESS) ? 2 : 3, MSG_NOSIGNAL);
+    } else if (strncmp(buf, "SET_RUNTIME ", 12) == 0) {
+      char *val = buf + 12;
       if (strcmp(val, "manual") == 0 || strcmp(val, "auto") == 0 ||
           strcmp(val, "default") == 0) {
         char previous_mode[32] = {0};
@@ -1062,14 +1982,14 @@ void socket_handle(int server_fd) {
             return;
           }
         }
-        if (config_update("DAEMON_STATE", val) != ERR_SUCCESS) {
+        if (config_update("RUNTIME_STATE", val) != ERR_SUCCESS) {
           if (previous_mode[0])
             (void)cli_set_mode(previous_mode);
           socket_reply_error(client_fd, ERR_IO);
           close(client_fd);
           return;
         }
-        printf_sn(cfg.daemon_state, sizeof(cfg.daemon_state), "%s", val);
+        printf_sn(cfg.runtime_state, sizeof(cfg.runtime_state), "%s", val);
 
         if (active_override != 0 &&
             (strcmp(val, "auto") == 0 || strcmp(val, "default") == 0))
@@ -1085,7 +2005,161 @@ void socket_handle(int server_fd) {
       if (v) {
         *v = '\0';
         v++;
-        int old_bpf = cfg.ebpf_enable;
+        if ((strcmp(kv, "HYST_UP_THRESH") == 0 &&
+             atoi(v) <= cfg.hyst_down_thresh) ||
+            (strcmp(kv, "HYST_DOWN_THRESH") == 0 &&
+             atoi(v) >= cfg.hyst_up_thresh)) {
+          socket_reply_error(client_fd, ERR_CONF);
+          close(client_fd);
+          return;
+        }
+        if (strcmp(kv, "NET_KEEPALIVE_ENABLED") == 0) {
+          int enable = 0;
+          int result = ipc_decode_bool(v, &enable)
+                           ? socket_apply_network_keepalive(enable)
+                           : ERR_SYNTAX;
+          if (result == ERR_SUCCESS)
+            config_load(&cfg);
+          send(client_fd, (result == ERR_SUCCESS) ? "OK" : "ERR",
+               (result == ERR_SUCCESS) ? 2 : 3, MSG_NOSIGNAL);
+          close(client_fd);
+          return;
+        }
+        const char *direct_network_key = network_key_for_config(kv);
+        if (direct_network_key) {
+          int result =
+              socket_apply_network_setting(direct_network_key, v);
+          if (result == ERR_SUCCESS)
+            config_load(&cfg);
+          send(client_fd, (result == ERR_SUCCESS) ? "OK" : "ERR",
+               (result == ERR_SUCCESS) ? 2 : 3, MSG_NOSIGNAL);
+          close(client_fd);
+          return;
+        }
+        if (strcmp(kv, "NET_PRESET") == 0) {
+          int result = socket_apply_network_preset(v);
+          if (result == ERR_SUCCESS) {
+            config_load(&cfg);
+            poll_now = 1;
+          }
+          send(client_fd, (result == ERR_SUCCESS) ? "OK" : "ERR",
+               (result == ERR_SUCCESS) ? 2 : 3, MSG_NOSIGNAL);
+          close(client_fd);
+          return;
+        }
+        if (strcmp(kv, "DYNAMIC_EPP") == 0) {
+          int enable = 0;
+          cppcTRANSACTION transaction;
+          int result = ipc_decode_bool(v, &enable)
+                           ? cppc_dynamic_epp(enable, &transaction)
+                           : ERR_SYNTAX;
+          if (result == ERR_SUCCESS) {
+            result = config_update("DYNAMIC_EPP", enable ? "1" : "0");
+            if (result != ERR_SUCCESS)
+              result = cppc_rollback(&transaction) == ERR_SUCCESS
+                           ? ERR_IO
+                           : ERR_UNCERTAIN;
+            else
+              config_load(&cfg);
+          }
+          send(client_fd, (result == ERR_SUCCESS) ? "OK" : "ERR",
+               (result == ERR_SUCCESS) ? 2 : 3, MSG_NOSIGNAL);
+          close(client_fd);
+          return;
+        }
+        if (strcmp(kv, "PCIE_ASPM") == 0) {
+          char previous[32] = {0};
+          int result = scheduler_get_aspm(previous, sizeof(previous));
+          if (result == ERR_SUCCESS)
+            result = scheduler_set_aspm(v);
+          if (result == ERR_SUCCESS) {
+            result = config_update("PCIE_ASPM", v);
+            if (result != ERR_SUCCESS) {
+              int rollback = scheduler_set_aspm(previous);
+              result = rollback == ERR_SUCCESS ? ERR_IO : ERR_UNCERTAIN;
+            } else {
+              config_load(&cfg);
+            }
+          }
+          send(client_fd, (result == ERR_SUCCESS) ? "OK" : "ERR",
+               (result == ERR_SUCCESS) ? 2 : 3, MSG_NOSIGNAL);
+          close(client_fd);
+          return;
+        }
+        if (strcmp(kv, "DMA_LATENCY_GUARD") == 0) {
+          int enable = 0;
+          int previous = scheduler_dma_latency_active();
+          int result = ipc_decode_bool(v, &enable)
+                           ? scheduler_dma_latency(enable)
+                           : ERR_SYNTAX;
+          if (result == ERR_SUCCESS) {
+            result = config_update("DMA_LATENCY_GUARD", enable ? "1" : "0");
+            if (result != ERR_SUCCESS) {
+              int rollback = scheduler_dma_latency(previous);
+              result = rollback == ERR_SUCCESS ? ERR_IO : ERR_UNCERTAIN;
+            } else {
+              config_load(&cfg);
+            }
+          }
+          send(client_fd, (result == ERR_SUCCESS) ? "OK" : "ERR",
+               (result == ERR_SUCCESS) ? 2 : 3, MSG_NOSIGNAL);
+          close(client_fd);
+          return;
+        }
+        if (strcmp(kv, "ADVANCED_CONFIG_ENABLE") == 0) {
+          int enable = 0;
+          if (!ipc_decode_bool(v, &enable)) {
+            socket_reply_error(client_fd, ERR_SYNTAX);
+            close(client_fd);
+            return;
+          }
+          if (!enable) {
+            static const char *const k_reset_keys[] = {
+                "ADVANCED_CONFIG_ENABLE", "IRQ_ENABLE", "IRQ_GPU",
+                "IRQ_NVME", "IRQ_USB", "IRQ_NIC", "IRQ_AUDIO",
+                "AFFINITY_LEVEL"};
+            const int prev_vals[8] = {
+                cfg.advanced_config_enable, cfg.irq_enable,
+                cfg.irq_gpu,                cfg.irq_nvme,
+                cfg.irq_usb,                cfg.irq_nic,
+                cfg.irq_audio,              cfg.affinity_level};
+            const size_t reset_count =
+                sizeof(k_reset_keys) / sizeof(k_reset_keys[0]);
+            char old_vals[8][32];
+            int prev_irq_enable = cfg.irq_enable;
+            for (size_t i = 0; i < reset_count; i++)
+              printf_sn(old_vals[i], sizeof(old_vals[i]), "%d", prev_vals[i]);
+            size_t updated = 0;
+            for (; updated < reset_count; updated++) {
+              update_rc = config_update(k_reset_keys[updated], "0");
+              if (update_rc != ERR_SUCCESS)
+                break;
+            }
+            if (updated < reset_count) {
+              for (size_t i = updated; i-- > 0;)
+                (void)config_update(k_reset_keys[i], old_vals[i]);
+              config_load(&cfg);
+              socket_reply_error(client_fd, update_rc);
+              close(client_fd);
+              return;
+            }
+            config_load(&cfg);
+            if (prev_irq_enable) {
+              extern int cli_irq_reset(int argc, char *argv[]);
+              int irq_rc = cli_irq_reset(0, NULL);
+              if (irq_rc != ERR_SUCCESS)
+                journal_warn(irq_rc, "IRQ teardown on Advanced Options disable");
+            }
+            poll_now = 1;
+            if (cfg.debug_enable) {
+              journal_debug("Configuration Update: ADVANCED_CONFIG_ENABLE = 0 "
+                            "(IRQ vectors disabled, AFFINITY_LEVEL = 0)");
+            }
+            send(client_fd, "OK", 2, MSG_NOSIGNAL);
+            close(client_fd);
+            return;
+          }
+        }
         update_rc = config_update(kv, v);
         if (update_rc != ERR_SUCCESS) {
           socket_reply_error(client_fd, update_rc);
@@ -1096,31 +2170,20 @@ void socket_handle(int server_fd) {
         if (strcmp(kv, "IRQ_WATCH") == 0)
           poll_now = 1;
         if (strcmp(kv, "EBPF_ENABLE") == 0) {
-          if (cfg.ebpf_enable && !bpf_active) {
-            bpf_active = bpf_init();
-            if (!bpf_active) {
-              char old_value[8];
-              printf_sn(old_value, sizeof(old_value), "%d", old_bpf);
-              (void)config_update(kv, old_value);
-              config_load(&cfg);
-              socket_reply_error(client_fd, ERR_LOAD);
-              close(client_fd);
-              return;
-            }
-          } else if (!cfg.ebpf_enable && bpf_active) {
-            bpf_cleanup();
-            bpf_active = false;
-          }
-        } else if (strcmp(kv, "DAEMON_STATE") == 0) {
+          (void)detection_reconcile(cfg.ebpf_enable, cfg.ebpf_enable != 0);
+          poll_now = 1;
+        } else if (strcmp(kv, "RUNTIME_STATE") == 0) {
           if (active_override != 0 &&
               (strcmp(v, "auto") == 0 || strcmp(v, "default") == 0)) {
             active_override = 0;
           }
         }
         if (strcmp(kv, "FALLBACK_PROFILE") == 0 ||
-            strcmp(kv, "DAEMON_STATE") == 0 ||
+            strcmp(kv, "RUNTIME_STATE") == 0 ||
             strcmp(kv, "LOAD_THRESHOLD") == 0 ||
-            strcmp(kv, "DETECTION_LEVEL") == 0) {
+            strcmp(kv, "DETECTION_LEVEL") == 0 ||
+            strncmp(kv, "HYST_", 5) == 0) {
+          polling_hysteresis_pending_reset();
           poll_now = 1;
         }
         if (cfg.debug_enable) {
@@ -1155,11 +2218,17 @@ void socket_handle(int server_fd) {
       }
       send(client_fd, (ret == ERR_SUCCESS) ? "OK" : "ERR",
            (ret == ERR_SUCCESS) ? 2 : 3, MSG_NOSIGNAL);
-    } else if (strncmp(buf, "DAEMON_DISABLE", 14) == 0) {
+    } else if (strncmp(buf, "SERVICE_DISABLE", 15) == 0) {
       active_keep = 0;
       send(client_fd, "OK", 2, MSG_NOSIGNAL);
     } else if (strncmp(buf, "CONFIG_SYNC", 11) == 0) {
-      config_load(&cfg);
+      if (ipc_polkit_authorize(peer.pid, peer.uid, IPC_POLKIT_KERNEL, 0) !=
+          ERR_SUCCESS) {
+        socket_reply_error(client_fd, ERR_POLKIT);
+        close(client_fd);
+        return;
+      }
+      reload_flag = 1;
       send(client_fd, "OK", 2, MSG_NOSIGNAL);
     } else if (strncmp(buf, "GAMES_LIST", 10) == 0) {
       char list_buf[4096] = {0};
@@ -1181,6 +2250,16 @@ void socket_handle(int server_fd) {
            (ret == ERR_SUCCESS) ? 2 : 3, MSG_NOSIGNAL);
     } else if (strncmp(buf, "ADVANCED_GET ", 13) == 0) {
       const char *key = buf + 13;
+      if (strncmp(key, "net.", 4) == 0) {
+        char value[256] = {0};
+        int ret = network_read(key, value, sizeof(value));
+        if (ret == ERR_SUCCESS)
+          socket_reply_payload(client_fd, value, strlen(value));
+        else
+          socket_reply_error(client_fd, ret);
+        close(client_fd);
+        return;
+      }
       char path[256] = {0};
       char val[128] = {0};
       int ret = -1;
@@ -1207,21 +2286,8 @@ void socket_handle(int server_fd) {
         printf_sn(path, 256, "/proc/sys/kernel/split_lock_mitigate");
       else if (strcmp(key, "kernel.nmi_watchdog") == 0)
         printf_sn(path, 256, "/proc/sys/kernel/nmi_watchdog");
-      else if (strcmp(key, "net.core.default_qdisc") == 0)
-        printf_sn(path, 256, "/proc/sys/net/core/default_qdisc");
-      else if (strcmp(key, "net.ipv4.tcp_fastopen") == 0)
-        printf_sn(path, 256, "/proc/sys/net/ipv4/tcp_fastopen");
-      else if (strcmp(key, "net.ipv4.conf.all.rp_filter") == 0)
-        printf_sn(path, 256, "/proc/sys/net/ipv4/conf/all/rp_filter");
-      else if (strcmp(key, "net.ipv4.conf.all.accept_source_route") == 0)
-        printf_sn(path, 256, "/proc/sys/net/ipv4/conf/all/accept_source_route");
       else if (strcmp(key, "target_thp_mode") == 0)
         printf_sn(path, 256, "/sys/kernel/mm/transparent_hugepage/enabled");
-      else if (strcmp(key, "net.ipv4.tcp_congestion_control") == 0)
-        printf_sn(path, 256, "/proc/sys/net/ipv4/tcp_congestion_control");
-      else if (strcmp(key, "net.ipv4.tcp_available_congestion_control") == 0)
-        printf_sn(path, 256,
-                  "/proc/sys/net/ipv4/tcp_available_congestion_control");
       else if (strcmp(key, "pcie.aspm_policy") == 0)
         printf_sn(path, 256, "/sys/module/pcie_aspm/parameters/policy");
 
@@ -1240,15 +2306,24 @@ void socket_handle(int server_fd) {
       if (val) {
         *val = '\0';
         val++;
+        if (network_is_key(key)) {
+          ret = socket_apply_network_setting(key, val);
+          if (ret == ERR_SUCCESS)
+            config_load(&cfg);
+          goto advanced_done;
+        }
         char path[256] = {0};
         char previous[256] = {0};
         char previous_secondary[256] = {0};
         const char *secondary_path = NULL;
-        DaemonConfig previous_cfg = cfg;
+        RuntimeConfig previous_cfg = cfg;
+        int is_bore_key = 0;
+        int bore_bypassed = 0;
 
         if (strcmp(key, "kernel.sched_bore") == 0) {
           printf_sn(path, 256, "/proc/sys/kernel/sched_bore");
           cfg.sched_bore = atoi(val);
+          is_bore_key = 1;
         } else if (strcmp(key, "kernel.sched_burst_penalty_offset") == 0 ||
                    strcmp(key, "kernel.sched_bit_shift") == 0) {
           if (access("/proc/sys/kernel/sched_burst_penalty_offset", F_OK) == 0)
@@ -1256,6 +2331,7 @@ void socket_handle(int server_fd) {
           else
             printf_sn(path, 256, "/proc/sys/kernel/sched_bit_shift");
           cfg.sched_bit_shift = atoi(val);
+          is_bore_key = 1;
         } else if (strcmp(key, "kernel.sched_burst_inherit_type") == 0 ||
                    strcmp(key, "kernel.sched_burst_fork_at_init") == 0) {
           if (access("/proc/sys/kernel/sched_burst_inherit_type", F_OK) == 0)
@@ -1263,9 +2339,11 @@ void socket_handle(int server_fd) {
           else
             printf_sn(path, 256, "/proc/sys/kernel/sched_burst_fork_at_init");
           cfg.sched_burst_fork = atoi(val);
+          is_bore_key = 1;
         } else if (strcmp(key, "kernel.sched_cfs_bandwidth_slice_us") == 0) {
           printf_sn(path, 256, "/proc/sys/kernel/sched_cfs_bandwidth_slice_us");
           cfg.sched_slice_us = atoi(val);
+          is_bore_key = 1;
         } else if (strcmp(key, "vm.max_map_count") == 0) {
           printf_sn(path, 256, "/proc/sys/vm/max_map_count");
           cfg.vm_max_map = atoi(val);
@@ -1275,44 +2353,32 @@ void socket_handle(int server_fd) {
         } else if (strcmp(key, "kernel.nmi_watchdog") == 0) {
           printf_sn(path, 256, "/proc/sys/kernel/nmi_watchdog");
           cfg.nmi_watchdog = atoi(val);
-        } else if (strcmp(key, "net.core.default_qdisc") == 0) {
-          printf_sn(path, 256, "/proc/sys/net/core/default_qdisc");
-          printf_sn(cfg.net_qdisc, 31, "%s", val);
-        } else if (strcmp(key, "net.ipv4.tcp_fastopen") == 0) {
-          printf_sn(path, 256, "/proc/sys/net/ipv4/tcp_fastopen");
-          cfg.net_fastopen = atoi(val);
-        } else if (strcmp(key, "net.ipv4.conf.all.rp_filter") == 0) {
-          printf_sn(path, 256, "/proc/sys/net/ipv4/conf/all/rp_filter");
-          cfg.net_rp_filter = atoi(val);
-        } else if (strcmp(key, "net.ipv4.conf.all.accept_source_route") == 0) {
-          printf_sn(path, 256,
-                    "/proc/sys/net/ipv4/conf/all/accept_source_route");
-          cfg.net_source_route = atoi(val);
         } else if (strcmp(key, "target_thp_mode") == 0) {
           printf_sn(path, 256, "/sys/kernel/mm/transparent_hugepage/enabled");
           printf_sn(cfg.thp_mode, 15, "%s", val);
         }
 
         if (path[0]) {
-          if (sysctl_read(path, previous, sizeof(previous)) != 0)
-            goto advanced_done;
-          if (strcmp(key, "target_thp_mode") == 0)
-            printf_sn(previous, sizeof(previous), "%s", previous_cfg.thp_mode);
-          if (strcmp(key, "net.ipv4.conf.all.rp_filter") == 0)
-            secondary_path = "/proc/sys/net/ipv4/conf/default/rp_filter";
-          else if (strcmp(key,
-                          "net.ipv4.conf.all.accept_source_route") == 0)
-            secondary_path =
-                "/proc/sys/net/ipv4/conf/default/accept_source_route";
-          if (secondary_path &&
-              sysctl_read(secondary_path, previous_secondary,
-                          sizeof(previous_secondary)) != 0)
-            goto advanced_done;
-          ret = sysctl_write(path, val);
-          if (ret == 0 && secondary_path)
-            ret = sysctl_write(secondary_path, val);
+          if (is_bore_key && status_sched_ext_bypass_bore()) {
+            /* Preserve user's saved BORE config without writing fair-class
+             * sysctls while full-switch sched_ext is active. */
+            bore_bypassed = 1;
+            ret = 0;
+          } else {
+            if (sysctl_read(path, previous, sizeof(previous)) != 0)
+              goto advanced_done;
+            if (strcmp(key, "target_thp_mode") == 0)
+              printf_sn(previous, sizeof(previous), "%s", previous_cfg.thp_mode);
+            if (secondary_path &&
+                sysctl_read(secondary_path, previous_secondary,
+                            sizeof(previous_secondary)) != 0)
+              goto advanced_done;
+            ret = sysctl_write(path, val);
+            if (ret == 0 && secondary_path)
+              ret = sysctl_write(secondary_path, val);
+          }
           if (ret == 0) {
-            /* Persist change to daemon.conf */
+            /* Persist change to runtime.conf */
             char ckey[64] = {0};
             if (strcmp(key, "kernel.sched_bore") == 0)
               printf_sn(ckey, sizeof(ckey), "SCHED_BORE");
@@ -1330,14 +2396,6 @@ void socket_handle(int server_fd) {
               printf_sn(ckey, sizeof(ckey), "SPLIT_LOCK_DETECT");
             else if (strcmp(key, "kernel.nmi_watchdog") == 0)
               printf_sn(ckey, sizeof(ckey), "NMI_WATCHDOG");
-            else if (strcmp(key, "net.core.default_qdisc") == 0)
-              printf_sn(ckey, sizeof(ckey), "NET_QDISC");
-            else if (strcmp(key, "net.ipv4.tcp_fastopen") == 0)
-              printf_sn(ckey, sizeof(ckey), "NET_FASTOPEN");
-            else if (strcmp(key, "net.ipv4.conf.all.rp_filter") == 0)
-              printf_sn(ckey, sizeof(ckey), "NET_RP_FILTER");
-            else if (strcmp(key, "net.ipv4.conf.all.accept_source_route") == 0)
-              printf_sn(ckey, sizeof(ckey), "NET_SOURCE_ROUTE");
             else if (strcmp(key, "target_thp_mode") == 0)
               printf_sn(ckey, sizeof(ckey), "THP_MODE");
 
@@ -1346,7 +2404,7 @@ void socket_handle(int server_fd) {
         }
         if (ret != 0) {
           cfg = previous_cfg;
-          if (path[0]) {
+          if (path[0] && !bore_bypassed) {
             (void)sysctl_write(path, previous);
             if (secondary_path)
               (void)sysctl_write(secondary_path, previous_secondary);
@@ -1357,7 +2415,24 @@ advanced_done:
       send(client_fd, (ret == 0) ? "OK" : "ERR", (ret == 0) ? 2 : 3,
            MSG_NOSIGNAL);
     } else if (strcmp(buf, "NETWORKING_APPLY") == 0) {
-      int ret = socket_apply_networking();
+      int ret = socket_apply_network_preset("stock");
+      if (ret == ERR_SUCCESS)
+        config_load(&cfg);
+      send(client_fd, (ret == ERR_SUCCESS) ? "OK" : "ERR",
+           (ret == ERR_SUCCESS) ? 2 : 3, MSG_NOSIGNAL);
+    } else if (strncmp(buf, "NET_APPLY_PRESET ", 17) == 0) {
+      int ret = socket_apply_network_preset(buf + 17);
+      if (ret == ERR_SUCCESS)
+        config_load(&cfg);
+      send(client_fd, (ret == ERR_SUCCESS) ? "OK" : "ERR",
+           (ret == ERR_SUCCESS) ? 2 : 3, MSG_NOSIGNAL);
+    } else if (strncmp(buf, "NET_KEEPALIVE ", 14) == 0) {
+      int enable = -1;
+      int ret = ipc_decode_bool(buf + 14, &enable)
+                    ? socket_apply_network_keepalive(enable)
+                    : ERR_SYNTAX;
+      if (ret == ERR_SUCCESS)
+        config_load(&cfg);
       send(client_fd, (ret == ERR_SUCCESS) ? "OK" : "ERR",
            (ret == ERR_SUCCESS) ? 2 : 3, MSG_NOSIGNAL);
     } else if (strncmp(buf, "SCHEDULER ", 10) == 0) {
@@ -1365,6 +2440,54 @@ advanced_done:
       int ret = scheduler_set(strcmp(buf + 10, "gaming") == 0
                                   ? SCHED_GAMING
                                   : SCHED_BALANCED);
+      send(client_fd, (ret == ERR_SUCCESS) ? "OK" : "ERR",
+           (ret == ERR_SUCCESS) ? 2 : 3, MSG_NOSIGNAL);
+    } else if (strncmp(buf, "SET_ASPM ", 9) == 0) {
+      char previous[32] = {0};
+      int ret = scheduler_get_aspm(previous, sizeof(previous));
+      if (ret == ERR_SUCCESS)
+        ret = scheduler_set_aspm(buf + 9);
+      if (ret == ERR_SUCCESS) {
+        if (config_update("PCIE_ASPM", buf + 9) == ERR_SUCCESS) {
+          config_load(&cfg);
+        } else {
+          ret = scheduler_set_aspm(previous);
+          if (ret == ERR_SUCCESS)
+            ret = ERR_IO;
+          else
+            ret = ERR_UNCERTAIN;
+        }
+      }
+      send(client_fd, (ret == ERR_SUCCESS) ? "OK" : "ERR",
+           (ret == ERR_SUCCESS) ? 2 : 3, MSG_NOSIGNAL);
+    } else if (strncmp(buf, "SET_DMA_LATENCY ", 16) == 0) {
+      int enable = -1;
+      int ret = ipc_decode_bool(buf + 16, &enable)
+                    ? scheduler_dma_latency(enable)
+                    : ERR_SYNTAX;
+      if (ret == ERR_SUCCESS) {
+        if (config_update("DMA_LATENCY_GUARD", enable ? "1" : "0") ==
+            ERR_SUCCESS) {
+          config_load(&cfg);
+        } else {
+          int rollback = scheduler_dma_latency(!enable);
+          ret = rollback == ERR_SUCCESS ? ERR_IO : ERR_UNCERTAIN;
+        }
+      }
+      send(client_fd, (ret == ERR_SUCCESS) ? "OK" : "ERR",
+           (ret == ERR_SUCCESS) ? 2 : 3, MSG_NOSIGNAL);
+    } else if (strncmp(buf, "UNIT_BOOT_ENABLE ", 17) == 0) {
+      int enable = -1;
+      int ret = ipc_decode_bool(buf + 17, &enable)
+                    ? unit_boot_enable(enable)
+                    : ERR_SYNTAX;
+      send(client_fd, (ret == ERR_SUCCESS) ? "OK" : "ERR",
+           (ret == ERR_SUCCESS) ? 2 : 3, MSG_NOSIGNAL);
+    } else if (strncmp(buf, "SET_LATENCY_TIMER ", 18) == 0) {
+      int enable = -1;
+      int ret = ipc_decode_bool(buf + 18, &enable)
+                    ? mode_latency_timer(enable)
+                    : ERR_SYNTAX;
       send(client_fd, (ret == ERR_SUCCESS) ? "OK" : "ERR",
            (ret == ERR_SUCCESS) ? 2 : 3, MSG_NOSIGNAL);
     } else if (strncmp(buf, "IRQ_STATUS", 10) == 0) {
@@ -1399,11 +2522,12 @@ advanced_done:
       char resp[256] = {0};
       printf_sn(resp, sizeof(resp),
                 "WMI=%d|PPT=%d,%.1f,%d|TDC=%d,%.1f,%d|EDC=%d,%.1f,%d|"
-                "MEM=%d,%d",
+                "MEM=%d,%d|THROTTLED=%d",
                 wmi_on, aod.has_ppt, aod.ppt_val_w,
                 (int)(aod.ppt_lim_w + 0.5), aod.has_tdc, aod.tdc_val_a,
                 (int)(aod.tdc_lim_a + 0.5), aod.has_edc,
-                aod.edc_val_a, (int)(aod.edc_lim_a + 0.5), mem_ok, mem_v);
+                aod.edc_val_a, (int)(aod.edc_lim_a + 0.5), mem_ok, mem_v,
+                aod.cpu_throttled);
       socket_reply_payload(client_fd, resp, strlen(resp));
     } else if (strncmp(buf, "AOD_INFO", 8) == 0) {
       /* Always probe *_min and *_max fresh from sysfs rather than serving
@@ -1512,7 +2636,9 @@ advanced_done:
 }
 
 void socket_broadcast_status(void) {
-  char snap[1024] = {0};
+  if (!server_has_subscribers())
+    return;
+  char snap[1536] = {0};
   sock_format_status(snap, sizeof(snap));
   server_broadcast_event(snap);
 }

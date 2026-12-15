@@ -12,7 +12,7 @@
 extern "C" {
 #endif
 
-#define CARD_MAX_BUILTINS 25
+#define CARD_MAX_BUILTINS 28
 #define CARD_MAX_DROPINS 64
 #define CARD_MAX_VALUES 32
 #define CARD_MAX_OPTIONS 12
@@ -25,7 +25,7 @@ typedef enum {
   CARD_PAGE_CPU,
   CARD_PAGE_GPU,
   CARD_PAGE_THREAD,
-  CARD_PAGE_DAEMON,
+  CARD_PAGE_SERVICE,
   CARD_PAGE_PROFILE,
   CARD_PAGE_ADVANCED,
   CARD_PAGE_DEVELOPER,
@@ -141,6 +141,9 @@ int cards_populate(const cardSPEC *card, modelSTATE *model,
                        size_t *value_count);
 int cards_apply_item(const cardSPEC *card, const cardITEM *item,
                          modelSTATE *model, const char *value, int confirmed);
+/* Returns 1 when an item should render in a card's 3-column pill grid rather
+ * than as a full-width form row (shared across GTK4 and Qt6 frontends). */
+int cards_item_is_pill(const cardSPEC *card, const cardITEM *item);
 
 const cardSPEC *card_switcher_spec(void);
 const cardSPEC *card_gpu_spec(void);
@@ -165,7 +168,10 @@ const cardSPEC *card_cppcheck_spec(void);
 const cardSPEC *card_logger_spec(void);
 const cardSPEC *card_games_spec(void);
 const cardSPEC *card_manager_spec(void);
+const cardSPEC *card_policy_spec(void);
 const cardSPEC *card_interface_spec(void);
+const cardSPEC *card_layout_spec(void);
+const cardSPEC *card_launcher_spec(void);
 const cardSPEC *card_options_spec(void);
 
 #ifdef __cplusplus

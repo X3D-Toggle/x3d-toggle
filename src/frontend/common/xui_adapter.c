@@ -6,7 +6,10 @@
 
 XuiStyle xui_adapter_style(void) {
   if (getenv("X3D_XUI_HTML")) {
-    return (XuiStyle){HTML_CYAN, HTML_RESET, "<br>"};
+    return (XuiStyle){HTML_CYAN, HTML_YELLOW, "", HTML_RESET, "<br>"};
   }
-  return (XuiStyle){COLOR_CYAN, COLOR_RESET, ""};
+  if (!xui_use_color()) {
+    return (XuiStyle){"", "", "", "", ""};
+  }
+  return (XuiStyle){COLOR_CYAN, COLOR_YELLOW, COLOR_DIM, COLOR_RESET, ""};
 }

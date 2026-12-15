@@ -82,7 +82,7 @@ static int loader_parse_int(const char *value, int *out) {
 
 static int loader_parse_page(const char *value, cardPAGE *page) {
   static const char *const names[CARD_PAGE_COUNT] = {
-      "dashboard", "cpu",     "gpu",       "thread", "daemon",
+      "dashboard", "cpu",     "gpu",       "thread", "service",
       "profile",   "advanced", "developer", "extras"};
   for (int i = 0; i < CARD_PAGE_COUNT; i++) {
     if (strcmp(value, names[i]) == 0) {
@@ -173,6 +173,8 @@ static uint64_t loader_capability(const char *name) {
     return CAP_PCIE_ASPM;
   if (strcmp(name, "CAP_CPU_DMA_LAT") == 0)
     return CAP_CPU_DMA_LAT;
+  if (strcmp(name, "CAP_QT") == 0)
+    return CAP_QT;
   return 0;
 }
 
@@ -233,6 +235,44 @@ static int loader_path_allowed(const char *path) {
          strncmp(path, "/sys/devices/", 13) == 0;
 }
 
+static int loader_command_allowed(const IpcCommandSpec *spec, int mutation) {
+  if (!spec)
+    return 0;
+  static const char *const read_commands[] = {
+      "PING", "MODE", "STATUS", "GET_CONFIG", "GET_TOPOLOGY",
+      "POLICY_STATUS", "FLOOR_FREQ_STATUS", "DESKTOP_STATUS",
+      "PREFCORE_RANKS", "GAMES_LIST", "ADVANCED_GET", "IRQ_STATUS",
+      "AOD_LIVE", "AOD_INFO", "LIVE_SNAPSHOT", "GET_SWITCH_LATENCY"};
+  static const char *const mutation_commands[] = {
+      "SET_CONFIG", "SET_MODE", "SET_AFFINITY_CONFIG", "SET_CPPC",
+      "SET_BOOST", "SET_PARK", "SET_UNPARK", "SET_TDP", "SET_EPP_CCD",
+      "SET_EPP", "SET_PSTATE", "SET_GOVERNOR", "SET_PREFCORE",
+      "SET_DYNAMIC_EPP", "SET_FLOOR_FREQ", "SET_RUNTIME", "DETECTION_SET",
+      "ADVANCED_SET", "SCHEDULER", "IRQ_BIND", "IRQ_RESET", "IRQ_UDEV",
+      "NETWORKING_APPLY", "NET_APPLY_PRESET", "SET_ASPM", "SET_DMA_LATENCY",
+      "SET_LATENCY_TIMER", "AOD_APPLY", "AOD_SET_SMT"};
+  static const char *const backend_mutations[] = {"DESKTOP_SET",
+                                                  "NET_KEEPALIVE"};
+  if (mutation) {
+    for (size_t index = 0;
+         index < sizeof(backend_mutations) / sizeof(backend_mutations[0]);
+         index++)
+      if (strcmp(spec->name, backend_mutations[index]) == 0)
+        return 1;
+  }
+  const char *const *commands =
+      mutation ? mutation_commands : read_commands;
+  size_t count = mutation
+                     ? sizeof(mutation_commands) /
+                           sizeof(mutation_commands[0])
+                     : sizeof(read_commands) /
+                           sizeof(read_commands[0]);
+  for (size_t index = 0; index < count; index++)
+    if (strcmp(spec->name, commands[index]) == 0)
+      return 1;
+  return 0;
+}
+
 static int loader_expand_validate_command(const char *template,
                                           const char *value, int mutation) {
   if (!template || !template[0] || strlen(template) >= 384)
@@ -265,6 +305,8 @@ static int loader_expand_validate_command(const char *template,
   const IpcCommandSpec *spec = ipc_command_spec(command);
   if (!spec || ipc_command_validate(command, spec) != 0)
     return ERR_SYNTAX;
+  if (!loader_command_allowed(spec, mutation))
+    return ERR_PERMISSION;
   if (mutation && !spec->mutates)
     return ERR_PERMISSION;
   if (!mutation && (spec->mutates || spec->streams))
@@ -562,6 +604,11 @@ static int loader_read_file(const char *path, char **out, size_t *out_size) {
   while (used < CARD_LOADER_FILE_MAX) {
     ssize_t n = read(fd, buffer + used, CARD_LOADER_FILE_MAX - used);
     if (n > 0) {
+      if ((size_t)n > CARD_LOADER_FILE_MAX - used) {
+        close(fd);
+        free(buffer);
+        return ERR_IO;
+      }
       used += (size_t)n;
       continue;
     }
@@ -584,6 +631,10 @@ static int loader_read_file(const char *path, char **out, size_t *out_size) {
     }
   }
   close(fd);
+  if (used > CARD_LOADER_FILE_MAX) {
+    free(buffer);
+    return ERR_LONG;
+  }
   buffer[used] = '\0';
   *out = buffer;
   *out_size = used;

@@ -10,7 +10,13 @@ lint_require_source "shellcheck" || exit 0
 
 printf_step "${SHIELD} Running shellcheck for syntax errors..."
 # shellcheck disable=SC2086
-shellcheck -e SC1090,SC1091 $LINT_TARGETS_SH > "$JOURNAL_AUDIT/shellcheck.txt" 2>&1 || journal_write -audit "shellcheck" "$JOURNAL_AUDIT/shellcheck.txt" "$?"
+shellcheck -e SC1090,SC1091 $LINT_TARGETS_SH \
+    > "$JOURNAL_AUDIT/shellcheck.txt" 2>&1 || {
+        _shell_rc=$?
+        journal_write -audit "shellcheck" \
+            "$JOURNAL_AUDIT/shellcheck.txt" "$_shell_rc"
+        exit "$_shell_rc"
+    }
 
 lint_report "shellcheck" "$JOURNAL_AUDIT/shellcheck.txt"
 exit 0

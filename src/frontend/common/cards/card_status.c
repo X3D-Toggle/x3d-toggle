@@ -1,14 +1,17 @@
 #include "cards.h"
 
 static const cardITEM k_items[] = {
-    {.id = "daemon", .label = "Daemon Status",
+    {.id = "service", .label = "Service Status",
      .kind = CARD_ITEM_TELEMETRY, .binding = CARD_BIND_MODEL,
-     .model_key = "DAEMON", .backend_ready = 1},
+     .model_key = "SERVICE", .backend_ready = 1},
     {.id = "ipc", .label = "IPC Status", .kind = CARD_ITEM_TELEMETRY,
      .binding = CARD_BIND_MODEL, .model_key = "IPC",
      .backend_ready = 1},
     {.id = "ebpf", .label = "eBPF Health", .kind = CARD_ITEM_TELEMETRY,
      .binding = CARD_BIND_MODEL, .model_key = "EBPF",
+     .backend_ready = 1},
+    {.id = "tracked", .label = "Process Tracked", .kind = CARD_ITEM_TELEMETRY,
+     .binding = CARD_BIND_MODEL, .model_key = "DET_TRACKED",
      .backend_ready = 1},
     {.id = "scheduler", .label = "Scheduler Mode",
      .kind = CARD_ITEM_TELEMETRY, .binding = CARD_BIND_MODEL,
@@ -16,8 +19,8 @@ static const cardITEM k_items[] = {
 };
 
 static const cardSPEC k_card = {
-    .id = "daemon-status",
-    .title = "Daemon Status",
+    .id = "service-status",
+    .title = "Service Status",
     .page = CARD_PAGE_DASHBOARD,
     .mode = CARD_MODE_CURRENT,
     .origin = CARD_ORIGIN_BUILTIN,

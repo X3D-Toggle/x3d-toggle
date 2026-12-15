@@ -1,7 +1,7 @@
 /* Developer Diagnostics for the X3D Toggle Project
  * `dev-diagnostics.c` - Linter and debug verbs (WITH_DEV=1)
- * Each verb runs scripts from extras/dev/dev-toolsets/. Base builds use the
- * weak fallbacks in extras/toolsets/diagnostics.c instead.
+ * Each tool runs scripts from extras/dev/dev-toolsets/. Base builds use the
+ * toolkits in extras/toolsets/diagnostics.c instead.
  */
 
 #ifndef USR_LIBS

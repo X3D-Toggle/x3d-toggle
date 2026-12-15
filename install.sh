@@ -23,7 +23,7 @@ printf_br
 printf_center "${ROCKET} X3D Toggle System Installer"
 printf_divider
 
-if [ ! -f "bin/x3d-toggle" ] || [ ! -f "build/bpf.o" ]; then
+if [ ! -x "bin/x3d-toggle" ] || [ ! -x "bin/x3d-toggle-runtime" ]; then
     printf_step "${HAMMER} Compiled binaries not found. Initiating build phase..."
     
     _l_user="${SUDO_USER:-$USER}"
@@ -37,7 +37,7 @@ else
     printf_step "${ALRIGHT} Verified compiled binaries."
 fi
 
-printf_step "${STOPSIGN} Checking for active daemon instances..."
+printf_step "${STOPSIGN} Checking for active runtime service instances..."
 if systemctl is-active --quiet x3d-toggle.service 2>/dev/null; then
     systemctl stop x3d-toggle.service 2>/dev/null || true
     printf_step "2,${STOPSIGN} Existing service halted."
@@ -48,18 +48,27 @@ killall -9 x3d-toggle-runtime x3d-toggle-run 2>/dev/null || true
 
 printf_step "${PACKAGE} Deploying files to FHS standard directories..."
 make install DESTDIR=""
+if [ -x "./framework/ycruncher.sh" ]; then
+    DIR_ETC="${DIR_ETC:-/etc/x3d-toggle.d}" sh ./framework/ycruncher.sh --probe-install || true
+fi
 printf_step "2,${ALRIGHT} Files successfully placed in /usr/bin, /usr/lib, and /etc."
 
 if [ -t 0 ] && [ "${X3D_SETUP:-0}" != "1" ] && [ -f "./framework/kdialog.sh" ]; then
-    printf_br
-    if confirm "Install optional KDialog lightweight GUI frontend?"; then
-        if X3D_EXEC=1 SUDO_USER="${SUDO_USER:-$USER}" sh ./framework/kdialog.sh; then
-            export X3D_KDIALOG_BUILT=1
+    if command -v cmake >/dev/null 2>&1 &&
+       command -v pkg-config >/dev/null 2>&1 &&
+       pkg-config --exists Qt6Core Qt6Widgets Qt6DBus >/dev/null 2>&1; then
+        printf_br
+        if confirm "Install optional KDialog, SNI & Plasma widgets?"; then
+            if X3D_EXEC=1 SUDO_USER="${SUDO_USER:-$USER}" sh ./framework/kdialog.sh; then
+                export X3D_KDIALOG_BUILT=1
+            else
+                printf_step "2,${WARN} KDialog/SNI installation skipped."
+            fi
         else
-            printf_step "2,${WARN} KDialog GUI installation skipped."
+            printf_step "2,${NOTICE} Skipping KDialog/SNI installation."
         fi
     else
-        printf_step "2,${NOTICE} Skipping KDialog GUI installation."
+        printf_step "2,${NOTICE} Qt6 framework not detected — skipping KDialog, SNI, and Plasma widgets."
     fi
     export X3D_KDIALOG_PROMPTED=1
 fi

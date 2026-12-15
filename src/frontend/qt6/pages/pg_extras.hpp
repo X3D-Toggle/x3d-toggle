@@ -1,12 +1,8 @@
-/* Extras Page Slice Header
- * `pages/gui_extras.h`
- */
+#pragma once
 
-#ifndef X3D_GUI_EXTRAS_H
-#define X3D_GUI_EXTRAS_H
+#include "../lib/widgets.hpp"
 
-#include "../gui_view.h"
-
-const pgMODULE *gui_extras_get_module(void);
-
-#endif /* X3D_GUI_EXTRAS_H */
+class ExtrasPage final : public PageWidget {
+public:
+    explicit ExtrasPage(Controller *controller, QWidget *parent = nullptr);
+};

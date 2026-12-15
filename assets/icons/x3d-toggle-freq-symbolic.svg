@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22" width="22" height="22">
+  <defs>
+    <style id="current-color-scheme" type="text/css">
+      .ColorScheme-Text { color: #232629; }
+    </style>
+  </defs>
+  <g class="ColorScheme-Text" fill="currentColor">
+    <!-- Corner silicon frame brackets -->
+    <path d="M4 3C3.45 3 3 3.45 3 4v3h2V5h2V3H4zm11 0v2h2v2h2V4c0-.55-.45-1-1-1h-3zM3 15v3c0 .55.45 1 1 1h3v-2H5v-2H3zm14 0v2h-2v2h3c.55 0 1-.45 1-1v-3h-2z"/>
+    <!-- High-frequency boost bolt -->
+    <path d="M12.2 4.5L6.8 12h3.7l-.7 5.5 5.4-7.5h-3.7l.7-5.5z"/>
+  </g>
+</svg>

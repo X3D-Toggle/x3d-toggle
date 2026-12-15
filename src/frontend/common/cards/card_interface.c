@@ -2,7 +2,7 @@
 
 static const cardOPTION k_themes[] = {
     {"Obsidian", "obsidian"}, {"Imperial", "imperial"},
-    {"LACT", "lact"}, {"Light", "light"}, {"Dark", "dark"},
+    {"Breeze Slate & Blue", "lact"}, {"Light", "light"}, {"Dark", "dark"},
     {"System", "system"}};
 
 static const cardITEM k_items[] = {

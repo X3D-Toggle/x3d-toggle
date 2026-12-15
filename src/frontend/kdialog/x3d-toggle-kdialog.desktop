@@ -1,8 +1,8 @@
 [Desktop Entry]
 Name=X3D Toggle (KDialog)
 Comment=Lightweight KDE KDialog Frontend for AMD 3D V-Cache Optimizer
-Exec=x3d-toggle kdialog
-Icon=logo
+Exec=x3d-toggle-kdialog
+Icon=/usr/share/x3d-toggle/hero.png
 Terminal=false
 StartupNotify=true
 Type=Application

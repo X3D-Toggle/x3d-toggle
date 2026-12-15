@@ -1,8 +1,8 @@
 #include "api_headers.h"
 
 int main() {
-  uiTHEME_PREFS prefs{};
-  uiDIALOG_ACTION action{};
+  themeVIEW_PREFS prefs{};
+  dialogACTION action{};
   (void)prefs;
   (void)action;
   return 0;

@@ -1,6 +1,7 @@
 #ifndef GTK_POPUPS_H
 #define GTK_POPUPS_H
 
+#include "cpu_telemetry.h"
 #include "view.h"
 
 typedef enum {
@@ -19,29 +20,23 @@ typedef struct {
 
 typedef struct {
   char load[64];
-  char clocks[96];
-  char temperatures[96];
-  char power[64];
-  char profile[96];
-  double load_percent;
-  double average_clock_mhz;
-  double peak_clock_mhz;
-  double temp_tctl_c;
-  double power_w;
-  int core_count;
-} cpuTELEMETRY;
-
-typedef struct {
-  char load[64];
-  char clocks[96];
+  char clocks[128];
   char memory[64];
   char power[64];
   char temperatures[96];
   char fan[64];
   double load_percent;
+  double sclk_mhz;
+  double vram_used_gib;
+  double vram_total_gib;
   double power_w;
+  double power_cap_w;
   double temperature_c;
+  double temp_hotspot_c;
+  double fan_pct;
 } gpuTELEMETRY;
+
+typedef void (*topologyMASK_CALLBACK)(const char *mask, void *userdata);
 
 typedef void (*sampleCPUfn)(guiIPC *ipc, cpuTELEMETRY *out);
 typedef void (*sampleGPUfn)(const gpuINFO *gpu, gpuTELEMETRY *out);
@@ -58,14 +53,17 @@ typedef enum {
   POPUP_DRY_RUN,
   POPUP_JOURNAL_ARCHIVE,
   POPUP_JOURNAL_ROTATE,
-  POPUP_DOC_VIEWER
+  POPUP_DOC_VIEWER,
+  POPUP_OBSERVER,
+  POPUP_COREDUMPS,
+  POPUP_GAMES_LIST,
+  POPUP_HARDWARE_MODES
 } popupID;
 
 typedef struct {
   popupID id;
-  uiWINDOW *parent;
+  gtkWINDOW *parent;
   guiIPC *ipc;
-  StubState *stubs;
   telemetryKIND telemetry_kind;
   const gpuINFO *gpu;
 } popupREQUEST;
@@ -75,22 +73,30 @@ void popups_sample_cpu(guiIPC *ipc, cpuTELEMETRY *out);
 void popups_sample_gpu(const gpuINFO *gpu, gpuTELEMETRY *out);
 void popups_dispatch(const popupREQUEST *request);
 
-uiWINDOW *popups_create_shell(uiWINDOW *parent, const char *title, int width,
-                              int height, bool modal, uiWIDGET **content_out);
+gtkWINDOW *popups_create_shell(gtkWINDOW *parent, const char *title, int width,
+                              int height, bool modal, gtkWIDGET **content_out);
 
-void popups_show_floor_freq(uiWINDOW *parent, StubState *stubs);
-void popups_show_topology_map(uiWINDOW *parent, guiIPC *ipc,
-                              StubState *stubs);
-void popups_show_profile_mgmt(uiWINDOW *parent, StubState *stubs);
-void popups_show_hyst_baselines(uiWINDOW *parent, StubState *stubs);
-void popups_show_aod_restart(uiWINDOW *parent);
-void popups_show_sni_style(uiWINDOW *parent, StubState *stubs);
-void popups_show_desktop_widgets(uiWINDOW *parent, guiIPC *ipc,
-                                 StubState *stubs);
-void popups_show_telemetry(uiWINDOW *parent, guiIPC *ipc,
+void popups_show_floor_freq(gtkWINDOW *parent, guiIPC *ipc);
+void popups_show_topology_map(gtkWINDOW *parent, guiIPC *ipc);
+void popups_show_topology_map_with_callback(gtkWINDOW *parent, guiIPC *ipc,
+                                            const char *initial_mask,
+                                            topologyMASK_CALLBACK on_changed,
+                                            void *userdata);
+void popups_show_profile_mgmt(gtkWINDOW *parent, guiIPC *ipc);
+void popups_show_hyst_baselines(gtkWINDOW *parent, guiIPC *ipc);
+void popups_show_aod_restart(gtkWINDOW *parent);
+void popups_show_sni_style(gtkWINDOW *parent, guiIPC *ipc);
+void popups_show_desktop_widgets(gtkWINDOW *parent, guiIPC *ipc);
+void popups_show_telemetry(gtkWINDOW *parent, guiIPC *ipc,
                            telemetryKIND kind, const gpuINFO *gpu);
-void popups_show_dry_run(uiWINDOW *parent, guiIPC *ipc, StubState *stubs);
-void popups_show_journal_maint(uiWINDOW *parent, bool rotate);
-void popups_show_doc_viewer(uiWINDOW *parent);
+void popups_show_dry_run(gtkWINDOW *parent, guiIPC *ipc);
+void popups_show_journal_maint(gtkWINDOW *parent, bool rotate);
+void popups_show_doc_viewer(gtkWINDOW *parent);
+void popups_show_observer(gtkWINDOW *parent, guiIPC *ipc);
+void popups_show_coredumps(gtkWINDOW *parent);
+void popups_show_games_list(gtkWINDOW *parent, guiIPC *ipc);
+void popups_show_hardware_modes(gtkWINDOW *parent, guiIPC *ipc,
+                                void (*on_applied)(void *userdata),
+                                void *userdata);
 
 #endif /* GTK_POPUPS_H */

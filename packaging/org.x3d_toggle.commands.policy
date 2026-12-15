@@ -11,6 +11,7 @@
       <allow_inactive>auth_admin</allow_inactive>
       <allow_active>auth_admin_keep</allow_active>
     </defaults>
+    <annotate key="org.freedesktop.policykit.owner">unix-user:x3d-toggle</annotate>
   </action>
   <action id="org.x3d_toggle.command.kernel">
     <description>Apply an X3D Toggle kernel or network setting</description>
@@ -20,6 +21,7 @@
       <allow_inactive>auth_admin</allow_inactive>
       <allow_active>auth_admin_keep</allow_active>
     </defaults>
+    <annotate key="org.freedesktop.policykit.owner">unix-user:x3d-toggle</annotate>
   </action>
   <action id="org.x3d_toggle.command.irq">
     <description>Apply an X3D Toggle IRQ layout</description>
@@ -29,6 +31,7 @@
       <allow_inactive>auth_admin</allow_inactive>
       <allow_active>auth_admin_keep</allow_active>
     </defaults>
+    <annotate key="org.freedesktop.policykit.owner">unix-user:x3d-toggle</annotate>
   </action>
   <action id="org.x3d_toggle.command.aod">
     <description>Apply an X3D Toggle AOD limit</description>
@@ -38,5 +41,16 @@
       <allow_inactive>auth_admin</allow_inactive>
       <allow_active>auth_admin_keep</allow_active>
     </defaults>
+    <annotate key="org.freedesktop.policykit.owner">unix-user:x3d-toggle</annotate>
+  </action>
+  <action id="org.x3d_toggle.command.service">
+    <description>Change an X3D Toggle service policy</description>
+    <message>Authentication is required to change persistent service policy</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.owner">unix-user:x3d-toggle</annotate>
   </action>
 </policyconfig>

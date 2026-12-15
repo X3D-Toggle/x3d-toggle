@@ -1,12 +1,8 @@
-/* Dashboard Page Slice Header
- * `pages/gui_dashboard.h`
- */
+#pragma once
 
-#ifndef X3D_GUI_DASHBOARD_H
-#define X3D_GUI_DASHBOARD_H
+#include "../lib/widgets.hpp"
 
-#include "../gui_view.h"
-
-const pgMODULE *gui_dashboard_get_module(void);
-
-#endif /* X3D_GUI_DASHBOARD_H */
+class DashboardPage final : public PageWidget {
+public:
+    explicit DashboardPage(Controller *controller, QWidget *parent = nullptr);
+};

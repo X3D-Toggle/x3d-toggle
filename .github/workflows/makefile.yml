@@ -21,11 +21,6 @@ jobs:
         sudo apt-get update
         sudo apt-get install -y libbpf-dev libsystemd-dev libgtk-4-dev libadwaita-1-dev clang make pkg-config linux-tools-generic bpftool
 
-    - name: Generate vmlinux.h
-      run: |
-        mkdir -p build
-        sudo bpftool btf dump file /sys/kernel/btf/vmlinux format c > build/vmlinux.h
-
     - name: Build project
       # Standard compilation target only. Sudo is omitted.
       run: make

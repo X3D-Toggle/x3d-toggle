@@ -17,8 +17,9 @@ static const cardSPEC *(*const k_builtin_factories[])(
     card_kernel_spec,    card_clang_spec,
     card_valgrind_spec,  card_cppcheck_spec,
     card_logger_spec,    card_games_spec,
-    card_manager_spec,   card_interface_spec,
-    card_options_spec,
+    card_manager_spec,   card_policy_spec,
+    card_interface_spec, card_layout_spec,
+    card_launcher_spec,  card_options_spec,
 };
 
 static char *card_dup_string(const char *value) {
@@ -367,6 +368,8 @@ int cards_populate(const cardSPEC *card, modelSTATE *model,
     values[i].visible =
         required_caps == 0 || model->force_unsupported ||
         (model->capabilities & required_caps) == required_caps;
+    if (values[i].visible && item->launcher_id && !model->force_unsupported)
+      values[i].visible = button_launcher_installed(item->launcher_id);
     values[i].enabled = item->backend_ready != 0;
     if (!values[i].visible) {
       values[i].valid = 0;
@@ -382,10 +385,17 @@ int cards_populate(const cardSPEC *card, modelSTATE *model,
       rc = ERR_SUCCESS;
       values[i].valid = 1;
       values[i].enabled = item->backend_ready != 0;
+    } else if (item->binding == CARD_BIND_CONFIG && !model->connected) {
+      rc = ERR_OFFLINE;
+      values[i].valid = 0;
     } else if (item->binding == CARD_BIND_CONFIG) {
       rc = model_config_get(model, item->config_key, values[i].text,
                                 sizeof(values[i].text));
       values[i].valid = rc == ERR_SUCCESS;
+    } else if (item->binding == CARD_BIND_READ_COMMAND &&
+               !model->connected) {
+      rc = ERR_OFFLINE;
+      values[i].valid = 0;
     } else if (item->binding == CARD_BIND_READ_COMMAND) {
       rc = model_send(model, item->read_command, values[i].text,
                           sizeof(values[i].text));
@@ -400,6 +410,11 @@ int cards_populate(const cardSPEC *card, modelSTATE *model,
     }
     if (rc != ERR_SUCCESS && values[i].text[0] == '\0')
       model->last_error = rc;
+    if (!values[i].valid && item->kind != CARD_ITEM_ACTION &&
+        item->kind != CARD_ITEM_TELEMETRY &&
+        item->kind != CARD_ITEM_TOPOLOGY &&
+        item->kind != CARD_ITEM_LOG)
+      values[i].enabled = 0;
   }
   return ERR_SUCCESS;
 }
@@ -470,6 +485,10 @@ int cards_apply_item(const cardSPEC *card, const cardITEM *item,
     return ERR_INVALID_ARGS;
   if (item->binding == CARD_BIND_STUB || !item->backend_ready)
     return ERR_UNSUPPORTED;
+  if (item->config_key &&
+      strcmp(item->config_key, "NET_PRESET") == 0 && value &&
+      strcmp(value, "custom") == 0)
+    return ERR_SYNTAX;
   uint64_t required_caps = card->capability_mask | item->capability_mask;
   if (required_caps != 0 &&
       (!model || (!model->force_unsupported &&
@@ -510,4 +529,16 @@ int cards_apply_item(const cardSPEC *card, const cardITEM *item,
   }
   char response[256] = {0};
   return model_send(model, command, response, sizeof(response));
+}
+
+int cards_item_is_pill(const cardSPEC *card, const cardITEM *item) {
+  if (!card || !item)
+    return 0;
+  if (card->mode == CARD_MODE_DANGER)
+    return 0;
+  if (item->button_id && strcmp(item->button_id, "emergency") == 0)
+    return 0;
+  if (card->id && strcmp(card->id, "system-profile") == 0)
+    return item->kind == CARD_ITEM_TOGGLE;
+  return item->kind == CARD_ITEM_TOGGLE || item->kind == CARD_ITEM_ACTION;
 }

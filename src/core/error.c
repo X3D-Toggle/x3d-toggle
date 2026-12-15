@@ -28,16 +28,16 @@ static const msg_t registry_msg[] = {
            "Path missing or inaccessible: %s"},
     [2] = {"Permission denied", "Access to hardware restricted: %s"},
     [3] = {"I/O failure during hardware write", "Sysfs write failed for %s"},
-    [4] = {"Daemon communication failure",
-           "Failed to contact daemon (Code: %d)"},
+    [4] = {"Service communication failure",
+           "Failed to contact runtime service (Code: %d)"},
     [5] = {"Hardware transition rejected",
            "SMU rejected state change (Code: %d)"},
     [6] = {"Invalid command syntax", "Syntax error: %s"},
     [7] = {"Polkit elevation failed", "Privilege escalation denied"},
-    [8] = {"Internal daemon state collision", "Daemon error: %s"},
+    [8] = {"Internal runtime state collision", "Runtime error: %s"},
     [9] = {"Unknown command or process", "%s"},
     [10] = {"System state anomaly",
-            "Daemon offline. Start the exact X3D Toggle service through Polkit."},
+            "Service offline. Start the exact X3D Toggle service through Polkit."},
     [11] = {"System state anomaly", "Hint: Shell session lacks 'x3d-toggle' "
                                     "group. Try full logout or 'sudo'."},
     [12] = {"System state anomaly",
@@ -45,13 +45,13 @@ static const msg_t registry_msg[] = {
     [13] = {"Invalid command syntax",
             "Usage: x3d profile [add|save|load|delete] [profile_name]"},
     [14] = {"System state anomaly",
-            "Hint: Daemon is offline or socket missing at %s"},
+            "Hint: Service is offline or socket missing at %s"},
     [15] = {"I/O failure during local write",
             "Error opening local game list: %s"},
     [16] = {"I/O failure during local write",
             "Remove-game for '%s' not yet implemented."},
-    [17] = {"Daemon communication failure",
-            "Failed to retrieve daemon status."},
+    [17] = {"Service communication failure",
+            "Failed to retrieve service status."},
     [18] = {"Invalid command syntax", "Usage: x3d cppc [auto|high|normal|low]"},
     [19] = {"Invalid command syntax",
             "Usage: x3d [epp-target|epp-raw] [ARGS...]"},
@@ -102,11 +102,11 @@ static const msg_t registry_msg[] = {
     [46] = {"IRQ Coalescing Error",
             "Failed to apply ethtool parameters to NIC: %s"},
     [47] = {"IRQ Watch Error",
-            "Daemon polling loop encountered an unexpected failure"},
+            "Runtime polling loop encountered an unexpected failure"},
     [48] = {"Unsupported kernel feature",
             "Feature '%s' not supported by the current kernel."},
     [49] = {"IPC protocol version mismatch",
-            "Client (v%d) and daemon (%s) IPC versions differ. Restart "
+            "Client (v%d) and runtime service (%s) IPC versions differ. Restart "
             "x3d-toggle.service."},
     [50] = {"IPC operation timed out",
             "The request was not retried because its outcome is uncertain."},
@@ -127,7 +127,8 @@ static const msg_t registry_status[] = {
     [8] = {"Governor Shifted", "CPUFreq scaling governor set to: %s"},
     [9] = {"Preferred Cores Toggled", "CPPC highest_perf hints toggled: %s"},
     [10] = {"Boost State Toggled", "Precision Boost override: %s"},
-    [11] = {"Daemon Initialization", "X3D Toggle Daemon started successfully."},
+    [11] = {"Service Initialization",
+            "X3D Toggle Runtime Service started successfully."},
     [12] = {"BPF Game Detection", "Process '%s' (PID %d) %s. Active: %d"},
     [13] = {"State Transition", "Target: %s | Sysfs: %s | Load: %.1f%%"},
     [14] = {"IPC Server Ready",
@@ -278,7 +279,7 @@ void journal_error(error_code code, ...) {
   journal_file("ERR", msg.summary, ctx);
 
   if ((int)code == ERR_CONF) {
-    daemon_failsafe(-1);
+    runtime_failsafe(-1);
   }
 }
 
@@ -359,7 +360,7 @@ void journal_log(error_code code, ...) {
   journal_file(level, msg.summary, ctx);
 
   if ((int)code == ERR_CONF) {
-    daemon_failsafe(-1);
+    runtime_failsafe(-1);
   }
 }
 
@@ -371,14 +372,21 @@ void journal_exit(int exit_code, const char *format, ...) {
   printf_vsn(ctx, sizeof(ctx), format, args);
   va_end(args);
 
-  const char *ftl_msg = "   ${COLOR_RED}${XOUT} FATAL: ${COLOR_RESET}Daemon "
-                        "termination forced. [FATAL]\n";
+  const char *no_color = getenv("NO_COLOR");
+  const char *term = getenv("TERM");
+  int stderr_color = isatty(FILENO_STDERR) && (!no_color || !no_color[0]) &&
+                     term && term[0] && strcmp(term, "dumb") != 0;
+  const char *ftl_msg =
+      stderr_color
+          ? "   " COLOR_RED XOUT " FATAL: " COLOR_RESET
+            "Runtime service termination forced. [FATAL]\n"
+          : "   [ERR] FATAL: Runtime service termination forced. [FATAL]\n";
   write(FILENO_STDERR, ftl_msg, strlen(ftl_msg));
 
-  journal_file("FTL", "Daemon Termination", ctx);
+  journal_file("FTL", "Runtime Termination", ctx);
   journal_write(LOG_ERR, "FATAL EXIT: %s", ctx);
 
-  daemon_failsafe(-1);
+  runtime_failsafe(-1);
   _exit(exit_code);
 }
 

@@ -12,47 +12,61 @@
  *   Error:          #da4453  (@error_color_breeze)
  */
 
-window.background,
-.main-content,
-scrolledwindow,
-viewport {
+window.x3d-main-window.background,
+window.x3d-user-theme.background,
+.x3d-main-window .main-content,
+.x3d-user-theme .main-content,
+.x3d-main-window scrolledwindow,
+.x3d-user-theme scrolledwindow,
+.x3d-main-window viewport,
+.x3d-user-theme viewport {
   background-color: #202326;
   color: #fcfcfc;
 }
 
-selection {
+.x3d-main-window selection,
+.x3d-user-theme selection {
   background-color: #3daee9;
   color: #fcfcfc;
 }
 
-headerbar {
+.x3d-main-window headerbar,
+.x3d-user-theme headerbar {
   background: linear-gradient(180deg, #2d3237 0%, #23272b 100%);
   border-bottom: 1px solid #3b4045;
   color: #fcfcfc;
 }
 
-windowcontrols button,
-windowcontrols button:hover,
-headerbar button.flat {
+.x3d-main-window windowcontrols button,
+.x3d-user-theme windowcontrols button,
+.x3d-main-window windowcontrols button:hover,
+.x3d-user-theme windowcontrols button:hover,
+.x3d-main-window headerbar button.flat,
+.x3d-user-theme headerbar button.flat {
   background: none;
   border: none;
   box-shadow: none;
   color: #d6d9dc;
 }
 
-headerbar button.flat:hover,
-headerbar button.flat:checked {
+.x3d-main-window headerbar button.flat:hover,
+.x3d-user-theme headerbar button.flat:hover,
+.x3d-main-window headerbar button.flat:checked,
+.x3d-user-theme headerbar button.flat:checked {
   background-color: rgba(61, 174, 233, 0.20);
   color: #3daee9;
 }
 
-.x3d-sidebar-pane,
-.navigation-sidebar {
+.x3d-main-window .x3d-sidebar-pane,
+.x3d-user-theme .x3d-sidebar-pane,
+.x3d-main-window .navigation-sidebar,
+.x3d-user-theme .navigation-sidebar {
   background-color: #141618;
   border-right: 1px solid #33383d;
 }
 
-.navigation-sidebar row {
+.x3d-main-window .navigation-sidebar row,
+.x3d-user-theme .navigation-sidebar row {
   color: #d8dce0;
   border-radius: 6px;
   border-left: 3px solid transparent;
@@ -61,41 +75,49 @@ headerbar button.flat:checked {
   min-height: 26px;
 }
 
-.navigation-sidebar row:selected {
+.x3d-main-window .navigation-sidebar row:selected,
+.x3d-user-theme .navigation-sidebar row:selected {
   background-color: rgba(61, 174, 233, 0.20);
   border-left: 3px solid #3daee9;
   color: #fcfcfc;
 }
 
-.navigation-sidebar row:selected label {
+.x3d-main-window .navigation-sidebar row:selected label,
+.x3d-user-theme .navigation-sidebar row:selected label {
   color: #3daee9;
   font-weight: 700;
 }
 
-.navigation-sidebar row:hover:not(:selected) {
+.x3d-main-window .navigation-sidebar row:hover:not(:selected),
+.x3d-user-theme .navigation-sidebar row:hover:not(:selected) {
   background-color: rgba(252, 252, 252, 0.06);
 }
 
-.navigation-sidebar row.x3d-subnav-row {
+.x3d-main-window .navigation-sidebar row.x3d-subnav-row,
+.x3d-user-theme .navigation-sidebar row.x3d-subnav-row {
   padding-left: 26px;
   font-size: 0.94em;
 }
 
-.navigation-sidebar row.x3d-sidebar-sep-row,
-.navigation-sidebar row.x3d-sidebar-sep-row:hover {
+.x3d-main-window .navigation-sidebar row.x3d-sidebar-sep-row,
+.x3d-user-theme .navigation-sidebar row.x3d-sidebar-sep-row,
+.x3d-main-window .navigation-sidebar row.x3d-sidebar-sep-row:hover,
+.x3d-user-theme .navigation-sidebar row.x3d-sidebar-sep-row:hover {
   background: none;
   padding: 2px 10px;
   margin: 4px 6px;
   min-height: 1px;
 }
 
-.x3d-sidebar-divider {
+.x3d-main-window .x3d-sidebar-divider,
+.x3d-user-theme .x3d-sidebar-divider {
   background-color: rgba(252, 252, 252, 0.09);
   min-height: 1px;
   margin: 0 10px;
 }
 
-.x3d-hero {
+.x3d-main-window .x3d-hero,
+.x3d-user-theme .x3d-hero {
   background-image: url('resource:///org/x3d-toggle/gui/hero.png'), linear-gradient(180deg, #141618 0%, #1b2026 60%, #1d2d38 100%);
   background-size: auto 82%, cover;
   background-position: center, center;
@@ -108,8 +130,10 @@ headerbar button.flat:checked {
   min-height: 160px;
 }
 
-.x3d-page-title,
-.x3d-hero-title {
+.x3d-main-window .x3d-page-title,
+.x3d-user-theme .x3d-page-title,
+.x3d-main-window .x3d-hero-title,
+.x3d-user-theme .x3d-hero-title {
   font-size: 21px;
   font-weight: 700;
   color: #fcfcfc;
@@ -118,10 +142,14 @@ headerbar button.flat:checked {
 
 /* ── Native GObject Widget Subclasses ───────────────────────────── */
 
-.current-widget,
-.staged-widget,
-.immediate-widget,
-.x3d-card {
+.x3d-main-window .current-widget,
+.x3d-user-theme .current-widget,
+.x3d-main-window .staged-widget,
+.x3d-user-theme .staged-widget,
+.x3d-main-window .immediate-widget,
+.x3d-user-theme .immediate-widget,
+.x3d-main-window .x3d-card,
+.x3d-user-theme .x3d-card {
   background-color: #262a2e;
   border: 1px solid #3b4045;
   border-radius: 8px;
@@ -129,26 +157,32 @@ headerbar button.flat:checked {
   margin: 0;
 }
 
-.staged-widget.is-dirty {
+.x3d-main-window .staged-widget.is-dirty,
+.x3d-user-theme .staged-widget.is-dirty {
   border-color: #3daee9;
   box-shadow: 0 0 8px rgba(61, 174, 233, 0.22);
 }
 
-.current-widget.clickable,
-button.x3d-card-clickable {
+.x3d-main-window .current-widget.clickable,
+.x3d-user-theme .current-widget.clickable,
+.x3d-main-window button.x3d-card-clickable,
+.x3d-user-theme button.x3d-card-clickable {
   background-color: #262a2e;
   background-image: none;
   box-shadow: none;
   transition: border-color 180ms ease, background-color 180ms ease;
 }
 
-.current-widget.clickable:hover,
-button.x3d-card-clickable:hover {
+.x3d-main-window .current-widget.clickable:hover,
+.x3d-user-theme .current-widget.clickable:hover,
+.x3d-main-window button.x3d-card-clickable:hover,
+.x3d-user-theme button.x3d-card-clickable:hover {
   border-color: #3daee9;
   background-color: #2c3238;
 }
 
-.danger-widget {
+.x3d-main-window .danger-widget,
+.x3d-user-theme .danger-widget {
   background: linear-gradient(145deg, #2b191d 0%, #1d1417 100%);
   border: 2px solid #da4453;
   border-radius: 8px;
@@ -156,13 +190,15 @@ button.x3d-card-clickable:hover {
   box-shadow: 0 0 12px rgba(218, 68, 83, 0.22);
 }
 
-.danger-widget .x3d-widget-title {
+.x3d-main-window .danger-widget .x3d-widget-title,
+.x3d-user-theme .danger-widget .x3d-widget-title {
   color: #f47c88;
   font-size: 12px;
   letter-spacing: 1.3px;
 }
 
-.x3d-banner-widget {
+.x3d-main-window .x3d-banner-widget,
+.x3d-user-theme .x3d-banner-widget {
   background-color: #1a232a;
   border: 1px solid rgba(61, 174, 233, 0.40);
   border-left: 3px solid #3daee9;
@@ -170,15 +206,18 @@ button.x3d-card-clickable:hover {
   padding: 10px 14px;
 }
 
-.x3d-widget-title,
-.x3d-card-title {
+.x3d-main-window .x3d-widget-title,
+.x3d-user-theme .x3d-widget-title,
+.x3d-main-window .x3d-card-title,
+.x3d-user-theme .x3d-card-title {
   font-size: 11px;
   font-weight: 700;
   color: #9aa2aa;
   letter-spacing: 1px;
 }
 
-.x3d-subsection-title {
+.x3d-main-window .x3d-subsection-title,
+.x3d-user-theme .x3d-subsection-title {
   font-size: 11px;
   font-weight: 700;
   color: #3daee9;
@@ -187,56 +226,84 @@ button.x3d-card-clickable:hover {
   margin-bottom: 2px;
 }
 
-.x3d-accent {
+.x3d-main-window .x3d-accent,
+.x3d-user-theme .x3d-accent {
   color: #3daee9;
   font-weight: 700;
 }
 
-.x3d-dim {
+.x3d-main-window .x3d-dim,
+.x3d-user-theme .x3d-dim {
   color: #9aa2aa;
 }
 
-.x3d-gpu-subtitle {
+.x3d-main-window .x3d-gpu-subtitle,
+.x3d-user-theme .x3d-gpu-subtitle {
   color: #9aa2aa;
   font-size: 12px;
 }
 
-.x3d-value {
+.x3d-main-window .x3d-value,
+.x3d-user-theme .x3d-value {
   color: #62c4f7;
   font-weight: 600;
   font-family: monospace;
 }
 
-.x3d-status-online {
+.x3d-main-window .x3d-status-online,
+.x3d-user-theme .x3d-status-online {
   color: #27ae60;
   font-weight: 700;
 }
 
-.x3d-status-offline {
+.x3d-main-window .x3d-status-offline,
+.x3d-user-theme .x3d-status-offline {
   color: #da4453;
   font-weight: 700;
 }
 
-.x3d-status-warning {
+.x3d-main-window .x3d-status-warning,
+.x3d-user-theme .x3d-status-warning {
   color: #f67400;
   font-weight: 700;
 }
 
 /* ── Buttons & Control Primitives (w/ Hover Gloss Sweep) ───────── */
 
-button {
+.x3d-main-window button,
+.x3d-user-theme button {
   background-color: #2f3439;
-  background-image: none;
+  background-image: linear-gradient(115deg,
+      rgba(255, 255, 255, 0) 32%,
+      rgba(61, 174, 233, 0.32) 50%,
+      rgba(255, 255, 255, 0) 68%);
+  background-size: 260% 100%;
+  background-repeat: no-repeat;
+  background-position: 145% 0;
   color: #fcfcfc;
   border: 1px solid #454b52;
   border-radius: 5px;
+  transition:
+    background-position 650ms cubic-bezier(0.19, 1, 0.22, 1),
+    border-color 180ms ease,
+    background-color 180ms ease,
+    color 180ms ease,
+    box-shadow 180ms ease;
 }
 
-button:hover {
+.x3d-main-window button:hover:not(:disabled),
+.x3d-user-theme button:hover:not(:disabled) {
+  background-position: -45% 0;
   border-color: #3daee9;
 }
 
-button.x3d-toggle-pill {
+.x3d-main-window button:disabled,
+.x3d-user-theme button:disabled {
+  background-image: none;
+}
+
+.x3d-main-window button.x3d-toggle-pill,
+.x3d-user-theme button.x3d-toggle-pill {
   background-color: #1d2024;
   background-image: linear-gradient(115deg,
       rgba(255, 255, 255, 0) 32%,
@@ -260,7 +327,8 @@ button.x3d-toggle-pill {
     box-shadow 180ms ease;
 }
 
-button.x3d-toggle-pill:hover {
+.x3d-main-window button.x3d-toggle-pill:hover:not(:disabled),
+.x3d-user-theme button.x3d-toggle-pill:hover:not(:disabled) {
   background-position: -45% 0;
   background-color: #25303a;
   border-color: #3daee9;
@@ -268,8 +336,10 @@ button.x3d-toggle-pill:hover {
   box-shadow: inset 0 0 14px rgba(61, 174, 233, 0.20);
 }
 
-button.x3d-toggle-pill:checked,
-button.x3d-toggle-pill.active {
+.x3d-main-window button.x3d-toggle-pill:checked,
+.x3d-user-theme button.x3d-toggle-pill:checked,
+.x3d-main-window button.x3d-toggle-pill.active,
+.x3d-user-theme button.x3d-toggle-pill.active {
   background-image:
     linear-gradient(115deg,
       rgba(255, 255, 255, 0) 34%,
@@ -285,74 +355,223 @@ button.x3d-toggle-pill.active {
   box-shadow: 0 0 10px rgba(61, 174, 233, 0.30);
 }
 
-button.x3d-toggle-pill:checked:hover,
-button.x3d-toggle-pill.active:hover {
+.x3d-main-window button.x3d-toggle-pill:checked:hover:not(:disabled),
+.x3d-user-theme button.x3d-toggle-pill:checked:hover:not(:disabled),
+.x3d-main-window button.x3d-toggle-pill.active:hover:not(:disabled),
+.x3d-user-theme button.x3d-toggle-pill.active:hover:not(:disabled) {
   background-position: -45% 0, 0 0;
   border-color: #93d5f7;
   color: #0d1216;
   box-shadow: 0 0 14px rgba(61, 174, 233, 0.45);
 }
 
-button.x3d-toggle-pill:disabled {
+.x3d-main-window button.x3d-toggle-pill:disabled,
+.x3d-user-theme button.x3d-toggle-pill:disabled {
   opacity: 0.45;
 }
 
-button.x3d-popup-btn {
-  background-color: #202b33;
-  background-image: none;
-  color: #62c4f7;
-  font-weight: 600;
-  border: 1px solid rgba(61, 174, 233, 0.45);
+.x3d-main-window .x3d-action-bar,
+.x3d-user-theme .x3d-action-bar {
+  margin-top: 2px;
+}
+
+.x3d-main-window .x3d-action-bar-divided,
+.x3d-user-theme .x3d-action-bar-divided {
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+  padding-top: 10px;
+  margin-top: 4px;
+}
+
+.x3d-main-window button.x3d-popup-btn,
+.x3d-user-theme button.x3d-popup-btn {
+  background-color: #1d2b34;
+  background-image:
+    linear-gradient(115deg,
+      rgba(255, 255, 255, 0) 32%,
+      rgba(98, 196, 247, 0.34) 50%,
+      rgba(255, 255, 255, 0) 68%),
+    linear-gradient(180deg, #243542 0%, #1a2731 100%);
+  background-size: 260% 100%, 100% 100%;
+  background-repeat: no-repeat, no-repeat;
+  background-position: 145% 0, 0 0;
+  color: #7dd3fc;
+  font-weight: 700;
+  letter-spacing: 0.25px;
+  border: 1px solid rgba(61, 174, 233, 0.50);
+  border-left: 3px solid #3daee9;
   border-radius: 6px;
-  padding: 9px 14px;
-  min-height: 36px;
+  padding: 9px 15px;
+  min-height: 38px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.34);
+  transition:
+    background-position 650ms cubic-bezier(0.19, 1, 0.22, 1),
+    border-color 180ms ease,
+    background-color 180ms ease,
+    color 180ms ease,
+    box-shadow 180ms ease;
 }
 
-button.x3d-popup-btn:hover {
-  border-color: #3daee9;
-  background-color: #263642;
+.x3d-main-window button.x3d-popup-btn:hover:not(:disabled),
+.x3d-user-theme button.x3d-popup-btn:hover:not(:disabled) {
+  background-position: -45% 0, 0 0;
+  border-color: #6bc4f2;
+  background-color: #273d4c;
+  color: #bae6fd;
+  box-shadow: 0 2px 12px rgba(61, 174, 233, 0.25);
 }
 
-button.x3d-cta-btn {
+.x3d-main-window button.x3d-action-btn,
+.x3d-user-theme button.x3d-action-btn {
+  background-color: #17524b;
+  background-image:
+    linear-gradient(115deg,
+      rgba(255, 255, 255, 0) 32%,
+      rgba(255, 255, 255, 0.36) 50%,
+      rgba(255, 255, 255, 0) 68%),
+    linear-gradient(135deg, #0f5f58 0%, #178077 100%);
+  background-size: 260% 100%, 100% 100%;
+  background-repeat: no-repeat, no-repeat;
+  background-position: 145% 0, 0 0;
+  color: #f0fdfa;
+  font-weight: 700;
+  letter-spacing: 0.35px;
+  border: 1px solid #2dd4bf;
+  border-left: 4px solid #5eead4;
+  border-radius: 7px;
+  padding: 10px 16px;
+  min-height: 40px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  transition:
+    background-position 650ms cubic-bezier(0.19, 1, 0.22, 1),
+    border-color 180ms ease,
+    background-color 180ms ease,
+    color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.x3d-main-window button.x3d-action-btn:hover:not(:disabled),
+.x3d-user-theme button.x3d-action-btn:hover:not(:disabled) {
+  background-position: -45% 0, 0 0;
+  border-color: #99f6e4;
+  color: #ffffff;
+  box-shadow: 0 0 16px rgba(45, 212, 191, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+
+.x3d-main-window button.x3d-action-btn:active:not(:disabled),
+.x3d-user-theme button.x3d-action-btn:active:not(:disabled) {
+  background-image: linear-gradient(135deg, #0b4a44 0%, #12665f 100%);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.42);
+}
+
+.x3d-main-window button.x3d-action-btn:disabled,
+.x3d-user-theme button.x3d-action-btn:disabled,
+.x3d-main-window button.x3d-popup-btn:disabled,
+.x3d-user-theme button.x3d-popup-btn:disabled {
+  opacity: 0.45;
+  box-shadow: none;
+}
+
+.x3d-main-window button.x3d-cta-btn,
+.x3d-user-theme button.x3d-cta-btn {
   border-radius: 5px;
   padding: 6px 14px;
   min-height: 32px;
   font-weight: 600;
 }
 
-button.x3d-primary {
-  background: linear-gradient(135deg, #2980b9, #3daee9);
+.x3d-main-window button.x3d-primary,
+.x3d-user-theme button.x3d-primary {
+  background-color: #2980b9;
+  background-image:
+    linear-gradient(115deg,
+      rgba(255, 255, 255, 0) 34%,
+      rgba(255, 255, 255, 0.42) 50%,
+      rgba(255, 255, 255, 0) 66%),
+    linear-gradient(135deg, #2980b9, #3daee9);
+  background-size: 260% 100%, 100% 100%;
+  background-repeat: no-repeat, no-repeat;
+  background-position: 145% 0, 0 0;
   color: #fcfcfc;
   font-weight: 700;
   border: 1px solid #5bbcf0;
   border-radius: 6px;
   padding: 6px 16px;
   min-height: 32px;
+  transition:
+    background-position 650ms cubic-bezier(0.19, 1, 0.22, 1),
+    border-color 180ms ease,
+    background-color 180ms ease,
+    color 180ms ease,
+    box-shadow 180ms ease;
 }
 
-button.x3d-primary:hover {
-  background: linear-gradient(135deg, #3daee9, #54bcf2);
+.x3d-main-window button.x3d-primary:hover:not(:disabled),
+.x3d-user-theme button.x3d-primary:hover:not(:disabled) {
+  background-position: -45% 0, 0 0;
+  color: #fcfcfc;
+  box-shadow: 0 0 12px rgba(61, 174, 233, 0.42);
 }
 
-button.x3d-primary:disabled {
+.x3d-main-window button.x3d-primary:disabled,
+.x3d-user-theme button.x3d-primary:disabled {
+  background-image: linear-gradient(135deg, #2980b9, #3daee9);
+  background-size: 100% 100%;
+  background-position: 0 0;
   opacity: 0.42;
 }
 
-button.x3d-destructive {
-  background: linear-gradient(135deg, #a82835, #da4453);
+.x3d-main-window button.x3d-destructive,
+.x3d-user-theme button.x3d-destructive {
+  background-color: #a82835;
+  background-image:
+    linear-gradient(115deg,
+      rgba(255, 255, 255, 0) 34%,
+      rgba(255, 255, 255, 0.32) 50%,
+      rgba(255, 255, 255, 0) 66%),
+    linear-gradient(135deg, #a82835, #da4453);
+  background-size: 260% 100%, 100% 100%;
+  background-repeat: no-repeat, no-repeat;
+  background-position: 145% 0, 0 0;
   color: #fcfcfc;
   font-weight: 700;
   border: 1px solid #ec707d;
   border-radius: 6px;
   padding: 8px 18px;
   min-height: 36px;
+  transition:
+    background-position 650ms cubic-bezier(0.19, 1, 0.22, 1),
+    border-color 180ms ease,
+    background-color 180ms ease,
+    color 180ms ease,
+    box-shadow 180ms ease;
 }
 
-button.x3d-destructive:hover {
-  background: linear-gradient(135deg, #da4453, #e65866);
+.x3d-main-window button.x3d-destructive:hover:not(:disabled),
+.x3d-user-theme button.x3d-destructive:hover:not(:disabled) {
+  background-position: -45% 0, 0 0;
+  color: #fcfcfc;
+  box-shadow: 0 0 12px rgba(218, 68, 83, 0.45);
 }
 
-.x3d-reboot-badge {
+.x3d-main-window windowcontrols button,
+.x3d-user-theme windowcontrols button,
+.x3d-main-window windowcontrols button:hover,
+.x3d-user-theme windowcontrols button:hover,
+.x3d-main-window headerbar button.flat,
+.x3d-user-theme headerbar button.flat,
+.x3d-main-window spinbutton button,
+.x3d-user-theme spinbutton button,
+.x3d-main-window spinbutton button:hover,
+.x3d-user-theme spinbutton button:hover,
+.x3d-main-window button.x3d-card-clickable,
+.x3d-user-theme button.x3d-card-clickable,
+.x3d-main-window button.x3d-card-clickable:hover,
+.x3d-user-theme button.x3d-card-clickable:hover {
+  background-image: none;
+}
+
+.x3d-main-window .x3d-reboot-badge,
+.x3d-user-theme .x3d-reboot-badge {
   background-color: rgba(246, 116, 0, 0.18);
   color: #ff9436;
   border: 1px solid rgba(246, 116, 0, 0.60);
@@ -362,16 +581,19 @@ button.x3d-destructive:hover {
   font-weight: 700;
 }
 
-.x3d-form-row {
+.x3d-main-window .x3d-form-row,
+.x3d-user-theme .x3d-form-row {
   padding: 5px 2px;
   border-bottom: 1px solid rgba(252, 252, 252, 0.06);
 }
 
-.x3d-form-row:last-child {
+.x3d-main-window .x3d-form-row:last-child,
+.x3d-user-theme .x3d-form-row:last-child {
   border-bottom: none;
 }
 
-.x3d-live-row {
+.x3d-main-window .x3d-live-row,
+.x3d-user-theme .x3d-live-row {
   background-color: #262a2e;
   border: 1px solid #3b4045;
   border-left: 3px solid #3daee9;
@@ -379,44 +601,55 @@ button.x3d-destructive:hover {
   padding: 10px 16px;
 }
 
-dropdown>button,
-spinbutton,
-entry {
+.x3d-main-window dropdown>button,
+.x3d-user-theme dropdown>button,
+.x3d-main-window spinbutton,
+.x3d-user-theme spinbutton,
+.x3d-main-window entry,
+.x3d-user-theme entry {
   background-color: #141618;
   color: #fcfcfc;
   border: 1px solid #3b4045;
   border-radius: 5px;
 }
 
-entry:focus,
-spinbutton:focus,
-dropdown>button:hover {
+.x3d-main-window entry:focus,
+.x3d-user-theme entry:focus,
+.x3d-main-window spinbutton:focus,
+.x3d-user-theme spinbutton:focus,
+.x3d-main-window dropdown>button:hover,
+.x3d-user-theme dropdown>button:hover {
   border-color: #3daee9;
 }
 
-popover>contents {
+.x3d-main-window popover>contents,
+.x3d-user-theme popover>contents {
   background-color: #202326;
   color: #fcfcfc;
   border: 1px solid #3b4045;
   border-radius: 6px;
 }
 
-switch:checked {
+.x3d-main-window switch:checked,
+.x3d-user-theme switch:checked {
   background-color: #3daee9;
 }
 
-scale trough {
+.x3d-main-window scale trough,
+.x3d-user-theme scale trough {
   background-color: #141618;
   border-radius: 4px;
   min-height: 8px;
 }
 
-scale trough highlight {
+.x3d-main-window scale trough highlight,
+.x3d-user-theme scale trough highlight {
   background: linear-gradient(90deg, #2980b9, #3daee9);
   border-radius: 4px;
 }
 
-scale slider {
+.x3d-main-window scale slider,
+.x3d-user-theme scale slider {
   background-color: #fcfcfc;
   border: 2px solid #3daee9;
   border-radius: 50%;
@@ -424,13 +657,15 @@ scale slider {
   min-height: 16px;
 }
 
-.x3d-extras-frame {
+.x3d-main-window .x3d-extras-frame,
+.x3d-user-theme .x3d-extras-frame {
   background-color: #141618;
   border: 1px solid #3b4045;
   border-radius: 6px;
 }
 
-.x3d-pinned-desktop {
+.x3d-main-window .x3d-pinned-desktop,
+.x3d-user-theme .x3d-pinned-desktop {
   background-color: rgba(20, 22, 24, 0.96);
   border: 1px solid #3daee9;
   border-radius: 8px;
@@ -439,47 +674,72 @@ scale slider {
 
 /* ── Compact, Quiet Sidebar CallToAction Bars (LACT-style) ─────── */
 
-button.x3d-sidebar-cta-apply,
-button.x3d-sidebar-cta-secondary {
+.x3d-main-window button.x3d-sidebar-cta-apply,
+.x3d-user-theme button.x3d-sidebar-cta-apply,
+.x3d-main-window button.x3d-sidebar-cta-secondary,
+.x3d-user-theme button.x3d-sidebar-cta-secondary {
   min-height: 22px;
   padding: 3px 10px;
   border-radius: 7px;
   border: none;
   box-shadow: none;
-  background-image: none;
+  background-size: 260% 100%;
+  background-repeat: no-repeat;
+  background-position: 145% 0;
   font-size: 0.90em;
   font-weight: 600;
-  transition: background-color 140ms ease, color 140ms ease;
+  transition:
+    background-position 650ms cubic-bezier(0.19, 1, 0.22, 1),
+    background-color 140ms ease,
+    color 140ms ease;
 }
 
-button.x3d-sidebar-cta-apply {
+.x3d-main-window button.x3d-sidebar-cta-apply,
+.x3d-user-theme button.x3d-sidebar-cta-apply {
   background-color: rgba(61, 174, 233, 0.84);
+  background-image: linear-gradient(115deg,
+      rgba(255, 255, 255, 0) 34%,
+      rgba(255, 255, 255, 0.40) 50%,
+      rgba(255, 255, 255, 0) 66%);
   color: #fcfcfc;
 }
 
-button.x3d-sidebar-cta-apply:hover:not(:disabled) {
+.x3d-main-window button.x3d-sidebar-cta-apply:hover:not(:disabled),
+.x3d-user-theme button.x3d-sidebar-cta-apply:hover:not(:disabled) {
+  background-position: -45% 0;
   background-color: #3daee9;
   color: #fcfcfc;
 }
 
-button.x3d-sidebar-cta-apply:disabled {
-  background-color: rgba(61, 174, 233, 0.24);
-  color: rgba(252, 252, 252, 0.50);
+.x3d-main-window button.x3d-sidebar-cta-apply:disabled,
+.x3d-user-theme button.x3d-sidebar-cta-apply:disabled {
+  background-color: rgba(61, 174, 233, 0.32);
+  background-image: none;
+  color: rgba(252, 252, 252, 0.68);
   opacity: 1;
 }
 
-button.x3d-sidebar-cta-secondary {
+.x3d-main-window button.x3d-sidebar-cta-secondary,
+.x3d-user-theme button.x3d-sidebar-cta-secondary {
   background-color: rgba(252, 252, 252, 0.08);
+  background-image: linear-gradient(115deg,
+      rgba(255, 255, 255, 0) 32%,
+      rgba(61, 174, 233, 0.30) 50%,
+      rgba(255, 255, 255, 0) 68%);
   color: #d6d9dc;
 }
 
-button.x3d-sidebar-cta-secondary:hover:not(:disabled) {
+.x3d-main-window button.x3d-sidebar-cta-secondary:hover:not(:disabled),
+.x3d-user-theme button.x3d-sidebar-cta-secondary:hover:not(:disabled) {
+  background-position: -45% 0;
   background-color: rgba(252, 252, 252, 0.14);
   color: #fcfcfc;
 }
 
-button.x3d-sidebar-cta-secondary:disabled {
-  background-color: rgba(252, 252, 252, 0.045);
-  color: rgba(252, 252, 252, 0.40);
+.x3d-main-window button.x3d-sidebar-cta-secondary:disabled,
+.x3d-user-theme button.x3d-sidebar-cta-secondary:disabled {
+  background-color: rgba(252, 252, 252, 0.065);
+  background-image: none;
+  color: rgba(252, 252, 252, 0.58);
   opacity: 1;
 }

@@ -30,7 +30,7 @@ __asm__(".section .text\n"
         "   lea 8(%rsi,%rdi,8), %rdx\n" /* Get envp (8(%rsi + argc*8)) */
         "   mov %rdx, environ(%rip)\n"  /* Initialize environ pointer */
         "   and $-16, %rsp\n"           /* Align stack to 16 bytes */
-        "   call daemon\n"              /* Execute program daemon */
+        "   call runtime_entry\n"       /* Execute program runtime_entry */
         "   mov %rax, %rdi\n"           /* Return code to exit status */
         "   mov $60, %rax\n"            /* SYS_exit */
         "   syscall\n");
@@ -47,6 +47,7 @@ int rand(void) {
 #define SYS_write 1
 #define SYS_open 2
 #define SYS_close 3
+#define SYS_stat 4
 #define SYS_nanosleep 35
 #define SYS_fork 57
 #define SYS_execve 59
@@ -58,18 +59,37 @@ int rand(void) {
 #define SYS_access 21
 #define SYS_ioctl 16
 #define SYS_poll 7
+#define SYS_getuid 102
 #define SYS_geteuid 107
+#define SYS_timerfd_create 283
+#define SYS_timerfd_settime 286
 #define SYS_rt_sigaction 13
 #define SYS_socket 41
+#define SYS_shutdown 48
+#define SYS_setsockopt 54
 #define SYS_getsockopt 55
+#define SYS_fstat 5
+#define SYS_lstat 6
+#define SYS_getppid 110
+#define SYS_setsid 112
+#define SYS_setpriority 141
+#define SYS_sched_setscheduler 144
+#define SYS_prctl 157
+#define SYS_ioprio_set 251
 #define SYS_connect 42
 #define SYS_accept 43
 #define SYS_sendto 44
 #define SYS_recvfrom 45
 #define SYS_bind 49
 #define SYS_listen 50
+#define SYS_getsockname 51
 #define SYS_select 23
 #define SYS_fcntl 72
+#define SYS_flock 73
+#define SYS_prlimit64 302
+#define SYS_chdir 80
+#define SYS_readlink 89
+#define SYS_pipe2 293
 #define SYS_accept4 288
 #define SYS_unlink 87
 #define SYS_rename 82
@@ -167,6 +187,62 @@ int execve(const char *path, char *const argv[], char *const envp[]) {
   __asm__ volatile("syscall"
                    : "=a"(ret)
                    : "a"(SYS_execve), "D"(path), "S"(argv), "d"(envp)
+                   : "rcx", "r11", "memory");
+  if (ret < 0 && ret > -4096) {
+    errno = -(int)ret;
+    return -1;
+  }
+  return (int)ret;
+}
+
+int execv(const char *path, char *const argv[]) {
+  return execve(path, argv, environ);
+}
+
+int pipe2(int pipefd[2], int flags) {
+  long ret;
+  __asm__ volatile("syscall"
+                   : "=a"(ret)
+                   : "a"(SYS_pipe2), "D"(pipefd), "S"(flags)
+                   : "rcx", "r11", "memory");
+  if (ret < 0 && ret > -4096) {
+    errno = -(int)ret;
+    return -1;
+  }
+  return (int)ret;
+}
+
+int chdir(const char *path) {
+  long ret;
+  __asm__ volatile("syscall"
+                   : "=a"(ret)
+                   : "a"(SYS_chdir), "D"(path)
+                   : "rcx", "r11", "memory");
+  if (ret < 0 && ret > -4096) {
+    errno = -(int)ret;
+    return -1;
+  }
+  return (int)ret;
+}
+
+ssize_t readlink(const char *path, char *buf, size_t bufsiz) {
+  long ret;
+  __asm__ volatile("syscall"
+                   : "=a"(ret)
+                   : "a"(SYS_readlink), "D"(path), "S"(buf), "d"(bufsiz)
+                   : "rcx", "r11", "memory");
+  if (ret < 0 && ret > -4096) {
+    errno = -(int)ret;
+    return -1;
+  }
+  return (ssize_t)ret;
+}
+
+int getsockname(int fd, struct sockaddr *addr, socklen_t *len) {
+  long ret;
+  __asm__ volatile("syscall"
+                   : "=a"(ret)
+                   : "a"(SYS_getsockname), "D"(fd), "S"(addr), "d"(len)
                    : "rcx", "r11", "memory");
   if (ret < 0 && ret > -4096) {
     errno = -(int)ret;
@@ -300,6 +376,15 @@ int setpgid(pid_t pid, pid_t pgid) {
   return (int)ret;
 }
 
+uid_t getuid(void) {
+  long ret;
+  __asm__ volatile("syscall"
+                   : "=a"(ret)
+                   : "a"(SYS_getuid)
+                   : "rcx", "r11", "memory");
+  return (uid_t)ret;
+}
+
 uid_t geteuid(void) {
   long ret;
   __asm__ volatile("syscall"
@@ -307,6 +392,35 @@ uid_t geteuid(void) {
                    : "a"(SYS_geteuid)
                    : "rcx", "r11", "memory");
   return (uid_t)ret;
+}
+
+int timerfd_create(int clockid, int flags) {
+  long ret;
+  __asm__ volatile("syscall"
+                   : "=a"(ret)
+                   : "a"(SYS_timerfd_create), "D"(clockid), "S"(flags)
+                   : "rcx", "r11", "memory");
+  if (ret < 0 && ret > -4096) {
+    errno = -(int)ret;
+    return -1;
+  }
+  return (int)ret;
+}
+
+int timerfd_settime(int fd, int flags, const struct itimerspec *new_value,
+                    struct itimerspec *old_value) {
+  long ret;
+  register long r10 __asm__("r10") = (long)old_value;
+  __asm__ volatile("syscall"
+                   : "=a"(ret)
+                   : "a"(SYS_timerfd_settime), "D"(fd), "S"(flags),
+                     "d"(new_value), "r"(r10)
+                   : "rcx", "r11", "memory");
+  if (ret < 0 && ret > -4096) {
+    errno = -(int)ret;
+    return -1;
+  }
+  return (int)ret;
 }
 
 int unlink(const char *path) {
@@ -429,6 +543,18 @@ int sigemptyset(sigset_t *set) {
   return 0;
 }
 
+void (*signal(int signum, void (*handler)(int)))(int) {
+  struct sigaction act;
+  struct sigaction old;
+  memset(&act, 0, sizeof(act));
+  memset(&old, 0, sizeof(old));
+  act.sa_handler = handler;
+  act.sa_flags = SA_RESTART;
+  if (sigaction(signum, &act, &old) != 0)
+    return SIG_ERR;
+  return old.sa_handler;
+}
+
 char *getenv(const char *name) {
   if (!environ)
     return (void *)0;
@@ -481,6 +607,290 @@ int getsockopt(int fd, int level, int option, void *value,
     return -1;
   }
   return (int)ret;
+}
+
+int setsockopt(int fd, int level, int option, const void *value,
+               socklen_t length) {
+  long ret;
+  register long r10 __asm__("r10") = (long)value;
+  register long r8 __asm__("r8") = (long)length;
+  __asm__ volatile("syscall"
+                   : "=a"(ret)
+                   : "a"(SYS_setsockopt), "D"(fd), "S"(level), "d"(option),
+                     "r"(r10), "r"(r8)
+                   : "rcx", "r11", "memory");
+  if (ret < 0 && ret > -4096) {
+    errno = -(int)ret;
+    return -1;
+  }
+  return (int)ret;
+}
+
+int shutdown(int fd, int how) {
+  long ret;
+  __asm__ volatile("syscall"
+                   : "=a"(ret)
+                   : "a"(SYS_shutdown), "D"(fd), "S"(how)
+                   : "rcx", "r11", "memory");
+  if (ret < 0 && ret > -4096) {
+    errno = -(int)ret;
+    return -1;
+  }
+  return (int)ret;
+}
+
+int fstat(int fd, struct stat *st) {
+  long ret;
+  __asm__ volatile("syscall"
+                   : "=a"(ret)
+                   : "a"(SYS_fstat), "D"(fd), "S"(st)
+                   : "rcx", "r11", "memory");
+  if (ret < 0 && ret > -4096) {
+    errno = -(int)ret;
+    return -1;
+  }
+  return (int)ret;
+}
+
+int stat(const char *path, struct stat *st) {
+  long ret;
+  __asm__ volatile("syscall"
+                   : "=a"(ret)
+                   : "a"(SYS_stat), "D"(path), "S"(st)
+                   : "rcx", "r11", "memory");
+  if (ret < 0 && ret > -4096) {
+    errno = -(int)ret;
+    return -1;
+  }
+  return (int)ret;
+}
+
+int lstat(const char *path, struct stat *st) {
+  long ret;
+  __asm__ volatile("syscall"
+                   : "=a"(ret)
+                   : "a"(SYS_lstat), "D"(path), "S"(st)
+                   : "rcx", "r11", "memory");
+  if (ret < 0 && ret > -4096) {
+    errno = -(int)ret;
+    return -1;
+  }
+  return (int)ret;
+}
+
+pid_t setsid(void) {
+  long ret;
+  __asm__ volatile("syscall"
+                   : "=a"(ret)
+                   : "a"(SYS_setsid)
+                   : "rcx", "r11", "memory");
+  if (ret < 0 && ret > -4096) {
+    errno = -(int)ret;
+    return -1;
+  }
+  return (pid_t)ret;
+}
+
+pid_t getppid(void) {
+  long ret;
+  __asm__ volatile("syscall"
+                   : "=a"(ret)
+                   : "a"(SYS_getppid)
+                   : "rcx", "r11", "memory");
+  return (pid_t)ret;
+}
+
+int prctl(int option, ...) {
+  va_list ap;
+  va_start(ap, option);
+  unsigned long a2 = va_arg(ap, unsigned long);
+  unsigned long a3 = va_arg(ap, unsigned long);
+  unsigned long a4 = va_arg(ap, unsigned long);
+  unsigned long a5 = va_arg(ap, unsigned long);
+  va_end(ap);
+  long ret;
+  register unsigned long r10 __asm__("r10") = a4;
+  register unsigned long r8 __asm__("r8") = a5;
+  __asm__ volatile("syscall"
+                   : "=a"(ret)
+                   : "a"(SYS_prctl), "D"((long)option), "S"(a2), "d"(a3),
+                     "r"(r10), "r"(r8)
+                   : "rcx", "r11", "memory");
+  if (ret < 0 && ret > -4096) {
+    errno = -(int)ret;
+    return -1;
+  }
+  return (int)ret;
+}
+
+int sched_setscheduler(pid_t pid, int policy, const struct sched_param *param) {
+  long ret;
+  __asm__ volatile("syscall"
+                   : "=a"(ret)
+                   : "a"(SYS_sched_setscheduler), "D"(pid), "S"(policy),
+                     "d"(param)
+                   : "rcx", "r11", "memory");
+  if (ret < 0 && ret > -4096) {
+    errno = -(int)ret;
+    return -1;
+  }
+  return (int)ret;
+}
+
+int setpriority(int which, unsigned int who, int prio) {
+  long ret;
+  __asm__ volatile("syscall"
+                   : "=a"(ret)
+                   : "a"(SYS_setpriority), "D"(which), "S"((long)who),
+                     "d"(prio)
+                   : "rcx", "r11", "memory");
+  if (ret < 0 && ret > -4096) {
+    errno = -(int)ret;
+    return -1;
+  }
+  return (int)ret;
+}
+
+uint16_t htons(uint16_t v) {
+  return (uint16_t)((v << 8) | (v >> 8));
+}
+
+uint16_t ntohs(uint16_t v) {
+  return (uint16_t)((v << 8) | (v >> 8));
+}
+
+uint32_t htonl(uint32_t v) {
+  return ((v & 0x000000FFU) << 24) | ((v & 0x0000FF00U) << 8) |
+         ((v & 0x00FF0000U) >> 8) | ((v & 0xFF000000U) >> 24);
+}
+
+uint32_t ntohl(uint32_t v) {
+  return ((v & 0x000000FFU) << 24) | ((v & 0x0000FF00U) << 8) |
+         ((v & 0x00FF0000U) >> 8) | ((v & 0xFF000000U) >> 24);
+}
+
+static int parse_ipv4(const char *src, unsigned char out[4]) {
+  if (!src || !*src)
+    return 0;
+  const char *p = src;
+  for (int part = 0; part < 4; part++) {
+    if (!isdigit((unsigned char)*p))
+      return 0;
+    if (*p == '0' && isdigit((unsigned char)p[1]))
+      return 0;
+    unsigned int val = 0;
+    while (isdigit((unsigned char)*p)) {
+      val = val * 10U + (unsigned int)(*p - '0');
+      if (val > 255U)
+        return 0;
+      p++;
+    }
+    out[part] = (unsigned char)val;
+    if (part < 3) {
+      if (*p != '.')
+        return 0;
+      p++;
+    }
+  }
+  return *p == '\0' ? 1 : 0;
+}
+
+static int parse_ipv6(const char *src, unsigned char out[16]) {
+  if (!src || !*src)
+    return 0;
+  unsigned char tmp[16];
+  memset(tmp, 0, sizeof(tmp));
+  int idx = 0;
+  int compress = -1;
+  const char *p = src;
+
+  if (p[0] == ':') {
+    if (p[1] != ':')
+      return 0;
+    p += 2;
+    compress = 0;
+    if (*p == '\0') {
+      memset(out, 0, 16);
+      return 1;
+    }
+  }
+
+  while (*p != '\0') {
+    if (idx > 14)
+      return 0;
+    const char *group_start = p;
+    unsigned int val = 0;
+    int digits = 0;
+    while (isxdigit((unsigned char)*p)) {
+      unsigned int d;
+      if (*p >= '0' && *p <= '9')
+        d = (unsigned int)(*p - '0');
+      else if (*p >= 'a' && *p <= 'f')
+        d = (unsigned int)(*p - 'a' + 10);
+      else
+        d = (unsigned int)(*p - 'A' + 10);
+      val = (val << 4) | d;
+      digits++;
+      if (digits > 4)
+        return 0;
+      p++;
+    }
+    if (*p == '.' && idx <= 12) {
+      unsigned char v4[4];
+      if (!parse_ipv4(group_start, v4))
+        return 0;
+      memcpy(tmp + idx, v4, 4);
+      idx += 4;
+      break;
+    }
+    if (digits == 0)
+      return 0;
+    tmp[idx++] = (unsigned char)((val >> 8) & 0xFFU);
+    tmp[idx++] = (unsigned char)(val & 0xFFU);
+    if (*p == '\0')
+      break;
+    if (*p != ':')
+      return 0;
+    p++;
+    if (*p == ':') {
+      if (compress >= 0)
+        return 0;
+      compress = idx;
+      p++;
+      if (*p == '\0')
+        break;
+    } else if (*p == '\0') {
+      return 0;
+    }
+  }
+
+  if (compress >= 0) {
+    if (idx >= 16)
+      return 0;
+    int tail = idx - compress;
+    int gap = 16 - idx;
+    memset(out, 0, 16);
+    if (compress > 0)
+      memcpy(out, tmp, (size_t)compress);
+    if (tail > 0)
+      memcpy(out + compress + gap, tmp + compress, (size_t)tail);
+    return 1;
+  }
+  if (idx != 16)
+    return 0;
+  memcpy(out, tmp, 16);
+  return 1;
+}
+
+int inet_pton(int af, const char *src, void *dst) {
+  if (!src || !dst)
+    return 0;
+  if (af == AF_INET)
+    return parse_ipv4(src, (unsigned char *)dst);
+  if (af == AF_INET6)
+    return parse_ipv6(src, (unsigned char *)dst);
+  errno = EINVAL;
+  return -1;
 }
 
 int bind(int fd, const struct sockaddr *addr, unsigned int len) {
@@ -638,6 +1048,31 @@ int fcntl(int fd, int cmd, ...) {
   return (int)ret;
 }
 
+int flock(int fd, int operation) {
+  long ret;
+  __asm__ volatile("syscall"
+                   : "=a"(ret)
+                   : "a"(SYS_flock), "D"(fd), "S"(operation)
+                   : "rcx", "r11", "memory");
+  if (ret < 0 && ret > -4096) {
+    errno = -(int)ret;
+    return -1;
+  }
+  return (int)ret;
+}
+
+int prlimit(pid_t pid, int resource, const struct rlimit *new_limit,
+            struct rlimit *old_limit) {
+  long ret = libc_syscall6(SYS_prlimit64, (long)pid, (long)resource,
+                           (long)(uintptr_t)new_limit,
+                           (long)(uintptr_t)old_limit, 0L, 0L);
+  if (ret < 0 && ret > -4096) {
+    errno = -(int)ret;
+    return -1;
+  }
+  return (int)ret;
+}
+
 size_t strlen(const char *s) {
   if (!s)
     return 0;
@@ -668,6 +1103,30 @@ int strncmp(const char *s1, const char *s2, size_t n) {
   if (n == 0)
     return 0;
   return *(unsigned char *)s1 - *(unsigned char *)s2;
+}
+int strcasecmp(const char *s1, const char *s2) {
+  if (!s1 || !s2)
+    return !s1 && !s2 ? 0 : (s1 ? 1 : -1);
+  while (*s1 && tolower((unsigned char)*s1) == tolower((unsigned char)*s2)) {
+    s1++;
+    s2++;
+  }
+  return tolower((unsigned char)*s1) - tolower((unsigned char)*s2);
+}
+int strncasecmp(const char *s1, const char *s2, size_t n) {
+  if (!n)
+    return 0;
+  if (!s1 || !s2)
+    return !s1 && !s2 ? 0 : (s1 ? 1 : -1);
+  while (n && *s1 &&
+         tolower((unsigned char)*s1) == tolower((unsigned char)*s2)) {
+    s1++;
+    s2++;
+    n--;
+  }
+  if (n == 0)
+    return 0;
+  return tolower((unsigned char)*s1) - tolower((unsigned char)*s2);
 }
 char *strcpy(char *d, const char *s) {
   if (!d || !s)
@@ -838,10 +1297,29 @@ int toupper(int c) {
   return c;
 }
 
+int tolower(int c) {
+  if (c >= 'A' && c <= 'Z')
+    return c + ('a' - 'A');
+  return c;
+}
+
 int isspace(int c) {
   return (c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' ||
           c == '\v');
 }
+
+int isdigit(int c) { return (c >= '0' && c <= '9'); }
+
+int isxdigit(int c) {
+  return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') ||
+         (c >= 'A' && c <= 'F');
+}
+
+int isalpha(int c) {
+  return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+}
+
+int isalnum(int c) { return isalpha(c) || isdigit(c); }
 
 long strtol(const char *p, char **e, int b) {
   unsigned long r = 0;
@@ -962,6 +1440,19 @@ int execvp(const char *file, char *const argv[]) {
 }
 
 #endif
+
+int ioprio_set(int which, int who, int ioprio) {
+  long ret;
+  __asm__ volatile("syscall"
+                   : "=a"(ret)
+                   : "a"(251), "D"(which), "S"(who), "d"(ioprio)
+                   : "rcx", "r11", "memory");
+  if (ret < 0 && ret > -4096) {
+    errno = -(int)ret;
+    return -1;
+  }
+  return (int)ret;
+}
 
 size_t strlcat_local(char *dst, const char *src, size_t size) {
   size_t dlen = strlen(dst);

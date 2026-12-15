@@ -10,6 +10,7 @@
 #include "error.h"
 #include "libc.h"
 #include "affinity.h"
+#include "sysfs.h"
 #include "xui.h"
 
 #ifndef SYS_SCHED_SETAFFINITY
@@ -129,22 +130,45 @@ int affinity_partition(pid_t pid, int partition) {
 }
 
 int affinity_set_masks(const char *cache, const char *freq) {
+  if (!cache || !freq)
+    return ERR_INVALID_ARGS;
+  char cache_mask[128] = {0};
+  char freq_mask[128] = {0};
   if (strcmp(cache, "none") == 0 || strcmp(freq, "none") == 0) {
-    char cache_mask[128] = {0};
-    char freq_mask[128] = {0};
     int ccd1_start = 0, total_cores = 0;
     if (ccd(cache_mask, &ccd1_start, &total_cores) == ERR_SUCCESS &&
         ccd_freq_mask(freq_mask, sizeof(freq_mask)) == ERR_SUCCESS) {
-      int r1 = cgroup_write_raw("cache/cpuset.cpus", cache_mask);
-      int r2 = cgroup_write_raw("frequency/cpuset.cpus", freq_mask);
-      return (r1 == ERR_SUCCESS && r2 == ERR_SUCCESS) ? ERR_SUCCESS
-                                                      : ERR_CGROUP;
+      cache = cache_mask;
+      freq = freq_mask;
+    } else {
+      return ERR_CGROUP;
     }
+  }
+
+  char cache_path[256] = CGROUP_ROOT "/cache/cpuset.cpus";
+  char freq_path[256] = CGROUP_ROOT "/frequency/cpuset.cpus";
+  char previous_cache[128] = {0};
+  char previous_freq[128] = {0};
+  if (sysctl_read(cache_path, previous_cache, sizeof(previous_cache)) != 0 ||
+      sysctl_read(freq_path, previous_freq, sizeof(previous_freq)) != 0)
+    return ERR_CGROUP;
+  if (sysctl_write(cache_path, cache) != 0)
+    return ERR_CGROUP;
+  char verified[128] = {0};
+  if (sysctl_read(cache_path, verified, sizeof(verified)) != 0 ||
+      strcmp(verified, cache) != 0) {
+    (void)sysctl_write(cache_path, previous_cache);
     return ERR_CGROUP;
   }
-  int r1 = cgroup_write_raw("cache/cpuset.cpus", cache);
-  int r2 = cgroup_write_raw("frequency/cpuset.cpus", freq);
-  return (r1 == ERR_SUCCESS && r2 == ERR_SUCCESS) ? ERR_SUCCESS : ERR_CGROUP;
+  if (sysctl_write(freq_path, freq) != 0 ||
+      sysctl_read(freq_path, verified, sizeof(verified)) != 0 ||
+      strcmp(verified, freq) != 0) {
+    int rollback_freq = sysctl_write(freq_path, previous_freq);
+    int rollback_cache = sysctl_write(cache_path, previous_cache);
+    return (rollback_freq == 0 && rollback_cache == 0) ? ERR_CGROUP
+                                                        : ERR_UNCERTAIN;
+  }
+  return ERR_SUCCESS;
 }
 
 /* end of AFFINITY.C */

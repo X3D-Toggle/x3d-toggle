@@ -1,0 +1,2 @@
+usr/bin/x3d-toggle-web
+usr/lib/systemd/system/x3d-toggle-web.service

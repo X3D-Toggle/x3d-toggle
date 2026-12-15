@@ -37,10 +37,10 @@ elif [ -f "$ROOT_REPO/config/settings.conf" ]; then
     . "$ROOT_REPO/config/settings.conf"
 fi
 
-# Safely parse LINT_* keys from daemon.conf without sourcing [GAMES_*] sections
-load_daemon_lint_conf() {
+# Safely parse LINT_* keys from runtime.conf without sourcing [GAMES_*] sections
+load_runtime_lint_conf() {
     _conf="$1"
-    [ -f "$_conf" ] || return 0
+    [ -r "$_conf" ] || return 0
     _cr=$(printf '\r')
     while IFS= read -r _line || [ -n "$_line" ]; do
         case "$_line" in
@@ -73,10 +73,12 @@ load_daemon_lint_conf() {
     done < "$_conf"
 }
 
-if [ -f "/etc/x3d-toggle.d/daemon.conf" ]; then
-    load_daemon_lint_conf "/etc/x3d-toggle.d/daemon.conf"
-elif [ -f "$ROOT_REPO/build/daemon.conf" ]; then
-    load_daemon_lint_conf "$ROOT_REPO/build/daemon.conf"
+if [ -n "${X3D_BUILD:-}" ] && [ -r "$X3D_BUILD/runtime.conf" ]; then
+    load_runtime_lint_conf "$X3D_BUILD/runtime.conf"
+elif [ -r "$ROOT_REPO/build/runtime.conf" ]; then
+    load_runtime_lint_conf "$ROOT_REPO/build/runtime.conf"
+elif [ -r "/etc/x3d-toggle.d/runtime.conf" ]; then
+    load_runtime_lint_conf "/etc/x3d-toggle.d/runtime.conf"
 fi
 
 # C auditing targets (relative to project root)

@@ -1,12 +1,13 @@
-/* Profile Snapshot Management Popup Header
- * `popups/popup_profiles.h`
- */
+#pragma once
 
-#ifndef X3D_POPUP_PROFILES_H
-#define X3D_POPUP_PROFILES_H
+#include "../lib/controller.hpp"
 
-#include "../gui_popups.h"
+#include <QDialog>
 
-void popup_profiles_show_mgmt(gtkWINDOW *parent);
+class ProfilesDialog final : public QDialog {
+    Q_OBJECT
 
-#endif /* X3D_POPUP_PROFILES_H */
+public:
+    explicit ProfilesDialog(Controller *controller,
+                            QWidget *parent = nullptr);
+};

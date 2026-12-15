@@ -1,6 +1,6 @@
 /* CLI Entry Point for the X3D Toggle Project
  * `toggle.c`
- * Frontend layer for passing CLI to the daemon.
+ * Frontend layer for passing CLI to the runtime service.
  * Model-agnostic implementation for heterogeneous architectures.
  */
 
@@ -20,7 +20,9 @@ static void printf_section(const char *title, int first) {
 static void printf_help(void) {
   printf_br();
   printf_center("X3D Toggle - Advanced CLI (IPC Enabled)");
-  printf_center("Usage: x3d-toggle                   (Launch Desktop GUI)");
+  printf_center((cli_ux_available() || cli_gui_available())
+                    ? "Usage: x3d-toggle                   (Launch Configured UX / GUI)"
+                    : "Usage: x3d-toggle                   (Built-in XUI Status Dashboard)");
   printf_center("   or: x3d-toggle [COMMAND] [ARGS...]");
   printf_center("   or: x3d -[COMMAND|MODE] [ARGS...]");
   printf_br();
@@ -32,7 +34,7 @@ static void printf_help(void) {
       continue;
 
     if (strcmp(cmd_table[i].name, "enable") == 0) {
-      printf_section("Daemon Control:", 1);
+      printf_section("Service Control:", 1);
     } else if (strcmp(cmd_table[i].name, "cache") == 0) {
       printf_section("Topology & Modes:", 0);
     } else if (strcmp(cmd_table[i].name, "interval") == 0) {
@@ -73,9 +75,9 @@ static void printf_help(void) {
   printf_br();
 }
 
-int daemon(int argc, char *argv[]) {
+int runtime_entry(int argc, char *argv[]) {
   if (argc < 2) {
-    return cli_gui_launch(argc, argv);
+    return cli_default_launch(argc, argv);
   }
 
   if (strcmp(argv[1], "-h") == 0 || strcmp(argv[1], "--help") == 0 ||

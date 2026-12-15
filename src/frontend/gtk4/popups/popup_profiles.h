@@ -3,6 +3,7 @@
 
 #include "../core/popups.h"
 
-void popup_profiles_show_mgmt(uiWINDOW *parent, StubState *stubs);
+void popup_profiles_show_mgmt(gtkWINDOW *parent, guiIPC *ipc);
+void popup_profiles_show_games_list(gtkWINDOW *parent, guiIPC *ipc);
 
 #endif /* POPUP_PROFILES_H */

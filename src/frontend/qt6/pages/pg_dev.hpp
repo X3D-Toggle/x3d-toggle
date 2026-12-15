@@ -1,12 +1,8 @@
-/* Developer Options Page Slice Header
- * `pages/gui_dev.h`
- */
+#pragma once
 
-#ifndef X3D_GUI_DEV_H
-#define X3D_GUI_DEV_H
+#include "../lib/widgets.hpp"
 
-#include "../gui_view.h"
-
-const pgMODULE *gui_dev_get_module(void);
-
-#endif /* X3D_GUI_DEV_H */
+class DeveloperPage final : public PageWidget {
+public:
+    explicit DeveloperPage(Controller *controller, QWidget *parent = nullptr);
+};

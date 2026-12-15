@@ -37,6 +37,7 @@ typedef struct {
 } gtkZenityRequest;
 
 gtkZenityResult gtk_zenity_run(const gtkZenityRequest *request);
+gtkZenityResult gtk_zenity_panel_run(void);
 const char *gtk_zenity_result_string(gtkZenityResult result);
 int gtk_zenity_main(int argc, char **argv);
 
