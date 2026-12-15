@@ -4,10 +4,10 @@
  * CCD selection. Shared by both the daemon and CLI.
  */
 
-#include "../include/games.h"
-#include "../build/config.h"
-#include "../build/xui.h"
-#include "../include/error.h"
+#include "games.h"
+#include "config.h"
+#include "xui.h"
+#include "error.h"
 
 #define MAX_GAME_CFG_LINES 1024
 #define MAX_GAME_CFG_LINE_LENGTH 256

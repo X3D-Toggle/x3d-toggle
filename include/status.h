@@ -43,5 +43,6 @@ double status_cpu(const CPUStats *prev, const CPUStats *curr);
 int cli_status_dialog(int argc, char *argv[]);
 int cli_status_monitor(int argc, char *argv[]);
 int cli_status_owl(int argc, char *argv[]);
+int cli_status_watch(int argc, char *argv[]);
 
 #endif // STATUS_H

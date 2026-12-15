@@ -3,8 +3,13 @@
  * Master dispatch table routing user inputs to modular backend controllers.
  */
 
-#include "../../include/cli.h"
-#include "../../include/libc.h"
+#include "cli.h"
+#include "libc.h"
+#include "config.h"
+#include "error.h"
+#include "ipc.h"
+#include "systemd.h"
+#include "xui.h"
 
 #define _POSIX_C_SOURCE 202405L
 
@@ -68,8 +73,6 @@ const Command cmd_table[] = {
     {"add", cli_config_add, "Watch: Append executable to trigger list"},
     {"remove", cli_config_remove, "Ignore: Strip executable from trigger list"},
     {"list", cli_config_list, "View: Output active monitored processes"},
-    {"profile", cli_config_profile,
-     "Macro Management: Snapshot/load states to JSON/YAML"},
     {"sync", cli_config_sync,
      "Persist: Flush session config to persistent storage"},
     {"update", cli_config_update,
@@ -93,6 +96,8 @@ const Command cmd_table[] = {
      "MVC Observer: Real-time daemon and eBPF event monitor"},
     {"status", cli_diag_status,
      "Echo Snapshot: Daemon state and IPC connections"},
+    {"watch", cli_status_watch,
+     "Stream: Follow daemon status events over IPC"},
     {"rotate-log", cli_diag_rotate,
      "Clean: Truncate and compress standard logs"},
     {"rotate-audit", cli_diag_rotate,
@@ -114,8 +119,6 @@ const Command cmd_table[] = {
     {"eco", cli_cppc_eco, "Set EPP via IPC: Balanced Power"},
     {"power", cli_cppc_power, "Set EPP via IPC: Minimum Power (0xff)"},
     {"epp", cli_cppc_epp, "Set EPP_CCD via IPC: Shift focus [CCD] [VAL]"},
-    {"cppc-raw", cli_cppc_raw,
-     "Set RAW via IPC: Direct register write [VAL] [DEV]"},
     {"cppc-mode", cli_cppc_mode, "Set PSTATE via IPC: Shift operational mode"},
     {"cppc-target", cli_cppc_target,
      "Set CPPC via IPC: Apply desired performance target"},
@@ -162,6 +165,133 @@ const Command *find_command(const char *name) {
     }
   }
   return NULL;
+}
+
+int cli_framework(int argc, char *argv[]) {
+  if (argc < 3) {
+    journal_error(ERR_SYNTAX, "Usage: x3d framework [ARGS...]");
+    return ERR_SYNTAX;
+  }
+
+  printf_step("${GEAR} Initiating Framework Orchestration...");
+
+  char *framework_path = (char *)"/usr/lib/x3d-toggle/framework/framework.sh";
+  char *args[32];
+  int idx = 0;
+  args[idx++] = (char *)"/bin/sh";
+  args[idx++] = framework_path;
+  for (int i = 2; i < argc && idx < 31; i++) {
+    args[idx++] = argv[i];
+  }
+  args[idx] = NULL;
+  char *env[] = {(char *)"X3D_EXEC=1", (char *)"X3D_FRAMEWORK=1",
+                 (char *)"X3D_TOGGLE=.", NULL};
+  return ipc_run_process_env(args[0], args, env, IPC_TOOL_TIMEOUT_MS, 0);
+}
+
+int cli_daemon_enable(int argc, char *argv[]) {
+  (void)argc;
+  (void)argv;
+  printf_step("${ROCKET} Initializing X3D Toggle Daemon (Current Session)...");
+
+  int res = unit_start();
+  if (res == 0) {
+    int ipc_res = socket_send("SET_DAEMON default", NULL, 0);
+    if (ipc_res != ERR_SUCCESS) {
+      journal_error(ERR_IPC, ipc_res);
+      return ipc_res;
+    }
+
+    printf_step("${ALRIGHT} Soft Wake: Daemon started and automation ENABLED "
+                "for current session.");
+    return 0;
+  }
+
+  journal_error(ERR_DAEMON,
+                "Failed to start systemd service via DBus. (Code: %d)", res);
+  return 1;
+}
+
+int cli_daemon_start(int argc, char *argv[]) {
+  (void)argc;
+  (void)argv;
+  int res = unit_enable();
+  if (res != 0) {
+    journal_error(ERR_DAEMON,
+                  "Failed to register autostart via DBus. (Code: %d)", res);
+  }
+
+  return cli_daemon_enable(argc, argv);
+}
+
+int cli_daemon_wake(int argc, char *argv[]) {
+  (void)argc;
+  (void)argv;
+  int res = socket_send("DAEMON_WAKE", NULL, 0);
+
+  if (res == ERR_SUCCESS) {
+    printf_step("${CHICKEN} Poke: Daemon orchestration re-enabled via IPC.");
+    return 0;
+  }
+
+  journal_error(
+      ERR_IPC,
+      "Failed to poke daemon (Code: %d). Is the service actively running?", res);
+  return 1;
+}
+
+int cli_daemon_sleep(int argc, char *argv[]) {
+  (void)argc;
+  (void)argv;
+  int ipc_res = socket_send("SET_DAEMON manual", NULL, 0);
+
+  if (ipc_res == 0) {
+    printf_step("${SLEEPY} Firm Sleep: Daemon logic loop suspended.");
+    printf_step("Manual hardware overrides will now persist without daemon "
+                "interference.");
+    return 0;
+  }
+
+  journal_error(
+      ERR_IPC,
+      "Failed to suspend daemon (Code: %d). Is the service actively running?",
+      ipc_res);
+  return 1;
+}
+
+int cli_daemon_stop(int argc, char *argv[]) {
+  (void)argc;
+  (void)argv;
+  printf_step("${STOPSIGN} Terminating Daemon...");
+
+  if (unit_stop() == 0) {
+    printf_step("${ALRIGHT} Daemon gracefully STOPPED.");
+    return 0;
+  }
+
+  journal_error(ERR_DAEMON, "Failed to stop systemd service via DBus.");
+  return 1;
+}
+
+int cli_daemon_disable(int argc, char *argv[]) {
+  (void)argc;
+  (void)argv;
+  printf_step("${WIPE} Unregistering Daemon autostart rules...");
+
+  int state_res = socket_send("SET_DAEMON manual", NULL, 0);
+  if (state_res != ERR_SUCCESS)
+    return state_res;
+
+  int res = unit_disable();
+  if (res == 0) {
+    (void)unit_stop();
+    printf_step(
+        "${ALRIGHT} Success: x3d-toggle.service is now disabled and stopped.");
+    return 0;
+  }
+
+  journal_error(res, "Could not disable x3d-toggle.service via DBus.");
+  return 1;
 }
 
 /* end of CLI.C */

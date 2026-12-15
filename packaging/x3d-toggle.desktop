@@ -1,8 +1,8 @@
 [Desktop Entry]
 Name=X3D Toggle
 Comment=AMD 3D V-Cache Optimizer Dashboard
-Exec=x3d-gtk
-Icon=x3d-toggle
+Exec=x3d-toggle-gui
+Icon=logo
 Terminal=false
 StartupNotify=true
 Type=Application

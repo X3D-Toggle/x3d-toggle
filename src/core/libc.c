@@ -56,9 +56,12 @@ int rand(void) {
 #define SYS_getdents64 217
 #define SYS_clock_gettime 228
 #define SYS_access 21
+#define SYS_ioctl 16
+#define SYS_poll 7
 #define SYS_geteuid 107
 #define SYS_rt_sigaction 13
 #define SYS_socket 41
+#define SYS_getsockopt 55
 #define SYS_connect 42
 #define SYS_accept 43
 #define SYS_sendto 44
@@ -69,13 +72,13 @@ int rand(void) {
 #define SYS_fcntl 72
 #define SYS_accept4 288
 #define SYS_unlink 87
+#define SYS_rename 82
 #define SYS_kill 62
+#define SYS_setpgid 109
 #define SYS_dup2 33
 #define SYS_chmod 90
 #define SYS_mkdir 83
 #define SYS_rmdir 84
-#define SYS_affinity 203
-
 char *strerror(int err) { return (char *)journal_strerror(err); }
 
 int open(const char *path, int flags, ...) {
@@ -205,29 +208,6 @@ int nanosleep(const struct timespec *req, struct timespec *rem) {
   return (int)ret;
 }
 
-void udelay(unsigned int usec) {
-  struct timespec ts;
-  ts.tv_sec = (time_t)(usec / 1000000U);
-  ts.tv_nsec = (long)(usec % 1000000U) * 1000L;
-  nanosleep(&ts, NULL);
-}
-
-int system(const char *cmd) {
-  if (!cmd)
-    return 1;
-  pid_t pid = fork();
-  if (pid == 0) {
-    char *args[] = {(char *)"/bin/sh", (char *)"-c", (char *)cmd, (char *)0};
-    execve(args[0], args, environ);
-    _exit(127);
-  }
-  if (pid < 0)
-    return -1;
-  int status;
-  waitpid(pid, &status, 0);
-  return status;
-}
-
 int getdents64(unsigned int fd, struct linux_dirent64 *dirp,
                unsigned int count) {
   long ret;
@@ -268,6 +248,36 @@ int access(const char *path, int mode) {
   return (int)ret;
 }
 
+int isatty(int fd) {
+  unsigned char termios_buf[64];
+  long ret;
+  __asm__ volatile("syscall"
+                   : "=a"(ret)
+                   : "a"(SYS_ioctl), "D"(fd), "S"(0x5401), /* TCGETS */
+                     "d"(termios_buf)
+                   : "rcx", "r11", "memory");
+  if (ret < 0 && ret > -4096) {
+    errno = -(int)ret;
+    return 0;
+  }
+  return 1;
+}
+
+#ifndef GUI_BUILD
+int poll(struct pollfd *fds, nfds_t nfds, int timeout) {
+  long ret;
+  __asm__ volatile("syscall"
+                   : "=a"(ret)
+                   : "a"(SYS_poll), "D"(fds), "S"(nfds), "d"(timeout)
+                   : "rcx", "r11", "memory");
+  if (ret < 0 && ret > -4096) {
+    errno = -(int)ret;
+    return -1;
+  }
+  return (int)ret;
+}
+#endif
+
 pid_t getpid(void) {
   long ret;
   __asm__ volatile("syscall"
@@ -275,6 +285,19 @@ pid_t getpid(void) {
                    : "a"(SYS_getpid)
                    : "rcx", "r11", "memory");
   return (pid_t)ret;
+}
+
+int setpgid(pid_t pid, pid_t pgid) {
+  long ret;
+  __asm__ volatile("syscall"
+                   : "=a"(ret)
+                   : "a"(SYS_setpgid), "D"(pid), "S"(pgid)
+                   : "rcx", "r11", "memory");
+  if (ret < 0 && ret > -4096) {
+    errno = -(int)ret;
+    return -1;
+  }
+  return (int)ret;
 }
 
 uid_t geteuid(void) {
@@ -291,6 +314,19 @@ int unlink(const char *path) {
   __asm__ volatile("syscall"
                    : "=a"(ret)
                    : "a"(SYS_unlink), "D"(path)
+                   : "rcx", "r11", "memory");
+  if (ret < 0 && ret > -4096) {
+    errno = -(int)ret;
+    return -1;
+  }
+  return (int)ret;
+}
+
+int rename(const char *old_path, const char *new_path) {
+  long ret;
+  __asm__ volatile("syscall"
+                   : "=a"(ret)
+                   : "a"(SYS_rename), "D"(old_path), "S"(new_path)
                    : "rcx", "r11", "memory");
   if (ret < 0 && ret > -4096) {
     errno = -(int)ret;
@@ -330,19 +366,6 @@ int rmdir(const char *path) {
   __asm__ volatile("syscall"
                    : "=a"(ret)
                    : "a"(SYS_rmdir), "D"(path)
-                   : "rcx", "r11", "memory");
-  if (ret < 0 && ret > -4096) {
-    errno = -(int)ret;
-    return -1;
-  }
-  return (int)ret;
-}
-
-int affinity_set(pid_t pid, size_t size, const void *mask) {
-  long ret;
-  __asm__ volatile("syscall"
-                   : "=a"(ret)
-                   : "a"(SYS_affinity), "D"(pid), "S"(size), "d"(mask)
                    : "rcx", "r11", "memory");
   if (ret < 0 && ret > -4096) {
     errno = -(int)ret;
@@ -443,6 +466,23 @@ int connect(int fd, const struct sockaddr *addr, unsigned int len) {
   return (int)ret;
 }
 
+int getsockopt(int fd, int level, int option, void *value,
+               socklen_t *length) {
+  long ret;
+  register long r10 __asm__("r10") = (long)value;
+  register long r8 __asm__("r8") = (long)length;
+  __asm__ volatile("syscall"
+                   : "=a"(ret)
+                   : "a"(SYS_getsockopt), "D"(fd), "S"(level), "d"(option),
+                     "r"(r10), "r"(r8)
+                   : "rcx", "r11", "memory");
+  if (ret < 0 && ret > -4096) {
+    errno = -(int)ret;
+    return -1;
+  }
+  return (int)ret;
+}
+
 int bind(int fd, const struct sockaddr *addr, unsigned int len) {
   long ret;
   __asm__ volatile("syscall"
@@ -488,6 +528,25 @@ int accept4(int fd, struct sockaddr *addr, unsigned int *len, int fl) {
   __asm__ volatile("syscall"
                    : "=a"(ret)
                    : "a"(SYS_accept4), "D"(fd), "S"(addr), "d"(len), "r"(r10)
+                   : "rcx", "r11", "memory");
+  if (ret < 0 && ret > -4096) {
+    errno = -(int)ret;
+    return -1;
+  }
+  return (int)ret;
+}
+
+int openat2(int dirfd, const char *path, const struct open_how *how,
+            size_t size) {
+#ifndef SYS_openat2
+#define SYS_openat2 437
+#endif
+  long ret;
+  register long r10 __asm__("r10") = (long)size;
+  __asm__ volatile("syscall"
+                   : "=a"(ret)
+                   : "a"(SYS_openat2), "D"(dirfd), "S"(path), "d"(how),
+                     "r"(r10)
                    : "rcx", "r11", "memory");
   if (ret < 0 && ret > -4096) {
     errno = -(int)ret;
@@ -658,6 +717,16 @@ char *strchr(const char *s, int c) {
   while (*s && *s != (char)c)
     s++;
   return (*s == (char)c) ? (char *)s : (void *)0;
+}
+char *strrchr(const char *s, int c) {
+  if (!s)
+    return (void *)0;
+  const char *last = (void *)0;
+  for (; *s; s++) {
+    if (*s == (char)c)
+      last = s;
+  }
+  return (char *)last;
 }
 char *strstr(const char *h, const char *n) {
   if (!h || !n)
@@ -853,54 +922,6 @@ unsigned long long strtoull(const char *p, char **e, int b) {
   if (e)
     *e = (char *)p;
   return r;
-}
-
-int sysctl_read(const char *path, char *buf, size_t size) {
-  int fd = open(path, 0); /* O_RDONLY = 0 */
-  if (fd < 0)
-    return -1;
-  ssize_t n = read(fd, buf, size - 1);
-  close(fd);
-  if (n < 0)
-    return -1;
-  buf[n] = '\0';
-  /* Trim trailing newline */
-  while (n > 0 &&
-         (buf[n - 1] == '\n' || buf[n - 1] == '\r' || buf[n - 1] == ' ')) {
-    buf[--n] = '\0';
-  }
-  return 0;
-}
-
-int sysctl_write(const char *path, const char *val) {
-  int fd = open(path, 1); /* O_WRONLY = 1 */
-  if (fd < 0)
-    return -1;
-  size_t len = strlen(val);
-  ssize_t n = write(fd, val, len);
-  close(fd);
-  return (n == (ssize_t)len) ? 0 : -1;
-}
-
-void priority(int enable) {
-  const char *targets[] = {
-      "/sys/bus/platform/drivers/amd_x3d_vcache/AMDI0101:00/amd_x3d_mode",
-      "/sys/devices/platform/AMDI0101:00/amd_x3d_mode",
-      "/sys/bus/platform/devices/AMDI0101:00/amd_x3d_mode",
-      "/sys/class/amd_x3d/vcache_mode",
-      "/sys/bus/pci/drivers/amd_x3d_vcache/vcache_mode"};
-
-  const char *mode = enable ? "cache" : "frequency";
-  size_t len = strlen(mode);
-
-  for (size_t i = 0; i < sizeof(targets) / sizeof(targets[0]); i++) {
-    int fd = open(targets[i], 1); /* O_WRONLY = 1 */
-    if (fd >= 0) {
-      write(fd, mode, len);
-      close(fd);
-      return;
-    }
-  }
 }
 
 int execvp(const char *file, char *const argv[]) {

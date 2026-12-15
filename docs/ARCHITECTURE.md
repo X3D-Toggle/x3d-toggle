@@ -21,7 +21,7 @@
 * Polkit for fallback conditions
 
 ```text
-x3d-toggle-main
+x3d-toggle
 ├── assets /
 │   ├── x3d-amd.svg
 │   ├── x3d-ryzen.jpeg
@@ -39,7 +39,7 @@ x3d-toggle-main
 │       └── ShareTechMono-Regular.ttf
 │
 ├── bin / * .gitignore individual files              # Compiled Binaries
-│   ├── x3d-daemon                                        Daemon (Controller) Binary
+│   ├── x3d-toggle-runtime                                        Daemon (Controller) Binary
 │   ├── x3d-toggle-gui                                    GTK/Qt6 Frontend Binary (optional + conflict check)
 │   ├── x3d-toggle-kdialog                                KDialog Frontend Binary (optional)
 │   ├── x3d-toggle-zenity                                 Zenity Frontend Binary (optional)             
@@ -99,7 +99,6 @@ x3d-toggle-main
 │       ├── archive.sh
 │       ├── coredump.sh
 │       ├── debug.sh
-│       ├── linter.sh
 │       ├── reset.sh
 │       ├── rotate.sh
 │       ├── networking.sh
@@ -122,7 +121,7 @@ x3d-toggle-main
 │   ├── ccd.h -> ../build/ccd.h
 │   ├── cli.h
 │   ├── cppc.h
-│   ├── daemon.h
+│   ├── runtime.h
 │   ├── error.h
 │   ├── games.h
 │   ├── ipc.h
@@ -140,7 +139,8 @@ x3d-toggle-main
 │   
 ├── packaging /                                       # System Integration
 │   ├── 50-x3d-service.rules
-│   ├── org.x3d.debug.policy  
+│   ├── org.x3d_toggle.commands.policy                # Authorization-only IPC actions
+│   ├── x3d-toggle-debug.service                      # Optional service-owned dev observer
 │   ├── PKGBUILD
 │   ├── sysfs.rules
 │   ├── sysusers.conf
@@ -193,7 +193,7 @@ x3d-toggle-main
 │   ├── runtime /                                     # Automation Daemon Backend
 │   │   ├── engine
 │   │   │   ├── bpf /
-│   │   │   │   ├── bpf.{c,h}                             -> ../../../../framework/ebpftool.sh
+│   │   │   │   ├── bpf.{c,h}                             -> ../../../../build/bpf.h
 │   │   │   │   ├── bpf-user.{c,h}                    # Uses -Ibuild from bpf.skel.h
 │   │   │   │   └── vmlinux.h
 │   │   │   │ 
@@ -213,32 +213,33 @@ x3d-toggle-main
 │       ├── common /
 │       │   ├── model.{c,h}
 │       │   ├── cards /
-│       │   │   ├── cards.{c,h}
-│       │   │   ├── card_switcher.{c,h}
-│       │   │   ├── card_gpu.c                        # GPU Dashboard
-│       │   │   ├── card_cpu.c                        # CPU Dashboard / Hardware Status
-│       │   │   ├── card_irq_top.c                    # Pinning / Affinity Topology Map
-│       │   │   ├── card_aod.c                        # AOD-WMI Interface
-│       │   │   ├── card_status.c                     # Daemon Service Status
-│       │   │   ├── card_system.c                     # System Profile
-│       │   │   ├── card_about.c                      # Program and Author Information
-│       │   │   ├── card_modes.c                      # Manual CCD Hardware Mode Control
-│       │   │   ├── card_vectors.c                    # IRQ Vector Control
-│       │   │   ├── card_cpu_top.c                    # CCD / Die Topology Map
-│       │   │   ├── card_verification.c               # Live IRQ / CCD Readout
-│       │   │   ├── card_behavior.c                   # Daemon Service Behavior Settings
-│       │   │   ├── card_lifecycles.c                 # Daemon Service Lifecycle Modes
-│       │   │   ├── card_networking.c                 # Network / Server Settings
-│       │   │   ├── card_hysteresis.c                 # Load / Poling Hysteresis Logic
-│       │   │   ├── card_kernel.c                     # Kernel Settings
-│       │   │   ├── card_clang.c                      # Clang Static Analysis
-│       │   │   ├── card_valgrind.c                   # Valgrind Runtime Analsys
-│       │   │   ├── card_cppcheck.c                   # Bug Hunter  
-│       │   │   ├── card_logger.c                     # Journal Maintenance/Rotation Settings/Audits
-│       │   │   ├── card_games.c                      # Game Detection Profile Management
-│       │   │   ├── card_manager.c                    # System Process Profile / Snapshot Management
-│       │   │   ├── card_interface.c                  # Theme Manager
-│       │   │   └── card_options.c                    # Widgets / SNI +conflict check
+│       │   │   ├── cards.{c,h}                       # 25-card registry and pure-C presenter contract
+│       │   │   ├── card_loader.{c,h}                 # Bounded INI loader + Phase 3 IPC validation
+│       │   │   ├── card_switcher.{c,h}               # Reusable quick mode switcher
+│       │   │   ├── card_gpu.c                        # GPU Dashboard
+│       │   │   ├── card_cpu.c                        # CPU Dashboard
+│       │   │   ├── card_irq.c                        # Pinning / Affinity Topology Map
+│       │   │   ├── card_aod.c                        # AOD-WMI Interface
+│       │   │   ├── card_status.c                     # Daemon Service Status
+│       │   │   ├── card_system.c                     # System Profile
+│       │   │   ├── card_about.c                      # Program and Author Information
+│       │   │   ├── card_modes.c                      # Manual CCD Hardware Modes
+│       │   │   ├── card_vectors.c                    # IRQ Vector Control
+│       │   │   ├── card_topology.c                   # CCD / Die Topology Map
+│       │   │   ├── card_verification.c               # Live IRQ / CCD Readout
+│       │   │   ├── card_behavior.c                   # Daemon Service Behavior
+│       │   │   ├── card_lifecycles.c                 # Daemon Lifecycle Modes
+│       │   │   ├── card_networking.c                 # Network / Server Settings
+│       │   │   ├── card_hysteresis.c                # Load / Polling Hysteresis
+│       │   │   ├── card_kernel.c                    # 10 Kernel Controls
+│       │   │   ├── card_clang.c                     # 7 Clang-Tidy Toggles
+│       │   │   ├── card_valgrind.c                  # Valgrind Runtime Analysis
+│       │   │   ├── card_cppcheck.c                  # 7 Cppcheck Toggles
+│       │   │   ├── card_logger.c                    # Journal / Audit Controls
+│       │   │   ├── card_games.c                     # Game Detection Profile
+│       │   │   ├── card_manager.c                   # Process / Snapshot Placeholders
+│       │   │   ├── card_interface.c                 # Theme Manager
+│       │   │   └── card_options.c                   # Widgets / SNI + Safety
 │       │   │
 │       │   ├── buttons.{c,h}                         # Reset, External, Systemd Unit / Service Boot Persistence, Advanced Options, Developer Options, UI Override
 │       │   │
@@ -248,18 +249,20 @@ x3d-toggle-main
 │       │   ├── core /                                # Toolkit-agnostic C views/controllers (api_headers.h + xui_adapter.h)
 │       │   │   ├── gtk.c
 │       │   │   ├── controller.{c,h}
+│       │   │   ├── ipc.{c,h}                          # Pure-C guiIPC owner over modelSTATE
+│       │   │   ├── frame.{c,h}
 │       │   │   ├── popups.{c,h}
 │       │   │   ├── linker.{c,h}
-│       │   │   ├── viewer.{c,h}
+│       │   │   ├── view.{c,h}                          # Opaque gtkVIEW shell
 │       │   │   ├── detached.{c,h}
-│       │   │   ├── widgets.{c,h}
-│       │   │   └── gtk_stubs.c (only if needed)
+│       │   │   └── widgets.{c,h}                       # cardSPEC/buttonSPEC -> ui_* presenter
 │       │   │
 │       │   ├── api /                                 # ONLY dir allowed to include gtk4/adwaita/glib headers
-│       │   │   ├── api_headers.h                     # Pure C opaque facade API (stdlib headers only)
-│       │   │   ├── api_gtk4.c                        # App lifecycle, windows, toasts, timers, CSS, signals
-│       │   │   ├── api_widgets.c                     # Widget builders
-│       │   │   └── api_popups.c                      # Dialogs + optional zenity 
+│       │   │   ├── api_headers.h                     # Public stdlib-only opaque ui_* API
+│       │   │   ├── api_internal.h                    # Private GTK/GObject declarations
+│       │   │   ├── api_common.c                      # App lifecycle, resources, CSS, timers, X11 hints
+│       │   │   ├── api_widgets.c                     # Native widget modes + primitive builders
+│       │   │   └── api_popups.c                      # Adw dialogs/windows/toasts + external hook
 │       │   │   
 │       │   ├── pages /
 │       │   │   ├── pg_config.{c,h}
@@ -274,17 +277,17 @@ x3d-toggle-main
 │       │   │   └── pg_widgets.{c,h}
 │       │   │
 │       │   ├── popups /
-│       │   │   ├── baselines.{c,h}
-│       │   │   ├── docs.{c,h}
-│       │   │   ├── profiles.{c,h}
-│       │   │   ├── style.{c,h}
-│       │   │   └── topology.{c,h}
+│       │   │   ├── popup_baselines.{c,h}
+│       │   │   ├── popup_docs.{c,h}
+│       │   │   ├── popup_profiles.{c,h}
+│       │   │   ├── popup_style.{c,h}
+│       │   │   └── popup_topology.{c,h}
 │       │   │
 │       │   └── resources/           
 │       │       ├── theme.css 
-│       │       ├── theme_imperial.css
-│       │       ├── theme_lact.css
-│       │       ├── theme_adaptive.css
+│       │       ├── theme-imperial.css
+│       │       ├── theme-lact.css
+│       │       ├── theme-adaptive.css
 │       │       ├── gtk.gresource.xml
 │       │       └── x3d-toggle.ui
 │       │
@@ -380,7 +383,7 @@ x3d-toggle-main
 
 #### **1. Backend (Model)**
 
-  * The Backend handles all raw interactions with the Linux kernel via the `amd-x3d-vcache` sysfs nodes. It consists of the `x3d-daemon` (which uses eBPF for zero-latency process detection) and utilizing UNIX socket and `sysfs.c` for the final hardware write-ops.
+  * The Backend handles all raw interactions with the Linux kernel via the `amd-x3d-vcache` sysfs nodes. It consists of the `x3d-toggle-runtime` (which uses eBPF for zero-latency process detection) and utilizing UNIX socket and `sysfs.c` for the final hardware write-ops.
 
 #### **2. Conductor / Daemon (Controller)**
 

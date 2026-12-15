@@ -9,6 +9,9 @@
 #ifdef GUI_BUILD
 #include <errno.h>
 #include <fcntl.h>
+#include <dirent.h>
+#include <linux/openat2.h>
+#include <limits.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdbool.h>
@@ -16,12 +19,16 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <poll.h>
 #include <sys/select.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/un.h>
+#include <sys/wait.h>
 #include <syslog.h>
 #include <time.h>
+#include <unistd.h>
 #endif
 
 #ifndef GUI_BUILD
@@ -74,9 +81,15 @@ extern int errno;
 
 #define EPERM 1
 #define ENOENT 2
+#define EINTR 4
 #define EIO 5
 #define EAGAIN 11
 #define EACCES 13
+#define EPIPE 32
+#define ECONNREFUSED 111
+#define ETIMEDOUT 110
+#define EINPROGRESS 115
+#define EEXIST 17
 #define ENODEV 19
 #define EINVAL 22
 #define ERANGE 34
@@ -101,11 +114,27 @@ extern int errno;
 #define O_WRONLY 1
 #define O_RDWR 2
 #define O_CREAT 0100
+#define O_EXCL 0200
+#ifndef O_NOFOLLOW
+#define O_NOFOLLOW 0400000
+#endif
+#ifndef GUI_BUILD
+#define RESOLVE_NO_XDEV 0x01
+#define RESOLVE_NO_MAGICLINKS 0x02
+#define RESOLVE_NO_SYMLINKS 0x04
+#define RESOLVE_BENEATH 0x08
+#endif
 #define O_TRUNC 01000
 #define O_APPEND 02000
 #define O_NONBLOCK 04000
+#ifndef O_CLOEXEC
+#define O_CLOEXEC 02000000
+#endif
 #define F_GETFL 3
 #define F_SETFL 4
+#define SOL_SOCKET 1
+#define SO_ERROR 4
+#define SO_PEERCRED 17
 
 #define F_OK 0
 #define X_OK 1
@@ -118,6 +147,8 @@ extern int errno;
 #define SOCK_CLOEXEC 02000000
 #define MSG_NOSIGNAL 0x4000
 
+#define WNOHANG 1
+
 #define SIGTERM 15
 #define SIGINT 2
 #define SIGHUP 1
@@ -126,6 +157,9 @@ extern int errno;
 #define SIGABRT 6
 #define SIGILL 4
 #define SIGFPE 8
+
+#define SIG_DFL ((void (*)(int))0)
+#define SIG_IGN ((void (*)(int))1)
 
 #define SA_RESTART 0x10000000
 #define SA_RESTORER 0x04000000
@@ -163,6 +197,12 @@ struct timeval {
   long tv_usec;
 };
 
+struct ucred {
+  pid_t pid;
+  uid_t uid;
+  gid_t gid;
+};
+
 typedef unsigned long fd_mask;
 typedef struct {
   fd_mask fds_bits[1024 / (8 * sizeof(fd_mask))];
@@ -188,6 +228,21 @@ struct sigaction {
 
 #endif
 
+#ifndef GUI_BUILD
+#define POLLIN 0x001
+#define POLLOUT 0x004
+#define POLLERR 0x008
+#define POLLHUP 0x010
+#define POLLNVAL 0x020
+struct pollfd {
+  int fd;
+  short events;
+  short revents;
+};
+typedef unsigned long nfds_t;
+int poll(struct pollfd *fds, nfds_t nfds, int timeout);
+#endif
+
 struct linux_dirent64 {
   uint64_t d_ino;
   int64_t d_off;
@@ -199,10 +254,6 @@ struct linux_dirent64 {
 #define FILENO_STDIN 0
 #define FILENO_STDOUT 1
 #define FILENO_STDERR 2
-
-#define PART_DUAL 0
-#define PART_CACHE 1
-#define PART_FREQ 2
 
 int open(const char *path, int flags, ...);
 int close(int fd);
@@ -219,36 +270,43 @@ int bind(int fd, const struct sockaddr *addr, unsigned int addrlen);
 int listen(int fd, int bl);
 int accept(int fd, struct sockaddr *addr, unsigned int *len);
 int accept4(int fd, struct sockaddr *addr, unsigned int *len, int fl);
+#ifndef GUI_BUILD
+struct open_how {
+  uint64_t flags;
+  uint64_t mode;
+  uint64_t resolve;
+};
+int openat2(int dirfd, const char *path, const struct open_how *how,
+            size_t size);
+#else
+#ifndef __cplusplus
+int openat2(int dirfd, const char *path, const struct open_how *how,
+            size_t size);
+#endif
+#endif
+int getsockopt(int fd, int level, int option, void *value, socklen_t *length);
 int unlink(const char *path);
+int rename(const char *old_path, const char *new_path);
 int chmod(const char *path, mode_t mode);
 int mkdir(const char *path, mode_t mode);
 int rmdir(const char *path);
-int affinity_set(pid_t pid, size_t size, const void *mask);
-int affinity_init(void);
-int affinity_get_topology(char *cache, char *freq, size_t size);
-int affinity_set_masks(const char *cache, const char *freq);
-int affinity_default(pid_t pid);
-int affinity_swap(pid_t pid);
-int affinity_auto(pid_t pid);
-int affinity_dual(pid_t pid);
-int affinity_partition(pid_t pid, int partition);
 pid_t fork(void);
 int execve(const char *path, char *const argv[], char *const envp[]);
 int execvp(const char *file, char *const argv[]);
-int sysctl_read(const char *path, char *buf, size_t size);
-int sysctl_write(const char *path, const char *val);
-void priority(int enable);
 pid_t waitpid(pid_t pid, int *status, int options);
-void udelay(unsigned int usec);
 void _exit(int status);
 int nanosleep(const struct timespec *req, struct timespec *rem);
-int system(const char *cmd);
+
 int kill(pid_t pid, int sig);
 int access(const char *path, int mode);
+int isatty(int fd);
 int fcntl(int fd, int cmd, ...);
+#ifndef GUI_BUILD
 int getdents64(unsigned int fd, struct linux_dirent64 *dirp,
                unsigned int count);
+#endif
 pid_t getpid(void);
+int setpgid(pid_t pid, pid_t pgid);
 uid_t geteuid(void);
 #ifndef CLOCK_REALTIME
 #define CLOCK_REALTIME 0
@@ -270,8 +328,11 @@ char *strcpy(char *d, const char *s);
 char *strncpy(char *d, const char *s, size_t n);
 char *strcat(char *d, const char *s);
 char *strncat(char *d, const char *s, size_t n);
+#ifndef GUI_BUILD
 char *strchr(const char *s, int c);
+char *strrchr(const char *s, int c);
 char *strstr(const char *h, const char *n);
+#endif
 size_t strcspn(const char *s, const char *reject);
 void *memset(void *s, int c, size_t n);
 void *memcpy(void *d, const void *s, size_t n);

@@ -6,8 +6,9 @@
 
 #include "systemd.h"
 #include "cppc.h"
-#include "daemon.h"
+#include "runtime.h"
 #include "error.h"
+#include "ipc.h"
 
 #define SERVICE_UNIT "x3d-toggle.service"
 #define LOG_BUFFER_SIZE 128
@@ -18,65 +19,41 @@
 #define offsetof(type, member) ((size_t)&((type *)0)->member)
 #endif
 
-extern char **environ;
-
-static void redirect_systemctl_stdio(void) {
-  int null_fd = open("/dev/null", O_WRONLY);
-  if (null_fd >= 0) {
-    dup2(null_fd, 1);
-    close(null_fd);
-  }
-
-  int log_fd = open(VAR_LOGS "/systemd-exec.log", O_WRONLY | O_CREAT | O_APPEND,
-                    0664);
-  if (log_fd >= 0) {
-    dup2(log_fd, 2);
-    close(log_fd);
-  }
+static int valid_managed_unit(const char *unit) {
+  return unit && (strcmp(unit, SERVICE_UNIT) == 0 ||
+                  strcmp(unit, "x3d-toggle-debug.service") == 0);
 }
 
-static int execute_unit_method(const char *method) {
-  pid_t pid = fork();
-  if (pid < 0)
-    return ERR_IO;
+static int execute_unit_method(const char *method, const char *unit) {
+  if (!method || !valid_managed_unit(unit))
+    return ERR_INVALID_ARGS;
+  if ((strcmp(method, "start") != 0 && strcmp(method, "stop") != 0) &&
+      strcmp(unit, SERVICE_UNIT) != 0)
+    return ERR_INVALID_ARGS;
 
-  if (pid == 0) {
-    redirect_systemctl_stdio();
-    char *args[] = {(char *)"/usr/bin/systemctl", (char *)method,
-                    (char *)SERVICE_UNIT, NULL};
-    execve(args[0], args, environ);
-    _exit(EXIT_FAILURE);
-  } else {
-    int status;
-    waitpid(pid, &status, 0);
-    return (WIFEXITED(status) && WEXITSTATUS(status) == 0) ? ERR_SUCCESS
-                                                           : ERR_IPC;
-  }
-  return ERR_IPC;
+  char *args[] = {(char *)"/usr/bin/systemctl", (char *)method,
+                  (char *)unit, NULL};
+  return ipc_run_process(args[0], args, IPC_SERVICE_TIMEOUT_MS, 1);
 }
 
-int unit_start(void) { return execute_unit_method("start"); }
-int unit_stop(void) { return execute_unit_method("stop"); }
-int unit_enable(void) { return execute_unit_method("enable"); }
-int unit_disable(void) { return execute_unit_method("disable"); }
+int unit_start_named(const char *unit) {
+  return execute_unit_method("start", unit);
+}
+
+int unit_stop_named(const char *unit) {
+  return execute_unit_method("stop", unit);
+}
+
+int unit_start(void) { return unit_start_named(SERVICE_UNIT); }
+int unit_stop(void) { return unit_stop_named(SERVICE_UNIT); }
+int unit_enable(void) { return execute_unit_method("enable", SERVICE_UNIT); }
+int unit_disable(void) { return execute_unit_method("disable", SERVICE_UNIT); }
 
 int unit_active(void) {
-  pid_t pid = fork();
-  if (pid < 0)
-    return 0;
-
-  if (pid == 0) {
-    redirect_systemctl_stdio();
-    char *args[] = {(char *)"/usr/bin/systemctl", (char *)"is-active",
-                    (char *)SERVICE_UNIT, NULL};
-    execve(args[0], args, environ);
-    _exit(EXIT_FAILURE);
-  } else {
-    int status;
-    waitpid(pid, &status, 0);
-    return (WIFEXITED(status) && WEXITSTATUS(status) == 0);
-  }
-  return 0;
+  char *args[] = {(char *)"/usr/bin/systemctl", (char *)"is-active",
+                  (char *)SERVICE_UNIT, NULL};
+  return ipc_run_process(args[0], args, IPC_SERVICE_TIMEOUT_MS, 1) ==
+         ERR_SUCCESS;
 }
 
 volatile int active_override = 0;
@@ -158,18 +135,11 @@ void daemon_restore(int signum) {
   (void)signum;
   cppc_restore();
 
-  pid_t pid = fork();
-  if (pid == 0) {
-    char *args[] = {(char *)"/bin/sh",
-                    (char *)"/usr/lib/x3d-toggle/scripts/tools/reset.sh",
-                    NULL};
-    char *envp[] = {(char *)"X3D_EXEC=1", NULL};
-    execve(args[0], args, envp);
-    _exit(EXIT_FAILURE);
-  } else if (pid > 0) {
-    int status;
-    (void)waitpid(pid, &status, 0);
-  }
+  char *args[] = {(char *)"/bin/sh",
+                  (char *)"/usr/lib/x3d-toggle/extras/toolsets/reset.sh",
+                  NULL};
+  char *envp[] = {(char *)"X3D_EXEC=1", NULL};
+  (void)ipc_run_process_env(args[0], args, envp, IPC_SERVICE_TIMEOUT_MS, 1);
 }
 
 void daemon_failsafe(int sig) {

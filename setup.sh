@@ -16,10 +16,10 @@ KDIALOG_INSTALLED="${X3D_KDIALOG_BUILT:-0}"
 : "${LEFT:=←}"
 : "${MIN_REGULAR_UID:=1000}"
 
-if [ -f "./scripts/framework/framework.sh" ]; then
-    . "./scripts/framework/framework.sh"
-elif [ -f "/usr/lib/x3d-toggle/scripts/framework/framework.sh" ]; then
-    . "/usr/lib/x3d-toggle/scripts/framework/framework.sh"
+if [ -f "./framework/framework.sh" ]; then
+    . "./framework/framework.sh"
+elif [ -f "/usr/lib/x3d-toggle/framework/framework.sh" ]; then
+    . "/usr/lib/x3d-toggle/framework/framework.sh"
 else
     echo "⚠️  Warning: framework.sh not found. Proceeding with standard terminal I/O."
     XOUT="❌"; WARN="⚠️"; ALRIGHT="✔️"; QUERY="❓"; ROCKET="🚀"; GEAR="⚙️"; RELOAD="🔄"; INFO="🌐"
@@ -184,20 +184,20 @@ quick_setup() {
         fi
 
         # GTK4 GUI
-        if [ "${X3D_GUI_BUILT:-0}" = "1" ] && [ -x "/usr/bin/x3d-gui" ]; then
+        if [ "${X3D_GUI_BUILT:-0}" = "1" ] && [ -x "/usr/bin/x3d-toggle-gui" ]; then
             GUI_INSTALLED=1
             printf_step "2,${ALRIGHT} GTK4 GUI already compiled and installed."
-        elif [ -f "./scripts/framework/gui.sh" ]; then
-            if X3D_EXEC=1 sh ./scripts/framework/gui.sh; then
+        elif [ -f "./framework/gtk.sh" ]; then
+            if X3D_EXEC=1 sh ./framework/gtk.sh; then
                 GUI_INSTALLED=1
             else
-                printf_step "${WARN} GUI installer failed at ./scripts/framework/gui.sh"
+                printf_step "${WARN} GUI installer failed at ./framework/gtk.sh"
             fi
-        elif [ -f "/usr/lib/x3d-toggle/scripts/framework/gui.sh" ]; then
-            if X3D_EXEC=1 sh /usr/lib/x3d-toggle/scripts/framework/gui.sh; then
+        elif [ -f "/usr/lib/x3d-toggle/framework/gtk.sh" ]; then
+            if X3D_EXEC=1 sh /usr/lib/x3d-toggle/framework/gtk.sh; then
                 GUI_INSTALLED=1
             else
-                printf_step "${WARN} GUI installer failed at /usr/lib/x3d-toggle/scripts/framework/gui.sh"
+                printf_step "${WARN} GUI installer failed at /usr/lib/x3d-toggle/framework/gtk.sh"
             fi
         else
             printf_step "${WARN} GUI installer script not found in expected locations."
@@ -210,17 +210,17 @@ quick_setup() {
         elif [ "${X3D_KDIALOG_PROMPTED:-0}" = "1" ]; then
             : # User already chose during install.sh
         elif command -v kdialog >/dev/null 2>&1; then
-            if [ -f "./scripts/framework/kdialog.sh" ]; then
-                if X3D_EXEC=1 sh ./scripts/framework/kdialog.sh; then
+            if [ -f "./framework/kdialog.sh" ]; then
+                if X3D_EXEC=1 sh ./framework/kdialog.sh; then
                     KDIALOG_INSTALLED=1
                 else
-                    printf_step "${WARN} KDialog installer failed at ./scripts/framework/kdialog.sh"
+                    printf_step "${WARN} KDialog installer failed at ./framework/kdialog.sh"
                 fi
-            elif [ -f "/usr/lib/x3d-toggle/scripts/framework/kdialog.sh" ]; then
-                if X3D_EXEC=1 sh /usr/lib/x3d-toggle/scripts/framework/kdialog.sh; then
+            elif [ -f "/usr/lib/x3d-toggle/framework/kdialog.sh" ]; then
+                if X3D_EXEC=1 sh /usr/lib/x3d-toggle/framework/kdialog.sh; then
                     KDIALOG_INSTALLED=1
                 else
-                    printf_step "${WARN} KDialog installer failed at /usr/lib/x3d-toggle/scripts/framework/kdialog.sh"
+                    printf_step "${WARN} KDialog installer failed at /usr/lib/x3d-toggle/framework/kdialog.sh"
                 fi
             fi
         else
@@ -252,7 +252,7 @@ quick_setup() {
     printf_center "Settings saved to $CONF_FILE"
     if [ "$GUI_INSTALLED" -eq 1 ]; then
         printf_br
-        printf_center "${GEAR} You can now launch the GUI by running 'x3d-gui' or"
+        printf_center "${GEAR} You can now launch the GUI by running 'x3d-toggle-gui' or"
         printf_center "from your application menu."
     fi
     if [ "$KDIALOG_INSTALLED" -eq 1 ]; then
@@ -433,12 +433,12 @@ if [ -n "$ACTUAL_USER" ] && [ "$ACTUAL_USER" != "root" ]; then
     read -r opt_gui
     case "$opt_gui" in
         [Yy]*)
-            if [ -f "./scripts/framework/gui.sh" ]; then
-                X3D_EXEC=1 sh ./scripts/framework/gui.sh && GUI_INSTALLED=1
-            elif [ -f "/usr/lib/x3d-toggle/scripts/framework/gui.sh" ]; then
-                X3D_EXEC=1 sh /usr/lib/x3d-toggle/scripts/framework/gui.sh && GUI_INSTALLED=1
+            if [ -f "./framework/gtk.sh" ]; then
+                X3D_EXEC=1 sh ./framework/gtk.sh && GUI_INSTALLED=1
+            elif [ -f "/usr/lib/x3d-toggle/framework/gtk.sh" ]; then
+                X3D_EXEC=1 sh /usr/lib/x3d-toggle/framework/gtk.sh && GUI_INSTALLED=1
             else
-                printf_step "2,${WARN} Cannot locate gui.sh framework script. Skipping."
+                printf_step "2,${WARN} Cannot locate gtk.sh framework script. Skipping."
             fi
             ;;
     esac
@@ -455,10 +455,10 @@ if [ -n "$ACTUAL_USER" ] && [ "$ACTUAL_USER" != "root" ]; then
         read -r opt_kdialog
         case "$opt_kdialog" in
             [Yy]*)
-                if [ -f "./scripts/framework/kdialog.sh" ]; then
-                    X3D_EXEC=1 sh ./scripts/framework/kdialog.sh && KDIALOG_INSTALLED=1
-                elif [ -f "/usr/lib/x3d-toggle/scripts/framework/kdialog.sh" ]; then
-                    X3D_EXEC=1 sh /usr/lib/x3d-toggle/scripts/framework/kdialog.sh && KDIALOG_INSTALLED=1
+                if [ -f "./framework/kdialog.sh" ]; then
+                    X3D_EXEC=1 sh ./framework/kdialog.sh && KDIALOG_INSTALLED=1
+                elif [ -f "/usr/lib/x3d-toggle/framework/kdialog.sh" ]; then
+                    X3D_EXEC=1 sh /usr/lib/x3d-toggle/framework/kdialog.sh && KDIALOG_INSTALLED=1
                 else
                     printf_step "2,${WARN} Cannot locate kdialog.sh framework script. Skipping."
                 fi
@@ -516,7 +516,7 @@ printf_center "You can change these settings later via the UI"
 printf_center "or by editing $CONF_FILE."
 if [ "$GUI_INSTALLED" -eq 1 ]; then
     printf_br
-    printf_center "${GEAR} You can now launch the GUI by running 'x3d-gui' or"
+    printf_center "${GEAR} You can now launch the GUI by running 'x3d-toggle-gui' or"
     printf_center "from your application menu."
 fi
 if [ "$KDIALOG_INSTALLED" -eq 1 ]; then

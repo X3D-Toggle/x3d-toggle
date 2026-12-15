@@ -42,5 +42,5 @@ jobs:
           VALIDATE_CLANG_FORMAT: true
           
           # Exclusions
-          FILTER_REGEX_EXCLUDE: 'build/.*|scripts/framework/.*\.sh'
+          FILTER_REGEX_EXCLUDE: 'build/.*|framework/.*\.sh'
           IGNORE_GITIGNORED_FILES: true

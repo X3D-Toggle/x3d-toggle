@@ -2,18 +2,20 @@
 
 ## **Global Contracts & Controls**
 
-* **Frontend MVC Architecture (`src/gtk4/`):**
-  * **Model (`gui_model.c` / `gui_model.h`):** Thin `x3d-daemon` UNIX IPC client (`socket_send()`), GObject reactive state, user GUI preferences (`gui.conf`), and UI-only high-frequency GPU/per-core visualizer readers (zero duplicate daemon/sysfs pipelines and zero GTK widget dependencies).
-  * **View (`gui_view.c` / `gui_widgets.c` / `gui_popups.c` + `x3d-toggle.ui` + CSS):** Declarative widget hierarchy, reusable widget mode containers, universal sidebar `*CallToAction*` bar, 3-column centered/justified grids, `-Toggle` pills, `-PopUp` window shells, and CSS theme application (no direct IPC/sysfs mutations).
-  * **Controller (`gui_controller.c` / `gui_controller_priv.h`):** Lifecycle, navigation state machine, Dirty-State Safeguard dialogs, live polling timers, sidebar gating, and page data refreshers.
-  * **Handlers (`gui_handlers.c` / `gui_handlers.h` + `gui_stubs.c`):** Isolated UI widget signal handler blocks grouped by page, plus quarantined `gui_stubs.c` placeholders for Phase 6 feature addons.
-  * **Bootstrap (`gui.c`):** Lean `AdwApplication` entry point wiring Model, View, and Controller.
-* **Widget Modes (`GtkWidget` / `GObject` Subclasses):**
-  * **`X3dCurrentWidget` (`.current-widget`):** Read-only live status and telemetry subclass; supports optional capability-flag visibility binding.
-  * **`X3dStagedWidget` (`.staged-widget`):** Derivable/reusable `GtkWidget` subclass exposing a native `dirty` `GObject` boolean property, standard `"default"` and `"cancel"` signals, a boolean-returning `"apply"` signal (`TRUE` on commit success, `FALSE` to preserve `dirty` on IPC/sysfs failure), `"close"` in standalone mode, an embedded 3-column centered/justified nested grid, and a built-in bottom-right `*CallToAction*` bar. Buffers all edits until **Apply** is pressed; **Cancel** restores active runtime values without closing the view; **Default** loads stock/default values without committing to sysfs/daemon.
-  * **`X3dImmediateWidget` (`.immediate-widget`):** Immediate-dispatch `GtkWidget` subclass with built-in 3-column nested grid; applies immediately on click/toggle (no CallToAction bar).
-  * **`X3dDangerWidget` (`.danger-widget`):** High-contrast destructive-action `GtkWidget` subclass used for **EMERGENCY OVERRIDE** with built-in `AdwAlertDialog` (`adw_dialog_present()`) confirmation prompt gating.
-  * **Capability-Bound Visibility:** Widgets and controls (`PPT`, `TDC`, `EDC`, `Mem Clock`, `IRQ SMT`, `dynamic_epp`, `amd_pstate_floor_freq`, `BORE`, etc.) bind visibility/sensitivity directly to `X3dGuiModel` capability properties (`caps` + `force-unsupported`).
+* **Frontend MVC Architecture (`src/frontend/gtk4/`):**
+  * **Shared model (`src/frontend/common/model.{c,h}`):** Pure-C `modelSTATE` owns bounded runtime IPC parsing, status/topology/AOD state, and config/model lookup. `core/ipc.{c,h}` keeps the small `guiIPC` GUI owner/notification adapter around it and parses user `gtk.conf` preferences without GObject state.
+  * **Declarative presenter (`core/widgets.{c,h}`):** The only mapping from Phase 4 `cardSPEC`, `cardITEM`, and `buttonSPEC` to opaque Phase 5 `ui_*` widgets. The presenter owns page/card/control state, capability/backend gating, dirty aggregation, and fixed apply/action dispatch.
+  * **Toolkit facade (`gtk4/api/`):** The only directory allowed to include GTK/Adwaita/GLib/GObject/GDK. `api_headers.h` exposes stdlib-only opaque types and neutral `ui_*` shell/window/widget/timer/dialog/control operations; `api_internal.h` remains private.
+  * **Thin views (`pages/` and `popups/`):** Pure-C containers select a `cardPAGE` or read-only popup model. They may provide UI-only CPU/GPU sampling but cannot select daemon commands, own GTK objects, or perform direct privileged writes.
+  * **Controller (`core/{frame,controller,linker,view}.{c,h}`):** Owns shell/page lifecycle, navigation, the uniform dirty-state save guard, cancellable timers, capability-gated sidebar rows, and offline/timeout presentation.
+  * **Phase 8 placeholders:** Use `extras/stubs/stubs_core.h`'s bounded `StubState`; there is no GTK `core/stubs.*` layer. A control remains disabled unless a backend or fixed frontend-only action is actually implemented.
+  * **Bootstrap (`core/gtk.c`):** Runs the `uiAPP`, loads the card registry/drop-ins and GUI preferences, builds the shell/model/controller, and routes `--pin-desktop`.
+* **Opaque Widget Modes:**
+  * **Current (`.current-widget`):** Read-only live card with optional activation callback.
+  * **Staged (`.staged-widget`):** Buffers values and preserves `dirty` after failed apply; Cancel repopulates from the model, Default marks staged values dirty, and Apply only clears dirty after every fixed operation succeeds.
+  * **Immediate (`.immediate-widget`):** Applies a changed control immediately and restores the last valid value on failure.
+  * **Danger (`.danger-widget`):** High-contrast action with an opaque confirmation dialog.
+  * **Capability/Backend gating:** `cards_populate` and the presenter combine the card/item capability masks, `modelSTATE.force_unsupported`, and `backend_ready`. They never invent IPC commands for visible-but-unavailable controls.
 * **Universal Sidebar CallToAction Bar (\*CallToAction\*):** Placed at the bottom of the navigation sidebar beneath a horizontal divider, with each action rendered as a full-width stacked bar (`Apply`, then `Cancel`, then `Default`).
   * **Apply:** Commits all dirty staged widgets on the active page to the system (closes standalone System Profile view on success).
   * **Cancel:** Discards staged edits on the active page and restores active runtime values (keeps standalone views open).
@@ -27,12 +29,12 @@
   * **\-LiveToggle:** Immediate-widget toggle behavior—applies on press, no Apply required.
   * **\-PopUp:** Button launching a self-contained secondary window (terminal, viewer, topology map, etc.).
   * **\-Number:** Numeric spin/stepper input (- / \+).
-  * **\-Slider:** Paired horizontal slider bar + two-way synchronized numeric input field + unit suffix (`x3d_slider_entry_new()`).
+  * **\-Slider:** Paired horizontal slider bar + two-way synchronized numeric input field + unit suffix (`ui_slider_new()`).
   * **\-InputField / \-Dropdown:** Standard staged inputs.
 * **Nested Section Grid Rules:**
   * 3-column nested option grids justified to the scaled page.
   * Rows with fewer than 3 items (-Toggle and \-PopUp) are centered and justified cleanly across normal and narrow widths.
-* **Dirty-State Safeguard:** Switching sidebar pages (or closing the window) with unapplied staged changes presents an `AdwAlertDialog` prompting the user to **Save**, **Discard**, or **Cancel** navigation. Selecting **Save** only clears `dirty` and completes navigation if every `"apply"` handler succeeds; if any IPC or sysfs write fails, navigation is aborted and the user remains on the current page so unapplied edits are never silently lost.
+* **Dirty-State Safeguard:** Switching pages or closing with unapplied staged changes presents an opaque save/discard/cancel dialog. Save completes only after every presenter apply succeeds; an IPC timeout, uncertainty, or other failure retains the staged values and the current page. No automatic replay occurs.
 
 ## **1\. Dashboard *(6-Slot [2×3] Widget Grid — bottom row of 2 empty widgets)***
 

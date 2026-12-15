@@ -7,10 +7,10 @@
 
 set -e
 
-_l_dir_root="$(cd "$(dirname "$0")/../.." && pwd)"
+_l_dir_root="$(cd "$(dirname "$0")" && pwd)"
 
-if [ -f "$_l_dir_root/scripts/framework/framework.sh" ]; then
-    . "$_l_dir_root/scripts/framework/framework.sh"
+if [ -f "$_l_dir_root/framework/framework.sh" ]; then
+    . "$_l_dir_root/framework/framework.sh"
 else
     echo "❌ Error: framework.sh not found. Cannot load UI formatting."
     exit 1
@@ -27,18 +27,22 @@ printf_center "${ROCKET} Welcome to the x3D Toggle Deep Uninstaller"
 printf_divider
 
 printf_step "${STOPSIGN} Stopping and disabling X3D Toggle service..."
+if systemctl is-active --quiet x3d-toggle-debug.service; then
+    systemctl stop x3d-toggle-debug.service 2>/dev/null
+fi
 if systemctl is-active --quiet x3d-toggle.service; then
     systemctl stop x3d-toggle.service 2>/dev/null
     systemctl disable x3d-toggle.service 2>/dev/null
     printf_step "2,${STOPSIGN} Service stopped."
 fi
 
-killall -9 x3d-daemon x3d-run x3d-gui 2>/dev/null || true
+# killall compares only the first 15 characters, so full names match
+killall -9 x3d-toggle-runtime x3d-toggle-run x3d-toggle-gui 2>/dev/null || true
 pkill -u x3d-toggle 2>/dev/null || true
 
 printf_step "${UNLOCK} Releasing hardware lock (Restoring CPPC defaults)..."
-RESET_TOOL="/usr/lib/x3d-toggle/scripts/tools/reset.sh"
-[ ! -f "$RESET_TOOL" ] && RESET_TOOL="$_l_dir_root/scripts/tools/reset.sh"
+RESET_TOOL="/usr/lib/x3d-toggle/extras/toolsets/reset.sh"
+[ ! -f "$RESET_TOOL" ] && RESET_TOOL="$_l_dir_root/extras/toolsets/reset.sh"
 if [ -f "$RESET_TOOL" ]; then
     X3D_EXEC=1 bash "$RESET_TOOL"
     printf_step "2,${GEAR} Hardware returned to native CPPC control."
@@ -78,11 +82,11 @@ fi
 printf_step "${WIPE} Sweeping residual binaries, assets, and fonts..."
 
 rm -f "${USR_BIN:-/usr/bin}/x3d-toggle"
-rm -f "${USR_BIN:-/usr/bin}/x3d-daemon"
-rm -f "${USR_BIN:-/usr/bin}/x3d-run"
-rm -f "${USR_BIN:-/usr/bin}/x3d-gui"
+rm -f "${USR_BIN:-/usr/bin}/x3d-toggle-runtime"
+rm -f "${USR_BIN:-/usr/bin}/x3d-toggle-run"
+rm -f "${USR_BIN:-/usr/bin}/x3d-toggle-gui"
 rm -f "${USR_BIN:-/usr/bin}/x3d-toggle-kdialog"
-rm -f "${USR_BIN:-/usr/bin}/x3d"
+rm -f "${USR_BIN:-/usr/bin}/x3d-toggle"
 rm -f "${USR_APPS:-/usr/share/applications}/x3d-toggle.desktop"
 rm -f "${USR_APPS:-/usr/share/applications}/x3d-toggle-kdialog.desktop"
 rm -rf "${USR_LIBS:-/usr/lib/x3d-toggle}"
@@ -91,6 +95,8 @@ rm -rf "${USR_FONTS:-/usr/share/fonts/x3d-toggle}"
 rm -f "${SYS_POLKIT:-/usr/lib/polkit-1/rules.d}/50-x3d-toggle-service.rules"
 rm -f "${SYS_POLKIT:-/usr/lib/polkit-1/rules.d}/x3d-toggle.rules"
 rm -f "${SYS_POLKIT_ACTIONS:-/usr/share/polkit-1/actions}/org.x3d_toggle.debug.policy"
+rm -f "${SYS_POLKIT_ACTIONS:-/usr/share/polkit-1/actions}/org.x3d_toggle.commands.policy"
+rm -f "${SYS_SYSTEMD:-/usr/lib/systemd/system}/x3d-toggle-debug.service"
 rm -f "${SYS_UDEV:-/usr/lib/udev/rules.d}/99-x3d-toggle-sysfs.rules"
 rm -f "${SYS_UDEV:-/usr/lib/udev/rules.d}/99-x3d-toggle.rules"
 rm -f "${SYS_SYSTEMD:-/usr/lib/systemd/system}/x3d-toggle.service"
@@ -159,13 +165,14 @@ fi
 case "$WIPE_LOGS" in
     [Yy]*)
         printf_step "${WIPE} Wiping journal logs and audits..."
-        rm -rf "$_l_dir_root/dev/logging/logs"/* 2>/dev/null
-        rm -rf "$_l_dir_root/dev/logging/audits"/* 2>/dev/null
+        rm -rf "$_l_dir_root/extras/dev/logging/logs"/* 2>/dev/null
+        rm -rf "$_l_dir_root/extras/dev/logging/audits"/* 2>/dev/null
         rm -rf "${VAR_LOG:-/var/log/x3d-toggle}"
         rm -rf "${VAR_LIBS:-/var/lib/x3d-toggle}"
 
         # Global coredump cleanup
-        [ -d "/var/lib/systemd/coredump" ] && rm -f /var/lib/systemd/coredump/core.x3d-daemon.*.zst 2>/dev/null
+        # systemd-coredump uses the kernel's 15-character process name in file names
+        [ -d "/var/lib/systemd/coredump" ] && rm -f /var/lib/systemd/coredump/core.x3d-toggle-runt.*.zst 2>/dev/null
 
         printf_step "2,${TRASHCAN} Logs and audits removed." ;;
     *)

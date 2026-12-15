@@ -38,7 +38,6 @@ typedef int error_code;
 #define ERR_DAEMON        (-8)
 #define ERR_CMD           (-9)
 
-#define ERR_VIP          (-10)
 #define ERR_MISSING      (-11)
 #define ERR_PASSIVE      (-12)
 #define ERR_PROFILE      (-13)
@@ -78,6 +77,8 @@ typedef int error_code;
 #define ERR_IRQ_WATCH    (-47)
 #define ERR_UNSUPPORTED  (-48)
 #define ERR_IPC_VERSION  (-49)
+#define ERR_TIMEOUT      (-50)
+#define ERR_UNCERTAIN    (-51)
 void journal_error(error_code code, ...);
 void journal_warn(error_code code, ...);
 void journal_info(error_code code, ...);

@@ -4,10 +4,200 @@
  * for the standalone status window.
  */
 
-#include "../../build/config.h"
-#include "../../build/xui.h"
-#include "../../include/cli.h"
-#include "../../include/status.h"
+#include "config.h"
+#include "xui.h"
+#include "cli.h"
+#include "ipc.h"
+#include "status.h"
+#include "xui_adapter.h"
+
+typedef enum {
+  STATUS_HUMAN = 0,
+  STATUS_JSON,
+  STATUS_PORCELAIN
+} StatusFormat;
+
+static volatile sig_atomic_t watch_stop = 0;
+
+static StatusFormat status_format(int argc, char *argv[]) {
+  for (int i = 1; i < argc; i++) {
+    if (strcmp(argv[i], "--json") == 0)
+      return STATUS_JSON;
+    if (strcmp(argv[i], "--porcelain") == 0)
+      return STATUS_PORCELAIN;
+  }
+  if (!isatty(FILENO_STDOUT) || !isatty(FILENO_STDIN))
+    return STATUS_PORCELAIN;
+  return STATUS_HUMAN;
+}
+
+static void json_string(const char *value) {
+  static const char hex[] = "0123456789abcdef";
+  write(1, "\"", 1);
+  if (value) {
+    for (const unsigned char *p = (const unsigned char *)value; *p; p++) {
+      switch (*p) {
+      case '"':
+        write(1, "\\\"", 2);
+        break;
+      case '\\':
+        write(1, "\\\\", 2);
+        break;
+      case '\n':
+        write(1, "\\n", 2);
+        break;
+      case '\r':
+        write(1, "\\r", 2);
+        break;
+      case '\t':
+        write(1, "\\t", 2);
+        break;
+      default:
+        if (*p < 0x20) {
+          char esc[] = {'\\', 'u', '0', '0', hex[(*p >> 4) & 0x0f],
+                        hex[*p & 0x0f]};
+          write(1, esc, sizeof(esc));
+        } else {
+          write(1, p, 1);
+        }
+      }
+    }
+  }
+  write(1, "\"", 1);
+}
+
+static void json_field(int *first, const char *key, const char *value) {
+  if (!*first)
+    write(1, ",", 1);
+  *first = 0;
+  json_string(key);
+  write(1, ":", 1);
+  json_string(value);
+}
+
+static void status_print_json(const Status *st, const char *bpf_health) {
+  int first = 1;
+  write(1, "{", 1);
+  json_field(&first, "daemon", st->d_mode);
+  json_field(&first, "daemon_state", st->daemon_state);
+  json_field(&first, "ipc", st->ipc_status);
+  json_field(&first, "ebpf", bpf_health);
+  json_field(&first, "scheduler", st->ebpf_status);
+  json_field(&first, "vcache", st->c_mode);
+  json_field(&first, "boost", st->st_buff);
+  json_field(&first, "ccd", st->ccd_state);
+  json_field(&first, "ccd0", st->st_buff_ccd0);
+  json_field(&first, "ccd1", st->st_buff_ccd1);
+  json_field(&first, "driver", st->d_buff);
+  json_field(&first, "epp", st->epp);
+  json_field(&first, "governor", st->gov);
+  json_field(&first, "smt", st->smt);
+  json_field(&first, "platform", st->plat);
+  char refresh[32];
+  printf_sn(refresh, sizeof(refresh), "%.1f", st->refresh_interval);
+  json_field(&first, "refresh_interval", refresh);
+  write(1, "}\n", 2);
+}
+
+static void status_print_porcelain(const Status *st, const char *bpf_health) {
+  static const char *const keys[] = {
+      "daemon", "daemon_state", "ipc",      "ebpf",     "scheduler",
+      "vcache", "boost",        "ccd",      "ccd0",     "ccd1",
+      "driver", "epp",          "governor", "smt",      "platform"};
+  const char *values[] = {
+      st->d_mode,       st->daemon_state, st->ipc_status, bpf_health,
+      st->ebpf_status,  st->c_mode,       st->st_buff,   st->ccd_state,
+      st->st_buff_ccd0, st->st_buff_ccd1, st->d_buff,    st->epp,
+      st->gov,          st->smt,          st->plat};
+  char line[512];
+  char refresh[32];
+  printf_sn(refresh, sizeof(refresh), "%.1f", st->refresh_interval);
+  for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
+    int len = printf_sn(line, sizeof(line), "%s=%s\n", keys[i], values[i]);
+    write(1, line, (size_t)len);
+  }
+  int len = printf_sn(line, sizeof(line), "refresh_interval=%s\n", refresh);
+  write(1, line, (size_t)len);
+}
+
+static void watch_signal(int signum) {
+  (void)signum;
+  watch_stop = 1;
+}
+
+static void wire_print_porcelain(const char *payload) {
+  const char *p = payload;
+  while (p && *p) {
+    const char *eq = strchr(p, '=');
+    const char *end = strchr(p, '|');
+    if (!eq || (end && eq > end))
+      break;
+    for (const char *q = p; q < eq; q++) {
+      char c = (*q >= 'A' && *q <= 'Z') ? (char)(*q - 'A' + 'a') : *q;
+      write(1, &c, 1);
+    }
+    write(1, "=", 1);
+    const char *value_end = end ? end : p + strlen(p);
+    write(1, eq + 1, (size_t)(value_end - (eq + 1)));
+    write(1, "\n", 1);
+    if (!end)
+      break;
+    p = end + 1;
+  }
+}
+
+static void wire_print_json(const char *payload) {
+  static const char prefix[] = "{\"type\":\"status\"";
+  write(1, prefix, sizeof(prefix) - 1);
+  int first = 0;
+  const char *p = payload;
+  while (p && *p) {
+    const char *eq = strchr(p, '=');
+    const char *end = strchr(p, '|');
+    if (!eq || (end && eq > end))
+      break;
+
+    char key[64];
+    size_t key_len = (size_t)(eq - p);
+    if (key_len >= sizeof(key))
+      key_len = sizeof(key) - 1;
+    for (size_t i = 0; i < key_len; i++)
+      key[i] = (p[i] >= 'A' && p[i] <= 'Z') ? (char)(p[i] - 'A' + 'a')
+                                            : p[i];
+    key[key_len] = '\0';
+
+    const char *value_end = end ? end : p + strlen(p);
+    char value[512];
+    size_t value_len = (size_t)(value_end - (eq + 1));
+    if (value_len >= sizeof(value))
+      value_len = sizeof(value) - 1;
+    memcpy(value, eq + 1, value_len);
+    value[value_len] = '\0';
+    json_field(&first, key, value);
+    if (!end)
+      break;
+    p = end + 1;
+  }
+  write(1, "}\n", 2);
+}
+
+static void watch_print_error(StatusFormat format, int error) {
+  if (format != STATUS_JSON && format != STATUS_PORCELAIN)
+    return;
+  char line[160];
+  int len;
+  if (format == STATUS_JSON) {
+    len = printf_sn(
+        line, sizeof(line),
+        "{\"type\":\"error\",\"ipc\":\"SOCKET OFFLINE\",\"code\":%d}\n",
+        error);
+  } else {
+    len = printf_sn(line, sizeof(line),
+                    "type=error\nipc=SOCKET OFFLINE\ncode=%d\n", error);
+  }
+  if (len > 0)
+    write(1, line, (size_t)len);
+}
 
 static int dialog_open(void) {
   int fd = open("/proc", O_RDONLY);
@@ -189,8 +379,7 @@ int cli_diag_status(int argc, char *argv[]) {
     if (strcmp(argv[i], "--gui") == 0)
       is_gui = 1;
   }
-
-  buffer_set();
+  StatusFormat format = status_format(argc, argv);
 
   Status st;
   if (daemon_status(&st) != ERR_SUCCESS) {
@@ -198,23 +387,23 @@ int cli_diag_status(int argc, char *argv[]) {
     return ERR_STATUS;
   }
 
-  char color_cyan[BUFF_COLOR] = "";
-  char color_reset[BUFF_RESET] = "";
-  char br[BUFF_BR] = "";
-
-  if (getenv("X3D_XUI_HTML")) {
-    printf_sn(color_cyan, 32, "%s", HTML_CYAN);
-    printf_sn(color_reset, 32, "%s", HTML_RESET);
-    printf_sn(br, 16, "<br>");
-  } else {
-    printf_sn(color_cyan, 32, "%s", COLOR_CYAN);
-    printf_sn(color_reset, 32, "%s", COLOR_RESET);
+  const char *bpf_health = diag_ebpf();
+  if (format == STATUS_JSON) {
+    status_print_json(&st, bpf_health);
+    return ERR_SUCCESS;
   }
+  if (format == STATUS_PORCELAIN) {
+    status_print_porcelain(&st, bpf_health);
+    return ERR_SUCCESS;
+  }
+
+  buffer_set();
+  XuiStyle style = xui_adapter_style();
+  const char *color_cyan = style.cyan;
+  const char *br = style.br;
 
   if (is_gui)
     printf_string("<html><pre>");
-
-  const char *bpf_health = diag_ebpf();
 
   printf_step("%s  Daemon Status:  %s%s%s", st.d_icon, color_cyan, st.d_mode,
               br);
@@ -248,6 +437,84 @@ int cli_diag_status(int argc, char *argv[]) {
   if (is_gui)
     printf_string("</pre></html>");
 
+  return ERR_SUCCESS;
+}
+
+int cli_status_watch(int argc, char *argv[]) {
+  StatusFormat format = status_format(argc, argv);
+  int fd = ipc_open_subscription("STATUS", IPC_IO_TIMEOUT_MS);
+  if (fd < 0) {
+    watch_print_error(format, fd);
+    return fd;
+  }
+
+  struct sigaction action;
+  struct sigaction previous_int;
+  struct sigaction previous_term;
+  memset(&action, 0, sizeof(action));
+  action.sa_handler = watch_signal;
+  sigemptyset(&action.sa_mask);
+  sigaction(SIGINT, &action, &previous_int);
+  sigaction(SIGTERM, &action, &previous_term);
+  watch_stop = 0;
+
+  while (!watch_stop) {
+    struct pollfd pfd = {.fd = fd, .events = POLLIN, .revents = 0};
+    int ready = poll(&pfd, 1, IPC_SUBSCRIBER_TIMEOUT_MS);
+    if (watch_stop)
+      break;
+    if (ready == 0) {
+      char snapshot[IPC_RESPONSE_MAX] = {0};
+      if (ipc_socket_request("STATUS", snapshot, sizeof(snapshot),
+                             IPC_IO_TIMEOUT_MS,
+                             IPC_REQUEST_QUIET | IPC_REQUEST_NO_RECOVERY) !=
+          ERR_SUCCESS) {
+        watch_print_error(format, ERR_IPC);
+        close(fd);
+        sigaction(SIGINT, &previous_int, NULL);
+        sigaction(SIGTERM, &previous_term, NULL);
+        return ERR_IPC;
+      }
+      if (format == STATUS_JSON)
+        wire_print_json(snapshot);
+      else
+        wire_print_porcelain(snapshot);
+      continue;
+    }
+    if (ready < 0 || (pfd.revents & (POLLERR | POLLHUP | POLLNVAL))) {
+      watch_print_error(format, ERR_IPC);
+      close(fd);
+      sigaction(SIGINT, &previous_int, NULL);
+      sigaction(SIGTERM, &previous_term, NULL);
+      return ERR_IPC;
+    }
+
+    char frame[IPC_RESPONSE_MAX];
+    int read_rc =
+        ipc_read_frame(fd, frame, sizeof(frame), IPC_IO_TIMEOUT_MS);
+    if (read_rc != ERR_SUCCESS) {
+      watch_print_error(format, read_rc);
+      close(fd);
+      sigaction(SIGINT, &previous_int, NULL);
+      sigaction(SIGTERM, &previous_term, NULL);
+      return read_rc;
+    }
+    const char *prefix = "EVENT STATUS ";
+    if (strncmp(frame, prefix, strlen(prefix)) != 0)
+      continue;
+    char *payload = frame + strlen(prefix);
+    payload[strcspn(payload, "\r\n")] = '\0';
+    if (format == STATUS_JSON)
+      wire_print_json(payload);
+    else
+      wire_print_porcelain(payload);
+    if (format == STATUS_HUMAN)
+      printf_br();
+  }
+
+  close(fd);
+  sigaction(SIGINT, &previous_int, NULL);
+  sigaction(SIGTERM, &previous_term, NULL);
   return ERR_SUCCESS;
 }
 

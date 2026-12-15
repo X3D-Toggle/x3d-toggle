@@ -2,32 +2,27 @@ polkit.addRule(function(action, subject) {
     if (subject.isInGroup("x3d-toggle")) {
 
         if (action.id == "org.freedesktop.systemd1.manage-units") {
-            if (action.lookup("unit") == "x3d-toggle.service") {
+            var unit = action.lookup("unit");
+            if (unit == "x3d-toggle.service" ||
+                    unit == "x3d-toggle-debug.service" ||
+                    unit == "irqbalance.service") {
                 return polkit.Result.YES;
             }
         }
 
-        /* systemd does not pass unit names in action details for
-         * manage-unit-files; only the verb (enable/disable/etc) is
-         * available. Scoping to the x3d-toggle group is sufficient
-         * isolation for passwordless enable/disable. */
-        if (action.id == "org.freedesktop.systemd1.manage-unit-files") {
-            return polkit.Result.YES;
-        }
-
-        if (action.id == "org.freedesktop.systemd1.reload-daemon") {
-            return polkit.Result.YES;
-        }
-
-        if (action.id == "org.x3d_toggle.debug") {
+        /* Standard hardware mode operations stay passwordless for the
+         * trusted x3d-toggle group; kernel/IRQ/AOD actions use their
+         * auth_admin defaults from org.x3d_toggle.commands.policy. */
+        if (action.id == "org.x3d_toggle.command.hardware") {
             return polkit.Result.YES;
         }
     }
 });
 
 /* Polkit rules for the X3D Toggle Project: `50-x3d-toggle-service.rules`
- * Least Privilege: Only grants passwordless systemd unit management
- * to members of the 'x3d-toggle' group. No pkexec/policykit.exec
- * rules — all privileged operations route through the daemon IPC.
+ * Least Privilege: Grants passwordless systemd unit management only for the
+ * exact X3D Toggle units and irqbalance.service, plus standard hardware IPC
+ * actions, to members of the 'x3d-toggle' group. All other operations use
+ * admin authorization.
  */
 

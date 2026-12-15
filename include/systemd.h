@@ -19,6 +19,8 @@ int unit_enable(void);
 int unit_disable(void);
 int unit_start(void);
 int unit_stop(void);
+int unit_start_named(const char *unit);
+int unit_stop_named(const char *unit);
 int unit_active(void);
 
 void daemon_restore(int signum);

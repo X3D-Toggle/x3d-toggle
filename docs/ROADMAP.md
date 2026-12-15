@@ -11,7 +11,7 @@
   - [x] Provide Mode Setting (`cache`, `frequency`, `dual`, `auto`)
   - [x] Set Elevated Permissions/Privileges (Polkit, `sysusers.conf`, `tmpfiles.conf`, udev `sysfs.rules`)
   - [x] Create matrix of CLI configurable options that is agnostic to front-ends
-  - [x] Game Wrapper (`x3d-run`)
+  - [x] Game Wrapper (`x3d-toggle-run`)
 
 - [ ] **Daemon for Automation**
   - [x] Polling for Game/LLM loads
@@ -35,7 +35,7 @@
 - [x] Clang/LLVM check (`clang-tidy`), `cppcheck`, `shellcheck`
 
 - [ ] **Graphical UX**
-  - [x] GTK4 / libadwaita Native Desktop Dashboard (`x3d-gui`)
+  - [x] GTK4 / libadwaita Native Desktop Dashboard (`x3d-toggle-gui`)
   - [x] Kdialog - add linker to download version v1.x.x that provides the kdialog front end
   - [ ] WebUI (Go) - interfacing with the CLI, mimicking the GUI, this provides remote control/monitoring from a phone or other device over the network via SSH
   - [ ] KDE6 SNI (StatusNotifierItem / System Tray Icon)
@@ -47,14 +47,14 @@
   - [x] Legal framework is laid down (`LICENSE`, `DISCLAIMER`, `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md`)
 
 - [ ] **Developer Mode Environment Options & Documentation (`DEV_ENABLE=1`)**
-  - [x] Logger — stdout / live journal format (`debug.sh`, `diag.c`)
+  - [x] Logger — stdout / live journal format (`debug.sh`, `extras/toolsets/diagnostics.c`, `extras/dev/dev-diagnostics.c`)
   - [ ] Timer — measure switching latency
   - [x] Mock workload / stress script (`x3d-toggle stress`)
   - [ ] Hardware `Dry Run` mode
 
 - [x] **AMD AOD (`amd-wmi-aod`) Integration** *(GUID `95F20B61-3D44-41F8-87E1-03CBF94C4E8F`)*
   - [x] Detect `/sys/bus/wmi/devices/95F20B61-3D44-41F8-87E1-03CBF94C4E8F*` and probe optional firmware-supported attributes
-  - [x] Cache `mem_clock` (`MHz`), `smt_enable` (`0`/`1`), and `*_limit_{min,max,step}` in `x3d-daemon` on startup (avoid per-tick WMI/SMI calls) and expose via IPC
+  - [x] Cache `mem_clock` (`MHz`), `smt_enable` (`0`/`1`), and `*_limit_{min,max,step}` in `x3d-toggle-runtime` on startup (avoid per-tick WMI/SMI calls) and expose via IPC
   - [x] Wire `ppt_limit` (`uW`, W × 1,000,000), `tdc_limit` (`mA`), `edc_limit` (`mA`), and firmware `smt_enable` (`0`/`1`) via IPC/GUI with reboot-required indicator (replaces legacy `cppc_tdp` stub)
   - [x] Provision root-only AOD sysfs nodes for `x3d-toggle` group via `tmpfiles.conf`, udev `sysfs.rules` (`DRIVER=="amd-wmi-aod"`), and `ReadWritePaths=-/sys/bus/wmi/devices` in `x3d-toggle.service`
 

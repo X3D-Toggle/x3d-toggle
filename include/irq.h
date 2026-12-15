@@ -20,6 +20,7 @@ int irq_gen_udev(void);
 int irq_teardown(void);
 int irq_status(void);
 int irq_format_summary(char *buf, size_t buf_sz);
+int irq_watch_tick(void);
 int irq_watch(void);
 
 #endif /* IRQ_H */

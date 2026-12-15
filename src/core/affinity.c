@@ -9,7 +9,12 @@
 #include "ccd.h"
 #include "error.h"
 #include "libc.h"
+#include "affinity.h"
 #include "xui.h"
+
+#ifndef SYS_SCHED_SETAFFINITY
+#define SYS_SCHED_SETAFFINITY 203
+#endif
 
 #ifndef CGROUP_ROOT
 #define CGROUP_ROOT "/sys/fs/cgroup/x3d-toggle"
@@ -24,6 +29,19 @@ static int cgroup_write_raw(const char *rel_path, const char *val) {
   ssize_t n = write(fd, val, strlen(val));
   close(fd);
   return (n > 0) ? ERR_SUCCESS : ERR_CGROUP;
+}
+
+int affinity_set(pid_t pid, size_t size, const void *mask) {
+  long ret;
+  __asm__ volatile("syscall"
+                   : "=a"(ret)
+                   : "a"(SYS_SCHED_SETAFFINITY), "D"(pid), "S"(size), "d"(mask)
+                   : "rcx", "r11", "memory");
+  if (ret < 0 && ret > -4096) {
+    errno = -(int)ret;
+    return -1;
+  }
+  return (int)ret;
 }
 
 int affinity_get_topology(char *cache, char *freq, size_t size) {

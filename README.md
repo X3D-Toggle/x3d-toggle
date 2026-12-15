@@ -1,12 +1,12 @@
 # AMD X3D V-Cache Technology Optimizer - v2.0.1
 
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://github.com/X3D-Toggle/x3d-toggle-main/blob/main/LICENSE)
-[![Platform: Linux Only](https://img.shields.io/badge/Platform-Linux%20Only-red.svg)](https://github.com/X3D-Toggle/x3d-toggle-main/blob/main/README.md)
-[![Architecture: POSIX C](https://img.shields.io/badge/Architecture-POSIX%20C-orange.svg)](https://github.com/X3D-Toggle/x3d-toggle-main/blob/main/docs/ARCHITECTURE.md)
-[![Engine: eBPF](https://img.shields.io/badge/Engine-eBPF-green.svg)](https://github.com/X3D-Toggle/x3d-toggle-main/blob/main/README.md)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://github.com/X3D-Toggle/x3d-toggle/blob/main/LICENSE)
+[![Platform: Linux Only](https://img.shields.io/badge/Platform-Linux%20Only-red.svg)](https://github.com/X3D-Toggle/x3d-toggle/blob/main/README.md)
+[![Architecture: POSIX C](https://img.shields.io/badge/Architecture-POSIX%20C-orange.svg)](https://github.com/X3D-Toggle/x3d-toggle/blob/main/docs/ARCHITECTURE.md)
+[![Engine: eBPF](https://img.shields.io/badge/Engine-eBPF-green.svg)](https://github.com/X3D-Toggle/x3d-toggle/blob/main/README.md)
 
 > [!NOTE]
-> **X3D Toggle v1.x** is a lightweight CLI/KDialog utility (available in [X3D Toggle v1](https://github.com/pyrotiger/x3d-toggle)), while **v2.x** provides a full GTK4/libadwaita GUI and daemon suite (available in [X3D Toggle v2](https://github.com/pyrotiger/x3d-toggle-main)).
+> **X3D Toggle v1.x** is a lightweight CLI/KDialog utility (available in [X3D Toggle v1](https://github.com/pyrotiger/x3d-toggle)), while **v2.x** provides a full GTK4/libadwaita GUI and daemon suite (available in [X3D Toggle v2](https://github.com/X3D-Toggle/x3d-toggle)).
 
 > [!CAUTION]
 > **Security Notice — Linux Only (Beware of Fake Windows Releases):**
@@ -40,9 +40,9 @@ This utility provides a native GTK4 desktop dashboard and automation backend for
 
 * **Linux Kernel**: 6.13 minimum (provides `amd_x3d_vcache` sysfs node); **7.0 – 7.3+** is fully supported and recommended (native EEVDF + modern BORE `sched_burst_penalty_offset` / `sched_burst_inherit_type`, `amd_pstate` active CPPC EPP, and CO-RE eBPF process tracking).
 * UEFI Configuration: CPPC Dynamic Preferred Cores set to `[Driver]` (for asymmetric dual-CCD X3D models).
-* Build Dependencies: `clang`, `make`, `bpftool` (plus `pkgconf`, `glib2-devel`, `gtk4`, and `libadwaita` development headers when compiling the optional `x3d-gui` binary).
+* Build Dependencies: `clang`, `make`, `bpftool` (plus `pkgconf`, `glib2-devel`, `gtk4`, and `libadwaita` development headers when compiling the optional `x3d-toggle-gui` binary).
 * System Dependencies: `polkit`, `libbpf`.
-* GUI Dependencies (Optional): `gtk4`, `libadwaita` (for the `x3d-gui` binary, packaged as `x3d-toggle-gui`), or `kdialog` (for lightweight `x3d-toggle kdialog` / `x3d-toggle-kdialog`).
+* GUI Dependencies (Optional): `gtk4`, `libadwaita` (for the `x3d-toggle-gui` binary), or `kdialog` (for lightweight `x3d-toggle kdialog` / `x3d-toggle-kdialog`).
 * Firmware Overclocking Interface (Optional): `amd-wmi-aod` kernel module (currently in upstream review; automatically detected when deployed).
 
 ### 🛡️  Architecture Security  🛡️
@@ -50,7 +50,7 @@ This utility provides a native GTK4 desktop dashboard and automation backend for
 The utility interfaces with the sysfs node at `/sys/devices/platform/AMDI*/amd_x3d_mode` via PolicyKit.
 
 * **C Binary**: Hardware writes are handled by `x3d-toggle` (installed to `/usr/bin`).
-* **Polkit**: Actions are authorized via `org.x3dtoggle.policy`.
+* **Polkit**: `/usr/bin/x3d-toggle` remains an unprivileged IPC client. The daemon authorizes every request through a fixed command table and `SO_PEERCRED`; dangerous hardware, kernel, IRQ, and AOD operations receive an additional no-exec Polkit check. Only the exact runtime/debug units and the scoped `irqbalance.service` lifecycle are authorized for systemd management by `packaging/50-x3d-toggle-service.rules`.
 
 X3D Toggle follows a strict **Model-View-Controller (MVC)** philosophy:
 
@@ -116,7 +116,7 @@ sudo pacman -U x3d-toggle-*.pkg.tar.zst
 For developers or those wanting to compile directly from the absolute latest commits dynamically. The `makepkg` command automatically builds the C binary and wraps it into a `pacman` installation for you:
 
 ```bash
-git clone https://github.com/X3D-Toggle/x3d-toggle-main.git
+git clone https://github.com/X3D-Toggle/x3d-toggle.git
 cd x3d-toggle/packaging
 makepkg -si
 ```
@@ -126,11 +126,11 @@ makepkg -si
 If you are running a non-Arch distro without `pacman` or `makepkg`:
 
 ```bash
-git clone https://github.com/X3D-Toggle/x3d-toggle-main.git
+git clone https://github.com/X3D-Toggle/x3d-toggle.git
 cd x3d-toggle
 make
 sudo make install setup
-# Optional: build/install bin/x3d-gui directly when gtk4 + libadwaita dev headers are present
+# Optional: build/install bin/x3d-toggle-gui directly when gtk4 + libadwaita dev headers are present
 sudo make gui
 ```
 

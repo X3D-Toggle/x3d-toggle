@@ -6,8 +6,8 @@
 
 set -e
 
-if [ -f "./scripts/framework/framework.sh" ]; then
-    . "./scripts/framework/framework.sh"
+if [ -f "./framework/framework.sh" ]; then
+    . "./framework/framework.sh"
 else
     echo "❌ Error: framework.sh not found. Ensure you are in the X3D Toggle project root."
     exit 1
@@ -43,16 +43,17 @@ if systemctl is-active --quiet x3d-toggle.service 2>/dev/null; then
     printf_step "2,${STOPSIGN} Existing service halted."
 fi
 
-killall -9 x3d-daemon x3d-run 2>/dev/null || true
+# killall compares only the first 15 characters, so full names match
+killall -9 x3d-toggle-runtime x3d-toggle-run 2>/dev/null || true
 
 printf_step "${PACKAGE} Deploying files to FHS standard directories..."
 make install DESTDIR=""
 printf_step "2,${ALRIGHT} Files successfully placed in /usr/bin, /usr/lib, and /etc."
 
-if [ -t 0 ] && [ "${X3D_SETUP:-0}" != "1" ] && [ -f "./scripts/framework/kdialog.sh" ]; then
+if [ -t 0 ] && [ "${X3D_SETUP:-0}" != "1" ] && [ -f "./framework/kdialog.sh" ]; then
     printf_br
     if confirm "Install optional KDialog lightweight GUI frontend?"; then
-        if X3D_EXEC=1 SUDO_USER="${SUDO_USER:-$USER}" sh ./scripts/framework/kdialog.sh; then
+        if X3D_EXEC=1 SUDO_USER="${SUDO_USER:-$USER}" sh ./framework/kdialog.sh; then
             export X3D_KDIALOG_BUILT=1
         else
             printf_step "2,${WARN} KDialog GUI installation skipped."

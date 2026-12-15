@@ -1,0 +1,39 @@
+[Unit]
+Description=X3D Toggle Developer Debug Observer
+After=x3d-toggle.service
+Requires=x3d-toggle.service
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/x3d-toggle/extras/dev/dev-toolsets/debug.sh --service
+Environment=X3D_DEBUG_SERVICE=1
+User=x3d-toggle
+Group=x3d-toggle
+UMask=0002
+Restart=no
+RuntimeMaxSec=3600
+TimeoutStartSec=10
+TimeoutStopSec=10
+KillSignal=SIGINT
+AmbientCapabilities=CAP_PERFMON CAP_BPF CAP_SYS_ADMIN
+CapabilityBoundingSet=CAP_PERFMON CAP_BPF CAP_SYS_ADMIN
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelTunables=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any
+ReadOnlyPaths=/sys/kernel/debug /sys/kernel/tracing
+ReadWritePaths=/var/log/x3d-toggle/audits /run/x3d-toggle
+
+[Install]
+WantedBy=multi-user.target

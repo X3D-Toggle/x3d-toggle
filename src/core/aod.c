@@ -6,7 +6,7 @@
  */
 
 #include "aod.h"
-#include "../build/xui.h"
+#include "xui.h"
 #include "error.h"
 #include "libc.h"
 
@@ -53,12 +53,29 @@ static int aod_read_ull(const char *dir, const char *attr,
   return 0;
 }
 
+static int aod_format_ull(char *out, size_t out_len, unsigned long long value) {
+  if (!out || out_len < 2)
+    return 0;
+  char reversed[32];
+  size_t used = 0;
+  do {
+    reversed[used++] = (char)('0' + (value % 10ULL));
+    value /= 10ULL;
+  } while (value != 0 && used < sizeof(reversed));
+  if (used + 1 > out_len)
+    return 0;
+  for (size_t i = 0; i < used; i++)
+    out[i] = reversed[used - i - 1];
+  out[used] = '\0';
+  return (int)used;
+}
+
 static int aod_write_ull(const char *dir, const char *attr,
                          unsigned long long val) {
   char path[512];
   char buf[64];
   printf_sn(path, sizeof(path), "%s/%s", dir, attr);
-  int len = printf_sn(buf, sizeof(buf), "%llu", val);
+  int len = aod_format_ull(buf, sizeof(buf), val);
   if (len <= 0)
     return ERR_IO;
   if ((size_t)len >= sizeof(buf))
@@ -270,6 +287,8 @@ typedef struct {
 typedef struct {
   const char *attr_name;
   unsigned long long raw_val;
+  unsigned long long rollback_raw;
+  int can_rollback;
 } AodPendingWrite;
 
 /* Dynamic runtime bounds guardrail:
@@ -545,7 +564,10 @@ int aod_apply_limits(int ppt_w, int tdc_a, int edc_a, int mem_mhz) {
   /* Phase 1: Probe and validate ALL requested knobs before any sysfs write
    * so an invalid/unaligned TDC, EDC, or Mem Clock never leaves PPT mutated. */
   AodPendingWrite pending[4];
+  memset(pending, 0, sizeof(pending));
   size_t pending_count = 0;
+  AodLiveStats previous;
+  aod_read_live_telemetry(&previous, NULL);
 
   if (ppt_w > 0) {
     int r = aod_validate_guarded_knob(dir, "PPT", ppt_names, 2, AOD_UNIT_WATTS,
@@ -583,11 +605,57 @@ int aod_apply_limits(int ppt_w, int tdc_a, int edc_a, int mem_mhz) {
   if (pending_count == 0)
     return ERR_UNSUPPORTED;
 
+  for (size_t i = 0; i < pending_count; i++) {
+    AodKnobBounds bounds;
+    int unit = -1;
+    double previous_value = 0.0;
+    if (strcmp(pending[i].attr_name, "ppt_limit") == 0 ||
+        strcmp(pending[i].attr_name, "ppt") == 0) {
+      unit = AOD_UNIT_WATTS;
+      if (previous.has_ppt)
+        previous_value = previous.ppt_lim_w;
+    } else if (strcmp(pending[i].attr_name, "tdc_limit") == 0 ||
+               strcmp(pending[i].attr_name, "tdc") == 0) {
+      unit = AOD_UNIT_AMPS;
+      if (previous.has_tdc)
+        previous_value = previous.tdc_lim_a;
+    } else if (strcmp(pending[i].attr_name, "edc_limit") == 0 ||
+               strcmp(pending[i].attr_name, "edc") == 0) {
+      unit = AOD_UNIT_AMPS;
+      if (previous.has_edc)
+        previous_value = previous.edc_lim_a;
+    } else if (strcmp(pending[i].attr_name, "mem_clock") == 0 ||
+               strcmp(pending[i].attr_name, "memclk") == 0) {
+      unit = AOD_UNIT_MHZ;
+      if (previous.has_mem)
+        previous_value = (double)previous.mem_mhz;
+    }
+    if (unit >= 0) {
+      const char *const names[] = {pending[i].attr_name};
+      aod_probe_knob_bounds(dir, names, 1, (AodKnobUnit)unit,
+                            unit == AOD_UNIT_MHZ ? 50 : 1, &bounds);
+      if (previous_value > 0.0 && bounds.scale > 0) {
+        pending[i].rollback_raw =
+            (unsigned long long)(previous_value * (double)bounds.scale + 0.5);
+        pending[i].can_rollback = 1;
+      }
+    }
+    if (!pending[i].can_rollback)
+      return ERR_UNSUPPORTED;
+  }
+
   /* Phase 2: Commit all validated writes (O_WRONLY, no read-back). */
   for (size_t i = 0; i < pending_count; i++) {
     int r = aod_write_ull(dir, pending[i].attr_name, pending[i].raw_val);
-    if (r != ERR_SUCCESS)
+    if (r != ERR_SUCCESS) {
+      while (i > 0) {
+        i--;
+        if (pending[i].can_rollback)
+          (void)aod_write_ull(dir, pending[i].attr_name,
+                              pending[i].rollback_raw);
+      }
       return r;
+    }
   }
 
   return ERR_SUCCESS;

@@ -2,20 +2,21 @@
  * `run.c`
  * This acts as a guaranteed fallback. It sets the v-Cache to cache mode
  * immediately before launch and restores it upon exit.
- * Usage: `x3d-run <executable> [args...]`
- * Steam Launch Options: `x3d-run %command%`
+ * Usage: `x3d-toggle-run <executable> [args...]`
+ * Steam Launch Options: `x3d-toggle-run %command%`
  */
 
 #include "libc.h"
+#include "sysfs.h"
 #include "ipc.h"
 #include "error.h"
-#include "../build/xui.h"
+#include "xui.h"
 
 extern char **environ;
 
 int run_game(int argc, char *argv[]) {
   if (argc < 2) {
-    journal_error(ERR_SYNTAX, "Usage: x3d-run [CMD] [ARGS...]");
+    journal_error(ERR_SYNTAX, "Usage: x3d-toggle-run [CMD] [ARGS...]");
     return ERR_SYNTAX;
   }
 
@@ -23,7 +24,7 @@ int run_game(int argc, char *argv[]) {
   char *cmd = argv[start_idx];
 
   if (!cmd) {
-    journal_error(ERR_SYNTAX, "Usage: x3d-run [CMD] [ARGS...]");
+    journal_error(ERR_SYNTAX, "Usage: x3d-toggle-run [CMD] [ARGS...]");
     return ERR_SYNTAX;
   }
 

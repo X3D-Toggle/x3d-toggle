@@ -53,10 +53,10 @@ fi
 export X3D_EXEC=1
 cd "$_l_dir_root"
 
-if [ -f "$_l_dir_root/scripts/framework/framework.sh" ]; then
-    . "$_l_dir_root/scripts/framework/framework.sh"
+if [ -f "$_l_dir_root/framework/framework.sh" ]; then
+    . "$_l_dir_root/framework/framework.sh"
 else
-    echo "  ❌ Error: Could not locate scripts/framework/framework.sh ❌"
+    echo "  ❌ Error: Could not locate framework/framework.sh ❌"
     exit 1
 fi
 
@@ -117,7 +117,7 @@ X3D_GUI_BUILT=0
 if [ "$DEPLOY_MODE" = "full" ] || [ "$DEPLOY_MODE" = "standard" ] || [ "$INTERACTIVE" -eq 1 ]; then
     if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists gtk4 libadwaita-1 gio-unix-2.0; then
         run_logged "🖥️  Phase 4: Compiling and installing GTK4 Desktop Dashboard..." \
-            env X3D_EXEC=1 SUDO_USER="$ACTUAL_USER" sh "$_l_dir_root/scripts/framework/gtk.sh"
+            env X3D_EXEC=1 SUDO_USER="$ACTUAL_USER" sh "$_l_dir_root/framework/gtk.sh"
         X3D_GUI_BUILT=1
     else
         printf_step "⚠️  Phase 4: GTK4/libadwaita headers not found — skipping optional GUI build."
@@ -134,13 +134,13 @@ if [ "$INSTALL_KDIALOG" = "no" ]; then
     X3D_KDIALOG_PROMPTED=1
 elif [ "$INSTALL_KDIALOG" = "yes" ]; then
     run_logged "🖥️  Phase 4b: Installing KDialog Lightweight GUI..." \
-        env X3D_EXEC=1 SUDO_USER="$ACTUAL_USER" sh "$_l_dir_root/scripts/framework/kdialog.sh"
+        env X3D_EXEC=1 SUDO_USER="$ACTUAL_USER" sh "$_l_dir_root/framework/kdialog.sh"
     X3D_KDIALOG_BUILT=1
     X3D_KDIALOG_PROMPTED=1
 elif [ "$INTERACTIVE" -eq 0 ] && { [ "$DEPLOY_MODE" = "full" ] || [ "$DEPLOY_MODE" = "standard" ]; }; then
     if command -v kdialog >/dev/null 2>&1; then
         run_logged "🖥️  Phase 4b: Installing KDialog Lightweight GUI..." \
-            env X3D_EXEC=1 SUDO_USER="$ACTUAL_USER" sh "$_l_dir_root/scripts/framework/kdialog.sh"
+            env X3D_EXEC=1 SUDO_USER="$ACTUAL_USER" sh "$_l_dir_root/framework/kdialog.sh"
         X3D_KDIALOG_BUILT=1
     else
         printf_step "⚠️  Phase 4b: kdialog not found — skipping optional KDialog GUI."
@@ -179,10 +179,10 @@ printf_br
 printf_divider
 printf_center "✨ Automated X3D Toggle Deployment Complete ✨"
 printf_divider
-[ -x /usr/bin/x3d-toggle ] && printf_step "2,✔️ CLI & Wrapper:    /usr/bin/x3d-toggle, /usr/bin/x3d-run, /usr/bin/x3d"
-[ -x /usr/bin/x3d-daemon ] && printf_step "2,✔️ Daemon & eBPF:    /usr/bin/x3d-daemon, /usr/lib/x3d-toggle/bpf.o"
-if [ -x /usr/bin/x3d-gui ]; then
-    printf_step "2,✔️ Desktop GUI:      /usr/bin/x3d-gui (launch via 'x3d-toggle' or app menu)"
+[ -x /usr/bin/x3d-toggle ] && printf_step "2,✔️ CLI & Wrapper:    /usr/bin/x3d-toggle, /usr/bin/x3d-toggle-run, /usr/bin/x3d"
+[ -x /usr/bin/x3d-toggle-runtime ] && printf_step "2,✔️ Daemon & eBPF:    /usr/bin/x3d-toggle-runtime, /usr/lib/x3d-toggle/bpf.o"
+if [ -x /usr/bin/x3d-toggle-gui ]; then
+    printf_step "2,✔️ Desktop GUI:      /usr/bin/x3d-toggle-gui (launch via 'x3d-toggle' or app menu)"
 fi
 if [ -x /usr/bin/x3d-toggle-kdialog ]; then
     printf_step "2,✔️ KDialog GUI:      /usr/bin/x3d-toggle-kdialog (launch via 'x3d-toggle kdialog' or app menu)"

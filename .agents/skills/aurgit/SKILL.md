@@ -5,7 +5,7 @@ description: Trigger the GitHub Actions AUR deploy workflow (aur-deploy.yml) to 
 
 # /aurgit — Deploy x3d-toggle to AUR
 
-When the user invokes `/aurgit`, trigger the `aur-deploy.yml` GitHub Actions workflow on `X3D-Toggle/x3d-toggle-main` to publish the current `main` branch `packaging/PKGBUILD` and `packaging/x3d-toggle.install` to the AUR (`x3d-toggle`).
+When the user invokes `/aurgit`, trigger the `aur-deploy.yml` GitHub Actions workflow on `X3D-Toggle/x3d-toggle` to publish the current `main` branch `packaging/PKGBUILD` and `packaging/x3d-toggle.install` to the AUR (`x3d-toggle`).
 
 ## Steps
 
@@ -13,7 +13,7 @@ When the user invokes `/aurgit`, trigger the `aur-deploy.yml` GitHub Actions wor
 2. Read `pkgver` and `pkgrel` from `packaging/PKGBUILD` and confirm the target release tag exists on `origin`.
 3. Trigger the GitHub Actions workflow:
    ```bash
-   gh workflow run aur-deploy.yml --repo X3D-Toggle/x3d-toggle-main --ref main
+   gh workflow run aur-deploy.yml --repo X3D-Toggle/x3d-toggle --ref main
    ```
    (Pass `-f updpkgsums=true` if the user asks to recalculate checksums, or `-f commit_message="..."` if they provide a custom message.)
-4. Report the workflow run URL / status to the user (`gh run list --workflow aur-deploy.yml --repo X3D-Toggle/x3d-toggle-main --limit 1`).
+4. Report the workflow run URL / status to the user (`gh run list --workflow aur-deploy.yml --repo X3D-Toggle/x3d-toggle --limit 1`).

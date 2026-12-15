@@ -4,11 +4,11 @@
  * utility commands
  */
 
-#include "../../include/misc.h"
-#include "../../build/xui.h"
-#include "../../include/cli.h"
-#include "../../include/error.h"
-#include "../../include/libc.h"
+#include "misc.h"
+#include "xui.h"
+#include "cli.h"
+#include "error.h"
+#include "libc.h"
 
 #define _POSIX_C_SOURCE 202405L
 
@@ -164,24 +164,25 @@ extern char **environ;
 
 static int resolve_gui_path(char *out, size_t out_len) {
   const char *home = getenv("HOME");
-  if (access("/usr/bin/x3d-gui", X_OK) == 0) {
-    printf_sn(out, out_len, "/usr/bin/x3d-gui");
+  if (access("/usr/bin/x3d-toggle-gui", X_OK) == 0) {
+    printf_sn(out, out_len, "/usr/bin/x3d-toggle-gui");
     return 0;
   }
   if (home && home[0]) {
     char local_bin[512];
-    printf_sn(local_bin, sizeof(local_bin), "%s/.local/bin/x3d-gui", home);
+    printf_sn(local_bin, sizeof(local_bin),
+              "%s/.local/bin/x3d-toggle-gui", home);
     if (access(local_bin, X_OK) == 0) {
       printf_sn(out, out_len, "%s", local_bin);
       return 0;
     }
   }
-  if (access("./bin/x3d-gui", X_OK) == 0) {
-    printf_sn(out, out_len, "./bin/x3d-gui");
+  if (access("./bin/x3d-toggle-gui", X_OK) == 0) {
+    printf_sn(out, out_len, "./bin/x3d-toggle-gui");
     return 0;
   }
-  if (access("./x3d-gui", X_OK) == 0) {
-    printf_sn(out, out_len, "./x3d-gui");
+  if (access("./x3d-toggle-gui", X_OK) == 0) {
+    printf_sn(out, out_len, "./x3d-toggle-gui");
     return 0;
   }
 
@@ -193,10 +194,10 @@ static int resolve_gui_path(char *out, size_t out_len) {
       while (*p && *p != ':')
         p++;
       size_t dlen = (size_t)(p - start);
-      if (dlen > 0 && dlen + 10 < out_len) {
+      if (dlen > 0 && dlen + 16 < out_len) {
         memcpy(out, start, dlen);
         out[dlen] = '/';
-        memcpy(out + dlen + 1, "x3d-gui", 8);
+        memcpy(out + dlen + 1, "x3d-toggle-gui", 15);
         if (access(out, X_OK) == 0)
           return 0;
       }
@@ -228,8 +229,8 @@ static int resolve_kdialog_path(char *out, size_t out_len) {
     printf_sn(out, out_len, "./bin/x3d-toggle-kdialog");
     return 0;
   }
-  if (access("./src/kdialog/x3d-toggle-kdialog", X_OK) == 0) {
-    printf_sn(out, out_len, "./src/kdialog/x3d-toggle-kdialog");
+  if (access("./src/frontend/kdialog/x3d-toggle-kdialog", X_OK) == 0) {
+    printf_sn(out, out_len, "./src/frontend/kdialog/x3d-toggle-kdialog");
     return 0;
   }
   if (access("/usr/lib/x3d-toggle/kdialog/x3d-toggle-kdialog", X_OK) == 0) {
@@ -274,8 +275,9 @@ int cli_gui_launch(int argc, char *argv[]) {
   char gui_path[512];
   if (resolve_gui_path(gui_path, sizeof(gui_path)) != 0) {
     journal_error(
-        ERR_GUI, "x3d-gui is not installed. Run 'sudo make setup' to install "
-                 "the desktop dashboard, or 'x3d-toggle --help' for CLI usage");
+        ERR_GUI, "x3d-toggle-gui is not installed. Run 'sudo make setup' to "
+                 "install the desktop dashboard, or 'x3d-toggle --help' for "
+                 "CLI usage");
     return ERR_GUI;
   }
 
@@ -294,7 +296,7 @@ int cli_gui_launch(int argc, char *argv[]) {
       if (devnull > FILENO_STDERR)
         close(devnull);
     }
-    char *gui_argv[] = {(char *)"x3d-gui", NULL};
+    char *gui_argv[] = {(char *)"x3d-toggle-gui", NULL};
     execve(gui_path, gui_argv, environ);
     _exit(1);
   }

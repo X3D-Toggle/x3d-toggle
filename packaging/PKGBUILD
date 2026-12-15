@@ -37,15 +37,16 @@ build() {
     env -u CFLAGS -u CPPFLAGS -u LDFLAGS make framework
     env -u CFLAGS -u CPPFLAGS -u LDFLAGS make build SKIP_FRAMEWORK=1
 
-    # Build the GTK4/libadwaita frontend (bin/x3d-gtk)
-    # X3D_EXEC=1 sh ./scripts/framework/gtk.sh
+    # Build the GTK4/libadwaita frontend and bounded Zenity helper.
+    env -u CFLAGS -u CPPFLAGS -u LDFLAGS \
+        make gtk SKIP_FRAMEWORK=1
 
-    # Build the Qt6/KDE Plasma frontend (src/gui/qt6/build)
-    cmake -B src/gui/qt6/build -S src/gui/qt6 \
+    # Build the Qt6/KDE Plasma frontend (build/frontends/qt6)
+    cmake -B build/frontends/qt6 -S src/frontend/qt6 \
         -DCMAKE_BUILD_TYPE=None \
         -DCMAKE_INSTALL_PREFIX=/usr \
         -Wno-dev
-    cmake --build src/gui/qt6/build
+    cmake --build build/frontends/qt6
 }
 
 package_x3d-toggle-common() {
@@ -74,7 +75,7 @@ package_x3d-toggle-common() {
 
     cd "${srcdir}/${pkgbase}-${pkgver}"
 
-    env -u CFLAGS -u CPPFLAGS -u LDFLAGS make DESTDIR="${pkgdir}" USR="/usr" install
+    env -u CFLAGS -u CPPFLAGS -u LDFLAGS make DESTDIR="${pkgdir}" USR="/usr" WITH_DEV=0 install
 
     # Desktop entry and icons belong to the GUI packages
     rm -rf "${pkgdir}/usr/share/applications" "${pkgdir}/usr/share/pixmaps" "${pkgdir}/usr/share/icons"
@@ -102,11 +103,11 @@ package_x3d-toggle() {
 
     cd "${srcdir}/${pkgbase}-${pkgver}"
 
-    DESTDIR="${pkgdir}" cmake --install src/gui/qt6/build
+    DESTDIR="${pkgdir}" cmake --install build/frontends/qt6
     install -Dm644 packaging/x3d-toggle.desktop "${pkgdir}/usr/share/applications/x3d-toggle.desktop"
-    install -Dm644 assets/x3d-toggle.jpg "${pkgdir}/usr/share/pixmaps/x3d-toggle.jpg"
-    install -Dm644 assets/x3d-toggle.png "${pkgdir}/usr/share/pixmaps/x3d-toggle.png"
-    install -Dm644 assets/x3d-toggle.svg "${pkgdir}/usr/share/icons/hicolor/scalable/apps/x3d-toggle.svg"
+    install -Dm644 assets/logo.jpg "${pkgdir}/usr/share/pixmaps/logo.jpg"
+    install -Dm644 assets/logo.png "${pkgdir}/usr/share/pixmaps/logo.png"
+    install -Dm644 assets/logo.svg "${pkgdir}/usr/share/icons/hicolor/scalable/apps/logo.svg"
     install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
 }
 
@@ -121,16 +122,19 @@ package_x3d-toggle-gtk() {
     optdepends=(
         'lact: AMD GPU clocks, voltages, power limits, and fan curves'
         'corectrl: Application-specific AMD GPU performance profiles'
+        'zenity: Companion message/text/terminal dialog backend'
     )
     provides=("x3d-toggle=${pkgver}-${pkgrel}" 'x3d-toggle-gui')
     conflicts=('x3d-toggle' 'x3d-toggle-gui')
 
     cd "${srcdir}/${pkgbase}-${pkgver}"
 
-    install -Dm755 bin/x3d-gtk "${pkgdir}/usr/bin/x3d-gtk"
+    install -Dm755 bin/x3d-toggle-gui "${pkgdir}/usr/bin/x3d-toggle-gui"
+    install -Dm755 bin/x3d-toggle-zenity "${pkgdir}/usr/bin/x3d-toggle-zenity"
     install -Dm644 packaging/x3d-toggle.desktop "${pkgdir}/usr/share/applications/x3d-toggle.desktop"
-    install -Dm644 assets/x3d-toggle.jpg "${pkgdir}/usr/share/pixmaps/x3d-toggle.jpg"
-    install -Dm644 assets/x3d-toggle.png "${pkgdir}/usr/share/pixmaps/x3d-toggle.png"
-    install -Dm644 assets/x3d-toggle.svg "${pkgdir}/usr/share/icons/hicolor/scalable/apps/x3d-toggle.svg"
+    install -Dm644 src/frontend/zenity/x3d-toggle-zenity.desktop "${pkgdir}/usr/share/applications/x3d-toggle-zenity.desktop"
+    install -Dm644 assets/logo.jpg "${pkgdir}/usr/share/pixmaps/logo.jpg"
+    install -Dm644 assets/logo.png "${pkgdir}/usr/share/pixmaps/logo.png"
+    install -Dm644 assets/logo.svg "${pkgdir}/usr/share/icons/hicolor/scalable/apps/logo.svg"
     install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
 }

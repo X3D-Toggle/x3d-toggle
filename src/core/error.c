@@ -37,7 +37,7 @@ static const msg_t registry_msg[] = {
     [8] = {"Internal daemon state collision", "Daemon error: %s"},
     [9] = {"Unknown command or process", "%s"},
     [10] = {"System state anomaly",
-            "Daemon offline. Utilizing Polkit VIP pass..."},
+            "Daemon offline. Start the exact X3D Toggle service through Polkit."},
     [11] = {"System state anomaly", "Hint: Shell session lacks 'x3d-toggle' "
                                     "group. Try full logout or 'sudo'."},
     [12] = {"System state anomaly",
@@ -108,6 +108,10 @@ static const msg_t registry_msg[] = {
     [49] = {"IPC protocol version mismatch",
             "Client (v%d) and daemon (%s) IPC versions differ. Restart "
             "x3d-toggle.service."},
+    [50] = {"IPC operation timed out",
+            "The request was not retried because its outcome is uncertain."},
+    [51] = {"IPC response unavailable",
+            "The request may have committed; it was not replayed."},
 };
 
 static const msg_t registry_status[] = {

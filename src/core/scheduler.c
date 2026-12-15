@@ -5,8 +5,9 @@
  */
 
 #include "scheduler.h"
-#include "../build/xui.h"
+#include "xui.h"
 #include "libc.h"
+#include "ipc.h"
 
 #define PROC_KERNEL "/proc/sys/kernel/"
 
@@ -37,10 +38,6 @@ bool scheduler_check(void) {
 }
 
 int scheduler_set(sched_t mode) {
-  if (geteuid() != 0) {
-    return -1;
-  }
-
   if (mode == SCHED_GAMING) {
     if (access(PROC_KERNEL "sched_cfs_bandwidth_slice_us", F_OK) == 0) {
       if (sysctl_kernel_write("sched_cfs_bandwidth_slice_us", "3000") != 0) {
@@ -93,7 +90,11 @@ int scheduler_set(sched_t mode) {
 int cli_scheduler_gaming(int argc, char *argv[]) {
   (void)argc;
   (void)argv;
+#ifdef CLI_BUILD
+  int res = socket_send("SCHEDULER gaming", NULL, 0);
+#else
   int res = scheduler_set(SCHED_GAMING);
+#endif
   if (res == 0) {
     printf_step("${ALRIGHT} Scheduler: ${COLOR_CYAN}GAMING${COLOR_RESET} "
                 "profile applied.");
@@ -106,7 +107,11 @@ int cli_scheduler_gaming(int argc, char *argv[]) {
 int cli_scheduler_balanced(int argc, char *argv[]) {
   (void)argc;
   (void)argv;
+#ifdef CLI_BUILD
+  int res = socket_send("SCHEDULER balanced", NULL, 0);
+#else
   int res = scheduler_set(SCHED_BALANCED);
+#endif
   if (res == 0) {
     printf_step("${ALRIGHT} Scheduler: ${COLOR_CYAN}BALANCED${COLOR_RESET} "
                 "profile applied.");

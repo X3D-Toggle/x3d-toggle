@@ -6,7 +6,9 @@
 
 #include "ccd.h"
 #include "error.h"
+#include "ipc.h"
 #include "libc.h"
+#include "affinity.h"
 #include "xui.h"
 
 static volatile int active = 1;
@@ -78,7 +80,7 @@ int cli_stress_cpu(int argc, char *argv[]) {
     }
 
     kill(worker, SIGTERM);
-    waitpid(worker, NULL, 0);
+    (void)ipc_wait_process(worker, 1000);
 
   } else {
     printf_step("${STOPSIGN} Mode: Total CCD Saturation (100%% All Cores)");
@@ -105,7 +107,7 @@ int cli_stress_cpu(int argc, char *argv[]) {
 
     for (int i = 0; i < count; i++) {
       kill(workers[i], SIGTERM);
-      waitpid(workers[i], NULL, 0);
+      (void)ipc_wait_process(workers[i], 1000);
     }
   }
 
