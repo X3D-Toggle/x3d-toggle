@@ -115,7 +115,8 @@ rm -rf "$_usr_share/doc/x3d-toggle"
 rm -rf "$_usr_libs" "$_usr_assets" "$_usr_fonts"
 rm -rf "$_usr_share/plasma/plasmoids/org.x3dtoggle.plasmoid" \
        "$_usr_share/plasma/plasmoids/org.x3d_toggle.plasmoid" \
-       "/usr/lib/qt6/qml/org/x3dtoggle"
+       "/usr/lib/qt6/qml/org/x3dtoggle" \
+       "/usr/lib64/qt6/qml/org/x3dtoggle"
 
 rm -f "$_sys_polkit/50-x3d-toggle-service.rules" \
       "$_sys_polkit/50-x3d-toggle-dev.rules" \
@@ -187,6 +188,9 @@ command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database -q
 if command -v gtk-update-icon-cache >/dev/null 2>&1 && [ -d /usr/share/icons/hicolor ]; then
     gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor 2>/dev/null || true
 fi
+if [ -n "${_actual_user:-}" ] && [ "$_actual_user" != "root" ] && command -v kbuildsycoca6 >/dev/null 2>&1; then
+    sudo -u "$_actual_user" kbuildsycoca6 --noincremental >/dev/null 2>&1 || true
+fi
 
 if [ -t 0 ]; then
     printf_step_no_nl "${QUERY} Do you want to wipe the system configuration directory (${DIR_ETC:-/etc/x3d-toggle.d})? [y/N] "
@@ -203,6 +207,10 @@ case "$WIPE_CONFIG" in
             printf_step "2,${TRASHCAN} Configuration directory removed: ${DIR_ETC:-/etc/x3d-toggle.d}"
         else
             printf_step "2,${WARN} Configuration directory not found, wrapping up."
+        fi
+        if [ -n "${_u_home:-}" ] && [ -d "$_u_home/.config/x3d-toggle" ]; then
+            rm -rf "$_u_home/.config/x3d-toggle"
+            printf_step "2,${TRASHCAN} User configuration removed: $_u_home/.config/x3d-toggle"
         fi ;;
     *)
         printf_step "2,${NOTICE} Configuration directory preserved: ${DIR_ETC:-/etc/x3d-toggle.d}" ;;
@@ -224,6 +232,11 @@ case "$WIPE_LOGS" in
         rm -rf "$_l_dir_root/extras/dev/logging/coredumps"/* 2>/dev/null || true
         rm -rf "${VAR_LOG:-/var/log/x3d-toggle}"
         rm -rf "${VAR_LIB:-/var/lib/x3d-toggle}"
+        if [ -n "${_u_home:-}" ]; then
+            rm -rf "$_u_home/.local/state/x3d-toggle" \
+                   "$_u_home/.cache/x3d-toggle" \
+                   "$_u_home/.local/share/x3d-toggle"
+        fi
 
         # Global coredump cleanup
         # systemd-coredump uses the kernel's 15-character process name in file names

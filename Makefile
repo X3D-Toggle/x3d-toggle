@@ -162,11 +162,6 @@ SRCS_GTK4_DEPS   = $(SRCS_FRONTEND_COMMON) \
                    $(DIR_BUILD)/xui.c
 SRCS_ZENITY      = $(SRC)/frontend/zenity/gtk_zenity.c
 MAIN_ZENITY      = $(SRC)/frontend/zenity/x3d-toggle-zenity
-ifeq ($(HAS_GTK4),1)
-OPT_GTK_TARGET   = gtk
-else
-OPT_GTK_TARGET   =
-endif
 
 # Developer add-on: dev-diagnostics.c dispatch is compiled when WITH_DEV=1,
 # while installing the optional developer payload requires `make install-dev`
