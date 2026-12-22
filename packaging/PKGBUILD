@@ -130,7 +130,7 @@ package_x3d-toggle-web() {
 }
 
 package_x3d-toggle-gtk4() {
-    pkgdesc='GTK4/libadwaita dashboard and Zenity helper for X3D Toggle'
+    pkgdesc='GTK4/libadwaita dashboard and native Zenity control panel for X3D Toggle'
     depends=(
         "x3d-toggle=${pkgver}-${pkgrel}"
         'gtk4'
@@ -139,7 +139,7 @@ package_x3d-toggle-gtk4() {
     optdepends=(
         'lact: AMD GPU clocks, voltages, power limits, and fan curves'
         'corectrl: application-specific AMD GPU performance profiles'
-        'zenity: external companion dialog implementation'
+        'y-cruncher: optional integrated CPU/RAM stress and Pi benchmark runner'
     )
     provides=('x3d-toggle-ux' 'x3d-toggle-gui')
     conflicts=('x3d-toggle-gtk')
@@ -167,7 +167,8 @@ package_x3d-toggle-qt6() {
         'x3d-toggle-plasmoid: native KDE Plasma 6 system tray applet'
         'lact: AMD GPU clocks, voltages, power limits, and fan curves'
         'corectrl: application-specific AMD GPU performance profiles'
-        'kdialog: external KDialog utilities used by optional workflows'
+        'kdialog: interactive KDE KDialog control panel (x3d-toggle-kdialog)'
+        'y-cruncher: optional integrated CPU/RAM stress and Pi benchmark runner'
     )
     provides=('x3d-toggle-ux' 'x3d-toggle-gui')
     conflicts=()
@@ -178,7 +179,7 @@ package_x3d-toggle-qt6() {
         DESTDIR="${pkgdir}" \
         USR=/usr \
         SKIP_FRAMEWORK=1 \
-        WITH_DEV=0
+        WITH_DEV=1
     strip "${pkgdir}/usr/bin/x3d-toggle-qt6" \
         "${pkgdir}/usr/bin/x3d-toggle-kdialog" \
         "${pkgdir}/usr/bin/x3d-sni"

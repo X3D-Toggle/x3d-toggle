@@ -38,7 +38,8 @@ Current CPPC drivers often fail to switch states deterministically, leading to m
 * **Zero-D-Bus Conflict & `sched_ext` Awareness**: Pure sysfs/cgroup/`/proc` detection flags conflicting host services (`irqbalance`, `ananicy-cpp`, and active `gamemoded` renicing) and detects live `sched_ext` BPF CPU schedulers (`lavd`, `bpfland`, `rusty`, etc.) to cleanly bypass fair-class BORE sysctl writes while keeping eBPF process tracking, V-Cache switching, and IRQ steering active.
 * **Per-Process Workload Policies (`x3d-toggle run` / `x3d-toggle-run`)**: Launch concurrent workloads pinned to opposite CCDs (`gaming`, `unrestricted`, `frequency`, `workstation`) with deterministic `sched_setaffinity`, `sched_setscheduler`, `nice`, and `ioprio` settings without forcing a global mode switch.
 * **Manual Modes & `--no-irq`**: Instant user-defined priority via GUI or CLI, with `--no-irq` to opt out of GPU IRQ steering and restore the full CPU IRQ mask.
-* **Customizable Multi-Column GUI & Native Tray**: Both GTK4 and Qt6 frontends support configurable card columns (1–4) and title-bar drag-and-drop **Card Repositioning** (including empty-column placement persisted across restarts), optional GUI-only launch shortcuts for installed external tools (`LACT`, `CoreCtrl`, `scx-manager`, `cachyos-kernel-manager`), Freedesktop `-symbolic` status tray icons, truly native system-themed StatusNotifierItem popovers (with an explicit opt-in **Tray & Popover Theme** toggle for **User-Defined Theme** persisted in `~/.config/x3d-toggle/sni.conf`), and an optional isolated KDE Plasma 6 Plasmoid (`x3d-toggle-plasmoid`) with atomic `flock`-based SNI auto-suppression.
+* **Customizable Multi-Column GUI, Y-Cruncher & Native Tray**: Both GTK4 and Qt6 frontends support configurable card columns (1–4) and title-bar drag-and-drop **Card Repositioning** (persisted across restarts), an integrated **Y-Cruncher** benchmark/stress runner with 2×2 telemetry metric tiles and collapsible raw output log, optional GUI-only launch shortcuts for installed external tools (`LACT`, `CoreCtrl`, `scx-manager`, `cachyos-kernel-manager`), Freedesktop `-symbolic` status tray icons, native system-themed StatusNotifierItem popovers with live XDG **Autostart** sync (and opt-in **User-Defined Theme** persisted in `~/.config/x3d-toggle/sni.conf`), unified `hero.png` window/taskbar icons across Advanced UX, KDialog, and native GTK4/Libadwaita Zenity, and an optional isolated KDE Plasma 6 Plasmoid (`x3d-toggle-plasmoid`) with atomic `flock`-based SNI auto-suppression.
+* **Clean Multi-User Logging & Tmpfiles Hygiene**: Runtime-owned system logs stay under `/var/log/x3d-toggle/` (with root-created entries normalized to `x3d-toggle:x3d-toggle`), while unprivileged CLI logs, trace logs, linter audits, and coredumps route cleanly to `$XDG_STATE_HOME/x3d-toggle/`.
 * **AMD AOD WMI Ready**: Pre-scaffolded for AMD's new WMI-based Overclocking Driver (`amd-wmi-aod`), unlocking firmware power/clock/SMT tuning automatically once deployed in the host kernel.
 
 ### 📜  Prerequisites  📜
@@ -94,7 +95,7 @@ Install directly from the [AUR](https://aur.archlinux.org/packages/x3d-toggle) (
   yay -S x3d-toggle
   ```
 
-Choose one mutually exclusive desktop frontend:
+Install one or both co-installable desktop frontends:
 
   ```bash
   paru -S x3d-toggle-gtk4
@@ -208,14 +209,13 @@ x3d-toggle enable  # Soft Wake: Start session only
 
 #### Configuration Overrides  🔧
 
-To fine-tune the runtime service's behavior, edit the **Default Configuration** file `/etc/x3d-settings.conf` (Requires `sudo`).
-More advanced, persistent overrides can be found in the **User Configuration** directory at `/etc/x3d-toggle.d`.
+To fine-tune the runtime service's behavior, edit `/etc/x3d-toggle.d/settings.conf` (or drop-in overrides under `/etc/x3d-toggle.d/`, requires `sudo`) and run `sudo x3d-toggle update` or restart the service.
 
-* **POLL_INTERVAL:** Adjust how frequently the runtime service checks for state changes in seconds (Default: 3).
-* **COMPUTE_LOAD_THRESHOLD:** Set the CPU usage percentage required to trigger Cheetah/Frequency mode (Default: 50).
-* **GAME_DETECTION_MODE:** Select the detection strictness used by the freestanding eBPF (`sched_process_exec`) / `/proc` polling engine to trigger Gaming/Rabbit mode (Default: `2`, matching the GUI's **Detection Level**):
+* **POLLING_INTERVAL:** Adjust how frequently the runtime service checks for state changes in seconds (Default: 3).
+* **LOAD_THRESHOLD:** Set the CPU usage percentage required to trigger Cheetah/Frequency mode (Default: 50).
+* **DETECTION_LEVEL:** Select the detection strictness used by the freestanding eBPF (`sched_process_exec`) / `/proc` polling engine to trigger Gaming/Rabbit mode (Default: `2`, matching the GUI's **Detection Level**):
   * Mode `1` (**Strict (Steam/GameMode)**): Triggers only on explicit Steam/GameMode workloads and exact configured entries.
-  * Mode `2` (**Loose**): Broadly matches active processes tracked via live eBPF events or exclusive `/proc` polling against the system/user game lists (`/usr/share/x3d-toggle/x3d-games.list` and `/etc/x3d-toggle.d/x3d-mygames.list`).
+  * Mode `2` (**Loose**): Broadly matches active processes tracked via live eBPF events or exclusive `/proc` polling against the built-in and custom game trigger lists in `/etc/x3d-toggle.d/games.conf` (and `/etc/x3d-toggle.d/runtime.conf`).
 
 * **Note:** After editing, restart the runtime service to apply changes:
 
@@ -252,7 +252,7 @@ X3D Toggle automatically detects active Linux `sched_ext` BPF CPU schedulers via
 
 * **Automatic BORE Write-Safety:** While a full-switch `sched_ext` scheduler is loaded (`sched_ext_active=true`, `sched_ext_partial=false`), `x3d-toggle-runtime` skips fair-class BORE/CFS sysctl writes while preserving saved BORE settings and keeping eBPF tracking, `amd_x3d_vcache` switching, and GPU IRQ steering active. If a kernel watchdog aborts or unloads `sched_ext`, saved BORE settings automatically re-apply on the next telemetry tick without restarting the runtime service.
 * **Partial-Mode Discrimination:** Partial-switch `sched_ext` schedulers (`ext.enabled : 0` for fair-class tasks) keep BORE tunables active and editable while displaying a partial-mode indicator in CLI and GUI.
-* **Optional GUI Launcher:** When `sched_ext` is supported and `scx-manager` or `cachyos-kernel-manager` is found in `$PATH`, the GTK4 and Qt6 frontends surface a detached user-session launch button inside **Advanced Configuration → Kernel Settings** (`x3d-toggle-runtime` and the CLI remain completely isolated and unaware of external GUI managers).
+* **Optional GUI Launcher:** When `sched_ext` is supported and `scx-manager` or `cachyos-kernel-manager` is found in `$PATH`, the GTK4 and Qt6 frontends surface a detached user-session launch button inside **Advanced Config → Kernel Settings** (`x3d-toggle-runtime` and the CLI remain completely isolated and unaware of external GUI managers).
 
 ### 📟  CLI Command Lifecycle  📟
 
@@ -284,7 +284,7 @@ sudo make purge
 * **Warranty Voidance:** Manipulating CPU hardware states, frequencies, or standard driver behaviors outside of default operational parameters may void your processor or motherboard manufacturer warranties.
 * **Liability:** The author and contributors shall not be held liable for any direct, indirect, incidental, special, exemplary, or consequential damages (including, but not limited to, hardware degradation, catastrophic system failure, data loss, or thermal issues) arising in any way out of the use of this software, even if advised of the possibility of such damage. The software is provided "as is" without any implied warranty.
 * **Trademark:** AMD, Ryzen, and 3D V-Cache are trademarks of Advanced Micro Devices, Inc. This project is an independent community-led utility and is not affiliated with, endorsed by, or sponsored by AMD.
-* See [DISCLAIMER](DISCLAIMER) for more information.
+* See [DISCLAIMER](docs/DISCLAIMER) for more information.
 
 **Copyright ©️ 2026 Pyrotiger - distributed under the GPLv3 License**
 

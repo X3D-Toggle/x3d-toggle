@@ -32,16 +32,18 @@ are isolated exclusively inside the optional `x3d-toggle-plasmoid` package so
 
 | Package | Owned payload |
 | --- | --- |
-| `x3d-toggle` | Base CLI/runtime, XUI, generated configuration, cards/profiles, system policies/services, framework/base tools, shared assets, Freedesktop `-symbolic` status icons (`hicolor/scalable/status/`), man page, and `CUSTOM_CARDS.md` |
+| `x3d-toggle` | Base CLI/runtime, XUI, generated configuration, cards/profiles, system policies/services, framework/base tools, shared assets, main `x3d-toggle.desktop`, `hicolor/256x256/apps/x3d-toggle-hero.png`, Freedesktop `-symbolic` status icons (`hicolor/scalable/status/`), man page, and `CUSTOM_CARDS.md` |
 | `x3d-toggle-dev` | Developer toolsets, debug observer unit, and its dedicated Polkit rule |
 | `x3d-toggle-web` | Go HTTPS remote UI and `x3d-toggle-web.service` |
-| `x3d-toggle-gtk4` | `x3d-toggle-gtk4`, Zenity helper, and Zenity desktop entry |
-| `x3d-toggle-qt6` | `x3d-toggle-qt6`, KDialog, `x3d-sni`, and KDialog desktop entry |
+| `x3d-toggle-gtk4` | `x3d-toggle-gtk4`, native GTK4/Libadwaita `x3d-toggle-zenity`, and Zenity desktop entry |
+| `x3d-toggle-qt6` | `x3d-toggle-qt6`, KDialog (`x3d-toggle-kdialog`), pure-C `x3d-sni` tray launcher, and KDialog desktop entry |
 | `x3d-toggle-plasmoid` | Optional native KDE Plasma 6 KPackage (`org.x3dtoggle.plasmoid`) and Qt6 QML IPC plugin (`org.x3dtoggle.ipc` / `libx3dtoggle_ipc_plugin.so`) |
 
-No base, dev, web, or plasmoid package owns the main application `.desktop`
-entry. Build roots are overridable; package staging uses explicit per-package
-Make targets (`install-base`, `install-dev`, `install-gtk4`, `install-qt6`,
+Base `x3d-toggle` owns `/usr/share/applications/x3d-toggle.desktop` and the
+hicolor `x3d-toggle-hero.png` icon so `x3d-toggle-gtk4` and `x3d-toggle-qt6`
+remain cleanly co-installable with zero file overlap. Build roots are
+overridable; package staging uses explicit per-package Make targets
+(`install-base`, `install-dev`, `install-gtk4`, `install-qt6`,
 `install-plasmoid`, `install-web`) and never discovers install files with shell
 globs. When `org.x3dtoggle.plasmoid` is active, it holds an atomic `flock` on
 `$XDG_RUNTIME_DIR/x3d-toggle/plasmoid.lock` so standalone Qt6/GTK4 SNI trays
@@ -66,11 +68,12 @@ x3d-toggle
 │       └── ShareTechMono-Regular.ttf
 │
 ├── bin / * .gitignore individual files              # Compiled Binaries
-│   ├── x3d-toggle-runtime                                        Runtime Service (Controller) Binary
-│   ├── x3d-toggle-gui                                    GTK/Qt6 Frontend Binary (optional + conflict check)
+│   ├── x3d-toggle-runtime                                Runtime Service (Controller) Binary
+│   ├── x3d-toggle-gtk4                                   GTK4/Libadwaita Frontend Binary (optional, co-installable)
+│   ├── x3d-toggle-qt6                                    Qt6 Frontend Binary (optional, co-installable)
 │   ├── x3d-toggle-kdialog                                KDialog Frontend Binary (optional)
-│   ├── x3d-sni                                           QtDBus StatusNotifierItem Binary (optional)
-│   ├── x3d-toggle-zenity                                 Zenity Frontend Binary (optional)             
+│   ├── x3d-sni                                           Pure-C StatusNotifierItem Tray Launcher (optional)
+│   ├── x3d-toggle-zenity                                 Native GTK4/Libadwaita Zenity Control Panel (optional)
 │   ├── x3d-toggle-run                                    Runner Binary
 │   ├── x3d-toggle                                        Toggle Binary
 │   └── x3d-toggle-web                                    Go HTTPS Remote UI Binary (optional)

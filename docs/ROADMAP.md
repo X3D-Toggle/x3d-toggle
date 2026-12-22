@@ -38,12 +38,13 @@
 - [x] Clang/LLVM check (`clang-tidy`), `cppcheck`, `shellcheck`
 
 - [x] **Graphical UX**
-  - [x] GTK4 / libadwaita Native Desktop Dashboard (`x3d-toggle-gui`)
-  - [x] Qt6 / Plasma Native Desktop Dashboard (`x3d-toggle-gui` with shared cards, `SweepButton`, 7-mode `telemetry_visual` visualizer, and full GTK4 visual parity)
+  - [x] GTK4 / libadwaita Native Desktop Dashboard (`x3d-toggle-gtk4`, co-installable with Qt6)
+  - [x] Qt6 / Plasma Native Desktop Dashboard (`x3d-toggle-qt6` with shared cards, `SweepButton`, 7-mode `telemetry_visual` visualizer, and full GTK4 visual parity)
+  - [x] Integrated **Y-Cruncher** Benchmark & Stress Page (2×2 telemetry metric tiles, collapsible Raw Output Log, CCD/core pinning, `.cfg` export/import, maximized card expansion)
   - [x] Persistent multi-column **Card Behavior** & title-bar drag-and-drop **Card Repositioning** (including empty-column placement persisted in `card-layout.conf`) across GTK4 and Qt6
-  - [x] KDialog (`x3d-toggle-kdialog` with restored v1.2 animal iconography)
+  - [x] KDialog (`x3d-toggle-kdialog` with restored v1.2 animal iconography & unified `x3d-toggle-hero` icon) and native GTK4/Libadwaita Zenity (`x3d-toggle-zenity`)
   - [x] WebUI (Go `//go:embed` HTTPS remote UI + embedded runtime HTTPS/SSE backend)
-  - [x] KDE6 SNI (`x3d-sni` StatusNotifierItem / System Tray Icon) & Plasma 6 Plasmoid
+  - [x] Native SNI (`x3d-sni` + live XDG **Autostart** sync & Freedesktop `-symbolic` icons) & optional KDE Plasma 6 Plasmoid (`x3d-toggle-plasmoid`)
 
 - [x] **Documentation**
   - [x] Update all documentation

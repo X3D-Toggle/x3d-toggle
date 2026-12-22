@@ -31,14 +31,15 @@
   * **Immediate (`.immediate-widget`):** Applies a changed control immediately and restores the last valid value on failure.
   * **Danger (`.danger-widget`):** High-contrast action with an opaque confirmation dialog.
   * **Capability/Backend gating:** `cards_populate` and the presenter combine the card/item capability masks, `modelSTATE.force_unsupported`, and `backend_ready`. They never invent IPC commands for visible-but-unavailable controls.
-* **Universal Sidebar CallToAction Bar (\*CallToAction\*):** Placed at the bottom of the navigation sidebar beneath a horizontal divider, with each action rendered as a full-width stacked bar (`Apply`, then `Cancel`, then `Default`) using balanced disabled contrast so inactive buttons blend cleanly with all four themes.
+* **Universal Sidebar CallToAction Bar (\*CallToAction\*):** Placed at the bottom of the navigation sidebar beneath a horizontal divider, with each action rendered as a full-width stacked bar (`Apply`, then `Cancel`, then `Default`) using balanced disabled contrast so inactive buttons blend cleanly with all four themes. Automatically hidden on the **Y-Cruncher** page (which owns its own dedicated `Start Run` / `Cancel / Abort` controls).
   * **Apply:** Commits all dirty staged widgets on the active page to the system (closes standalone System Profile view on success).
   * **Cancel:** Discards staged edits on the active page and restores active runtime values (keeps standalone views open).
   * **Default:** Loads stock/default values into all staged widgets on the active page without committing to sysfs/runtime.
   * **Close *(Standalone View Add-on)*:** Runs Cancel semantics and closes the standalone view (shown only on standalone Dashboard subviews).
+* **Content Width & Button Proportions:** Non-Y-Cruncher pages cap maximum content width at `1360 px` to prevent ultrawide 21:9/32:9 stretching, and standalone action buttons (`LACT`, `CoreCtrl`, `Precision Boost`, `Management`, `Emergency Override`) use scoped widths rather than stretching edge-to-edge.
 * **Sidebar Structure & Dividers:**
-  * `Dashboard` -> `CPU` -> `GPU` -> *[Divider]* -> `Service Settings` -> *(nested sub-items: `Advanced Configuration`, `Thread Settings`, `Developer Options`)* -> *[Divider]* -> `Profile Manager` -> `Extras` -> *[Divider]* -> Universal `*CallToAction*` (`Apply` / `Cancel` / `Default`).
-* **Popout Telemetry Visualizers:** Clicking directly on any live telemetry dashboard card (**CPU Dashboard**, **GPU Dashboard**, or Dashboard **Power & Current Limits Status**) launches a detached live visualizer window (backed by shared `src/frontend/common/telemetry_visual.{c,h}` in both GTK4 and Qt6) supporting 7 switchable modes: **Text**, **Graph**, **Pie**, **Chart**, **Breakdown**, **Polygon**, and **Concentric Ring**.
+  * `Dashboard` -> `CPU` -> `GPU` -> *[Divider]* -> `Service Settings` -> *(nested sub-items: `Advanced Config`, `Thread Settings`, `Developer Options`)* -> *[Divider]* -> `Profile Manager` -> `Y-Cruncher` -> `Extras` -> *[Divider]* -> Universal `*CallToAction*` (`Apply` / `Cancel` / `Default`).
+* **Popout Telemetry Visualizers:** Clicking directly on any live telemetry dashboard card (**CPU Dashboard**, **GPU Dashboard**, or Dashboard **Power & Current Limits Status**) or its bordered **`Live CPU Stats`** / **`Live GPU Stats`** header pill button launches a detached live visualizer window (backed by shared `src/frontend/common/telemetry_visual.{c,h}` in both GTK4 and Qt6) supporting 7 switchable modes: **Text**, **Graph**, **Pie**, **Chart**, **Breakdown**, **Polygon**, and **Concentric Ring**.
 * **Control Primitives:**
   * **\-Toggle:** Touchscreen-friendly button enveloping the label; flips between passive and active theme colors. Staged inside Staged Widgets; immediate inside Immediate Widgets.
   * **\-LiveToggle:** Immediate-widget toggle behavior—applies on press, no Apply required.
@@ -110,7 +111,7 @@
   * Global Wrapper (`--global`) \-Toggle
   * Bypass GPU IRQs (`--no-irq`) \-Toggle
 * **Process Profile** *(Nested section — live bounded process rules)*
-* **Games Profile** *(Nested section)*
+* **Games Profile** *(Nested section — displays clean `Built-in: <N>  •  Custom: <M>` trigger counts)*
 * **Management** \-PopUp *(live profile/process-rule operations)*
   * Backup
   * Save Configuration to Named Profile
@@ -118,7 +119,7 @@
   * Delete
   * Overwrite
 
-## **6\. Advanced Configuration *(Gated behind Advanced Options — nested under Service Settings)***
+## **6\. Advanced Config *(Gated behind Advanced Options — nested under Service Settings)***
 
 * **AOD Controls (AMD-WMI-AOD)** *(Staged Widget — nested at the very top of Advanced Configuration; capability-gated behind `CAP_AOD` / `Force Show Unsupported Options`; enforces dynamic runtime `*_min`/`*_max` firmware guardrails on probe/profile-load/apply, fails closed per knob if a `*_min` or `*_max` file is absent, treats `ppt`/`tdc`/`edc` as write-only without read-back, and opens a modal notice window stating **"Please Restart to Apply Firmware Settings"** upon Apply)*
   * PPT \-Slider *(slider + synced input field, `W`)*
@@ -163,7 +164,7 @@
   * **Optional External SCX Manager Launcher** *(GUI-only popout button pinned at the bottom of the card; probes `$PATH` for `scx-manager` → `⧉ SCX Manager`, falling back to `cachyos-kernel-manager` → `⧉ Kernel & SCX Manager`; visible only when `sched_ext` is supported and a binary resolves, or disabled with tooltip `No external SCX manager found in PATH` under `Expose Unsupported Options`; spawns detached inside the user session)*
 * **Developer Mode** \-LiveToggle *(exposes Developer Options)*
 
-## **7\. Thread Settings *(Gated behind Advanced Options — nested under Service Settings between Advanced Configuration and Developer Options)***
+## **7\. Thread Settings *(Gated behind Advanced Options — nested under Service Settings between Advanced Config and Developer Options)***
 
 * **Live IRQ / CCD Verification Readout Banner** *(Current Widget — 3-column × 3-row readout showing `IRQ Affinity`, live CCD/core bindings for `GPU`, `NVMe`, `USB`, `NIC`, `Audio`, inline AMD `GPU Steering` verdict, and live `irqbalance` status)*
 * **IRQ Vectors Widget** *(Staged Widget — nested section; all vector options default to disabled and are reset to disabled when `Advanced Options` is disabled; displays an inline amber warning badge at the top of the card whenever `irqbalance.service` is active)*
@@ -205,7 +206,16 @@
   * Force Show Unsupported Options (Disables Discovery Logic) \-Toggle
   * \*CallToAction\*
 
-## **9\. Extras**
+## **9\. Y-Cruncher *(Dedicated Runner Page — hides sidebar global CallToAction)***
+
+* **Mode & Global Execution Controls** *(Left column; expands vertically when maximized)*
+  * Operation Mode, Skip Startup Warnings, Process Priority, Memory Limit, tucked/dimmed Thread Count (`Auto` + spinbox), CPU Affinity / CCD Pinning, `Start Run` / `Cancel / Abort`, `Export .cfg Profile` / `Load .cfg Profile`, and `Open Log Directory`
+* **Benchmark / Stress Parameters & Telemetry Output** *(Right column; expands vertically when maximized)*
+  * Dynamic operation parameters (e.g., Digit Size, Computation Mode, Output Digits, Validation File)
+  * **Telemetry & Live Output:** Status badge, progress bar, compact 2×2 metric tiles (`COMPUTE`, `WALL`, `EFFICIENCY`, `PEAK RAM`), validation/hardware summary line, and collapsible **Raw Output Log** disclosure pane
+* **Y-Cruncher Engine Footer** *(Pinned full-width bottom footer showing binary path, version, build, and dispatched ISA)*
+
+## **10\. Extras**
 
 * **Interface Theme** *(Staged Widget — nested section)*
   * Main Theme \-Dropdown, Color \-Dropdown, Font \-Dropdown, Size (ptx) \-Number, Widget Update Interval (ms) \-Number *(250–5000 ms live telemetry cadence)*

@@ -243,7 +243,7 @@ Simple GUI: Launch the configured lightweight dialog control panel (`x3d-toggle-
 Simple GUI: Launch the interactive KDE KDialog Control Panel (`x3d-toggle-kdialog`, when installed with `x3d-toggle-qt6`).
 
 ### zenity
-Simple GUI: Launch the interactive GTK Zenity Control Panel (`x3d-toggle-zenity`, when installed with `x3d-toggle-gtk4`). Also supports bounded companion helper mode when invoked with `<terminal|text|message>` arguments.
+Simple GUI: Launch the native GTK4/Libadwaita Zenity Control Panel (`x3d-toggle-zenity`, installed with `x3d-toggle-gtk4`) using unified `hero.png` iconography and direct `X3D/2` runtime IPC. Also supports bounded companion helper mode when invoked with `<terminal|text|message>` arguments.
 
 ### stress-cpu [-i <seconds>]
 Compute Load: Generate a mock multi-core compute load for testing threshold triggers and CCD switching (optional `-i <seconds>` duration).
@@ -319,20 +319,26 @@ Per-user GUI card column layout and drag-and-drop **Card Repositioning** persist
 ### $XDG_CONFIG_HOME/x3d-toggle/sni.conf
 Per-user StatusNotifierItem popover theme preference (`[sni]` `theme_mode = "system"` or `"user"`), synchronized with `DESKTOP_SET SNI_THEME_MODE`.
 
+### $XDG_CONFIG_HOME/autostart/x3d-toggle-sni.desktop
+Per-user XDG autostart desktop entry toggled and synchronized by the SNI **Autostart** control across Qt6, GTK4, and Plasma 6 Plasmoid.
+
 ### $XDG_RUNTIME_DIR/x3d-toggle/plasmoid.lock
 Atomic `flock(2)` collision guard held by the optional KDE Plasma 6 Plasmoid (`org.x3dtoggle.plasmoid`) so standalone Qt6/GTK4 SNI trays suppress duplicate icons without D-Bus.
 
-### /etc/x3d-settings.conf
+### $XDG_STATE_HOME/x3d-toggle/{logs,audits,coredumps}
+Per-user diagnostic logs, shell traces, linter audits, and coredump reports written by unprivileged CLI/tool invocations so `/var/log/x3d-toggle/` remains cleanly owned by `x3d-toggle:x3d-toggle`.
+
+### /etc/x3d-toggle.d/settings.conf
 Main system-wide default configuration file for runtime heuristics.
 
 ### /etc/x3d-toggle.d/
-User configuration directory containing persistent overrides.
+System configuration directory containing persistent overrides (`settings.conf`, `games.conf`, `irq.conf`, `networking.conf`, `advanced.conf`, `runtime.conf`, `profiles/`, and `cards.d/`).
 
-### /etc/x3d-toggle.d/x3d-mygames.list
-User-defined game list for runtime detection. Safe to edit; will not be overwritten by package updates.
+### /etc/x3d-toggle.d/games.conf
+Built-in and user-defined game trigger lists for runtime detection (`[GAMES_SYS]` / `[GAMES_USR]`, preserved across package updates).
 
-### /usr/share/x3d-toggle/x3d-games.list
-System-wide default game list shipped with the package.
+### /var/log/x3d-toggle/{logs,audits,coredumps}
+System runtime logs, root-invoked audits, and coredumps owned by `x3d-toggle:x3d-toggle` (`2775` directories, `0664` files).
 
 ### /usr/share/doc/x3d-toggle/CUSTOM_CARDS.md
 Authoritative custom-card INI and security reference.
