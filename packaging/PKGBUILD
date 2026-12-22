@@ -40,7 +40,7 @@ makedepends=(
 options=('!strip' '!lto')
 
 source=("${pkgbase}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
-sha256sums=('0e58677e5447101de305ebff48e8b9893dc6d96c23ce95d33cbe2b82a46a6359')
+sha256sums=('3682f863a18cbdd6b021b35f12364c52979b5ed186dd5f407ea943eabd83656f')
 
 build() {
     cd "${srcdir}/${pkgbase}-${pkgver}"
