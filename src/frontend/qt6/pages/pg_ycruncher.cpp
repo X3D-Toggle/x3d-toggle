@@ -28,10 +28,12 @@
 #include <QResizeEvent>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QShowEvent>
 #include <QSizePolicy>
 #include <QSocketNotifier>
 #include <QSpinBox>
 #include <QStyle>
+#include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
 
@@ -51,25 +53,34 @@ bool isVisibilityTrigger(ycFIELD_ID id)
            id == YC_FIELD_CUSTOM_CONST || id == YC_FIELD_CUSTOM_STORAGE;
 }
 
-QString formatKvHtml(const char *const *keys, const char values[][128],
-                     size_t count, size_t indentSpaces, size_t keyColumnWidth)
+void splitMetricDisplay(const char *raw, QString &primary, QString &detail)
 {
-    QString html = QStringLiteral("<pre style=\"margin:0;\">");
-    const QString indent(static_cast<qsizetype>(indentSpaces), QLatin1Char(' '));
-    for (size_t i = 0; i < count; ++i) {
-        const QString key = QString::fromUtf8(keys[i] ? keys[i] : "");
-        const QString val = QString::fromUtf8(values[i]);
-        const size_t keyLen = static_cast<size_t>(key.size()) + 1;
-        const size_t padLen =
-            keyColumnWidth > keyLen ? keyColumnWidth - keyLen : 1;
-        const QString pad(static_cast<qsizetype>(padLen), QLatin1Char(' '));
-        html += indent + QStringLiteral("<b>") + key.toHtmlEscaped() +
-                QStringLiteral(":</b>") + pad + val.toHtmlEscaped();
-        if (i + 1 < count)
-            html += QLatin1Char('\n');
+    primary = QStringLiteral("--");
+    detail.clear();
+    if (!raw || !raw[0])
+        return;
+    const QString text = QString::fromUtf8(raw).trimmed();
+    if (text.isEmpty() || text == QStringLiteral("--"))
+        return;
+
+    const qsizetype parenPos = text.indexOf(QLatin1Char('('));
+    if (parenPos > 0) {
+        primary = text.left(parenPos).trimmed();
+        QString inner = text.mid(parenPos + 1).trimmed();
+        if (inner.endsWith(QLatin1Char(')')))
+            inner.chop(1);
+        detail = inner.trimmed();
+        return;
     }
-    html += QStringLiteral("</pre>");
-    return html;
+
+    const qsizetype plusPos = text.indexOf(QLatin1Char('+'));
+    if (plusPos > 0) {
+        primary = text.left(plusPos).trimmed();
+        detail = text.mid(plusPos).simplified();
+        return;
+    }
+
+    primary = text;
 }
 
 } // namespace
@@ -92,6 +103,8 @@ YcruncherPage::YcruncherPage(QWidget *parent)
 
 YcruncherPage::~YcruncherPage()
 {
+    if (m_watchedWindow)
+        m_watchedWindow->removeEventFilter(this);
     rebindWatches(-1, -1);
     yc_facade_shutdown(&m_facade);
 }
@@ -108,7 +121,7 @@ void YcruncherPage::reloadState()
 
 void YcruncherPage::refreshLayout()
 {
-    relayoutCards(true);
+    syncWindowMaximizedState(true);
 }
 
 void YcruncherPage::syncTopologyMasks(const QString &cacheMask,
@@ -318,21 +331,23 @@ QWidget *YcruncherPage::buildRowWidget(const ycROW_DESC &r, QWidget *parent)
         auto *box = new QWidget(parent);
         auto *hl = new QHBoxLayout(box);
         hl->setContentsMargins(0, 0, 0, 0);
-        hl->setSpacing(8);
+        hl->setSpacing(10);
         auto *chk =
             new QCheckBox(QString::fromUtf8(r.label_a ? r.label_a : ""), box);
         auto *sp = new QSpinBox(box);
         sp->setRange(r.min_val, maxVal);
         sp->setSingleStep(stepVal);
         sp->setValue(maxVal);
+        sp->setFixedWidth(96);
         registerField(r.field_a, chk, FieldKind::Checkbox);
         registerField(r.field_b, sp, FieldKind::Number);
         if (isVisibilityTrigger(r.field_a)) {
             connect(chk, &QCheckBox::toggled, this,
                     &YcruncherPage::onControlChanged);
         }
-        hl->addWidget(chk, 1);
-        hl->addWidget(sp);
+        hl->addWidget(chk, 0);
+        hl->addWidget(sp, 0);
+        hl->addStretch(1);
         return makeFormRow(r.title, r.subtitle, box, true, parent);
     }
     case YC_ROW_DROPDOWN_ENTRY: {
@@ -484,6 +499,7 @@ QGroupBox *YcruncherPage::buildCard(const ycCARD_DESC &cd, QWidget *parent)
     lay->setSpacing(6);
 
     if (cd.id == YC_CARD_TELEMETRY) {
+        m_telemetryLayout = lay;
         m_statusBadge = new QLabel(QStringLiteral("IDLE"), card);
         m_statusBadge->setProperty("statusBadge", true);
         m_statusBadge->setProperty("statusKind", QStringLiteral("idle"));
@@ -498,37 +514,84 @@ QGroupBox *YcruncherPage::buildCard(const ycCARD_DESC &cd, QWidget *parent)
         m_progressMeta->setProperty("muted", true);
         m_progressMeta->setWordWrap(true);
 
+        auto *tilesWrap = new QWidget(card);
+        tilesWrap->setObjectName(QStringLiteral("ycMetricTiles"));
+        auto *tilesGrid = new QGridLayout(tilesWrap);
+        tilesGrid->setContentsMargins(0, 4, 0, 2);
+        tilesGrid->setHorizontalSpacing(8);
+        tilesGrid->setVerticalSpacing(8);
+        static const char *const kTileTitles[4] = {
+            "COMPUTE", "WALL", "EFFICIENCY", "PEAK RAM"};
+        for (int i = 0; i < 4; ++i) {
+            auto *tile = new QFrame(tilesWrap);
+            tile->setProperty("metricTile", true);
+            tile->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+            auto *tl = new QVBoxLayout(tile);
+            tl->setContentsMargins(10, 8, 10, 8);
+            tl->setSpacing(2);
+            auto *lbl = new QLabel(QString::fromLatin1(kTileTitles[i]), tile);
+            lbl->setProperty("metricLabel", true);
+            auto *val = new QLabel(QStringLiteral("--"), tile);
+            val->setProperty("metricValue", true);
+            val->setTextInteractionFlags(Qt::TextSelectableByMouse);
+            auto *det = new QLabel(tile);
+            det->setProperty("metricDetail", true);
+            det->setTextInteractionFlags(Qt::TextSelectableByMouse);
+            det->setVisible(false);
+            tl->addWidget(lbl);
+            tl->addWidget(val);
+            tl->addWidget(det);
+            tilesGrid->addWidget(tile, i / 2, i % 2);
+            m_metricTiles[static_cast<size_t>(i)] = {tile, val, det};
+        }
+        tilesGrid->setColumnStretch(0, 1);
+        tilesGrid->setColumnStretch(1, 1);
+
+        m_summaryMeta = new QLabel(card);
+        m_summaryMeta->setProperty("muted", true);
+        m_summaryMeta->setWordWrap(true);
+        m_summaryMeta->setTextInteractionFlags(Qt::TextSelectableByMouse);
+
+        m_logToggle = new QToolButton(card);
+        m_logToggle->setObjectName(QStringLiteral("ycRawLogToggle"));
+        m_logToggle->setProperty("disclosureButton", true);
+        m_logToggle->setCheckable(true);
+        m_logToggle->setChecked(false);
+        m_logToggle->setArrowType(Qt::RightArrow);
+        m_logToggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        m_logToggle->setText(QStringLiteral("Raw Output Log"));
+        m_logToggle->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+
         m_logView = new QPlainTextEdit(card);
+        m_logView->setObjectName(QStringLiteral("ycRawLogView"));
         m_logView->setReadOnly(true);
         m_logView->setProperty("monospace", true);
-        m_logView->setMinimumHeight(220);
+        m_logView->setMinimumHeight(200);
+        m_logView->setVisible(false);
 
-        auto *kvGrid = new QGridLayout();
-        kvGrid->setContentsMargins(0, 6, 0, 2);
-        kvGrid->setHorizontalSpacing(24);
-        kvGrid->setVerticalSpacing(4);
+        m_telemetryTailSpacer = new QWidget(card);
+        m_telemetryTailSpacer->setSizePolicy(QSizePolicy::Ignored,
+                                             QSizePolicy::Expanding);
 
-        m_resultsLabel = new QLabel(card);
-        m_resultsLabel->setProperty("summaryValue", true);
-        m_resultsLabel->setTextFormat(Qt::RichText);
-        m_resultsLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        m_resultsLabel->setAlignment(Qt::AlignTop | Qt::AlignLeft);
-
-        m_hwInfoLabel = new QLabel(card);
-        m_hwInfoLabel->setProperty("summaryValue", true);
-        m_hwInfoLabel->setTextFormat(Qt::RichText);
-        m_hwInfoLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        m_hwInfoLabel->setAlignment(Qt::AlignTop | Qt::AlignLeft);
-
-        kvGrid->addWidget(m_resultsLabel, 0, 0);
-        kvGrid->addWidget(m_hwInfoLabel, 1, 0);
-        kvGrid->setColumnStretch(0, 1);
+        connect(m_logToggle, &QToolButton::toggled, this, [this](bool open) {
+            m_logToggle->setArrowType(open ? Qt::DownArrow : Qt::RightArrow);
+            m_logView->setVisible(open);
+            m_telemetryTailSpacer->setVisible(!open);
+            if (m_telemetryLayout) {
+                m_telemetryLayout->setStretchFactor(m_logView, open ? 1 : 0);
+                m_telemetryLayout->setStretchFactor(m_telemetryTailSpacer,
+                                                    open ? 0 : 1);
+            }
+        });
 
         lay->addWidget(m_statusBadge);
         lay->addWidget(m_progressBar);
         lay->addWidget(m_progressMeta);
-        lay->addWidget(m_logView, 1);
-        lay->addLayout(kvGrid);
+        lay->addWidget(tilesWrap);
+        lay->addWidget(m_summaryMeta);
+        lay->addWidget(m_logToggle);
+        lay->addWidget(m_logView, 0);
+        lay->addWidget(m_telemetryTailSpacer, 1);
         return card;
     }
 
@@ -548,6 +611,7 @@ QGroupBox *YcruncherPage::buildCard(const ycCARD_DESC &cd, QWidget *parent)
         if (QWidget *row = buildRowWidget(cd.rows[i], card))
             lay->addWidget(row);
     }
+    lay->addStretch(1);
 
     if (cd.action_count > 0) {
         auto *bar = new QFrame(card);
@@ -718,11 +782,40 @@ void YcruncherPage::materializeColumns(int effCols)
     m_hasCustomLayout = true;
 }
 
+void YcruncherPage::attachWindowWatcher()
+{
+    QWidget *win = window();
+    if (win == this)
+        win = nullptr;
+    if (m_watchedWindow == win)
+        return;
+    if (m_watchedWindow)
+        m_watchedWindow->removeEventFilter(this);
+    m_watchedWindow = win;
+    if (m_watchedWindow)
+        m_watchedWindow->installEventFilter(this);
+}
+
+void YcruncherPage::syncWindowMaximizedState(bool forceRelayout)
+{
+    attachWindowWatcher();
+    const bool maximized =
+        m_watchedWindow &&
+        (m_watchedWindow->isMaximized() || m_watchedWindow->isFullScreen());
+    if (maximized != m_windowMaximized || forceRelayout) {
+        m_windowMaximized = maximized;
+        relayoutCards(true);
+    }
+}
+
 void YcruncherPage::setDropZonesDragActive(bool active)
 {
+    m_dragActive = active;
     for (QFrame *zone : m_dropZones) {
         if (!zone)
             continue;
+        if (m_windowMaximized)
+            zone->setFixedHeight(active ? 32 : 0);
         zone->setProperty("dragActive", active);
         if (!active)
             zone->setProperty("dropTarget", false);
@@ -829,7 +922,9 @@ void YcruncherPage::relayoutCards(bool force)
     for (int c = 0; c < effCols; ++c) {
         auto *colHost = new QWidget(m_content);
         colHost->setProperty("colHost", true);
-        colHost->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        colHost->setSizePolicy(
+            QSizePolicy::Ignored,
+            m_windowMaximized ? QSizePolicy::Expanding : QSizePolicy::Preferred);
         auto *colBox = new QVBoxLayout(colHost);
         colBox->setContentsMargins(0, 0, 0, 0);
         colBox->setSpacing(spacing);
@@ -838,6 +933,7 @@ void YcruncherPage::relayoutCards(bool force)
         cols.push_back(colBox);
     }
 
+    QVector<QVector<QWidget *>> colWidgets(effCols);
     int visIdx = 0;
     for (const LayoutEntry &entry : m_layoutCards) {
         if (!entry.widget || entry.widget->isHidden())
@@ -849,8 +945,29 @@ void YcruncherPage::relayoutCards(bool force)
             col = visIdx % effCols;
             ++visIdx;
         }
-        cols.at(col)->addWidget(entry.widget, 0, Qt::AlignTop);
-        entry.widget->show();
+        colWidgets[col].push_back(entry.widget);
+    }
+
+    QWidget *telemetryCard = m_cards[YC_CARD_TELEMETRY];
+    for (int c = 0; c < effCols; ++c) {
+        const auto &cardsInCol = colWidgets.at(c);
+        QWidget *expandTarget = nullptr;
+        if (m_windowMaximized && !cardsInCol.isEmpty()) {
+            if (telemetryCard && cardsInCol.contains(telemetryCard))
+                expandTarget = telemetryCard;
+            else
+                expandTarget = cardsInCol.last();
+        }
+        for (QWidget *w : cardsInCol) {
+            if (w == expandTarget) {
+                w->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+                cols.at(c)->addWidget(w, 1);
+            } else {
+                w->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Maximum);
+                cols.at(c)->addWidget(w, 0, Qt::AlignTop);
+            }
+            w->show();
+        }
     }
 
     for (int c = 0; c < effCols; ++c) {
@@ -858,10 +975,17 @@ void YcruncherPage::relayoutCards(bool force)
         zone->setObjectName(QStringLiteral("cardDropZone"));
         zone->setProperty("dropColumn", c);
         zone->setAcceptDrops(m_repositionEnabled);
-        zone->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+        if (m_windowMaximized) {
+            zone->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+            zone->setFixedHeight(m_dragActive ? 32 : 0);
+        } else {
+            zone->setMinimumHeight(0);
+            zone->setMaximumHeight(QWIDGETSIZE_MAX);
+            zone->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+        }
         zone->installEventFilter(this);
         m_dropZones.push_back(zone);
-        cols.at(c)->addWidget(zone, 1);
+        cols.at(c)->addWidget(zone, m_windowMaximized ? 0 : 1);
         zone->show();
     }
     m_gridLayout->setRowStretch(0, 1);
@@ -875,11 +999,32 @@ void YcruncherPage::relayoutCards(bool force)
 void YcruncherPage::resizeEvent(QResizeEvent *event)
 {
     QWidget::resizeEvent(event);
+    syncWindowMaximizedState(false);
     relayoutCards(false);
+}
+
+void YcruncherPage::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+    syncWindowMaximizedState(false);
+}
+
+void YcruncherPage::changeEvent(QEvent *event)
+{
+    QWidget::changeEvent(event);
+    if (event && (event->type() == QEvent::ParentChange ||
+                  event->type() == QEvent::WindowStateChange)) {
+        syncWindowMaximizedState(false);
+    }
 }
 
 bool YcruncherPage::eventFilter(QObject *watched, QEvent *event)
 {
+    if (watched == m_watchedWindow && event &&
+        event->type() == QEvent::WindowStateChange) {
+        syncWindowMaximizedState(false);
+        return false;
+    }
     if (event->type() == QEvent::MouseButtonRelease) {
         auto *mouse = static_cast<QMouseEvent *>(event);
         if (mouse->button() == Qt::LeftButton && m_dragSource) {
@@ -1195,13 +1340,30 @@ void YcruncherPage::renderTelemetry(const ycTELEMETRY_VIEW &v)
     if (m_progressMeta)
         m_progressMeta->setText(QString::fromUtf8(v.meta_text));
 
-    if (m_resultsLabel) {
-        m_resultsLabel->setText(formatKvHtml(v.result_keys, v.result_values,
-                                             YC_RESULT_ROW_COUNT, 2, 26));
+    static constexpr int kMetricIndices[4] = {0, 1, 3, 4};
+    for (size_t i = 0; i < m_metricTiles.size(); ++i) {
+        const auto &tile = m_metricTiles[i];
+        QString primary;
+        QString detail;
+        splitMetricDisplay(v.result_values[kMetricIndices[i]], primary, detail);
+        if (tile.value)
+            tile.value->setText(primary);
+        if (tile.detail) {
+            tile.detail->setText(detail);
+            tile.detail->setVisible(!detail.isEmpty());
+        }
     }
-    if (m_hwInfoLabel) {
-        m_hwInfoLabel->setText(
-            formatKvHtml(v.hw_keys, v.hw_values, YC_HW_ROW_COUNT, 2, 18));
+
+    if (m_summaryMeta) {
+        const QString checksum = QString::fromUtf8(v.result_values[5]).trimmed();
+        const QString hw = QString::fromUtf8(v.hw_inline_summary).trimmed();
+        QStringList lines;
+        if (!checksum.isEmpty() && checksum != QStringLiteral("--"))
+            lines.push_back(QStringLiteral("Validation: %1").arg(checksum));
+        if (!hw.isEmpty())
+            lines.push_back(hw);
+        m_summaryMeta->setText(lines.join(QLatin1Char('\n')));
+        m_summaryMeta->setVisible(!lines.isEmpty());
     }
 }
 

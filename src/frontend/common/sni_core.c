@@ -181,6 +181,8 @@ void sni_state_update(sniSTATE *state, const modelSTATE *model,
     }
   }
 
+  state->autostart_enabled = sni_autostart_is_enabled(NULL);
+
   if (!model || !model->connected) {
     state->connected = 0;
     state->stale = state->has_last_known ? 1 : 0;
@@ -402,7 +404,9 @@ const char *sni_lifecycle_command(sniLIFECYCLE_ACTION action, int enabled) {
   case SNI_LIFECYCLE_SLEEP:
     return "SET_RUNTIME manual";
   case SNI_LIFECYCLE_AUTOSTART:
-    return "SET_RUNTIME auto";
+    /* Handled locally via sni_autostart_set_enabled() (XDG autostart entry),
+       never through daemon IPC. */
+    return NULL;
   case SNI_LIFECYCLE_SYSTEMD_UNIT:
     return enabled ? "UNIT_BOOT_ENABLE 1" : "UNIT_BOOT_ENABLE 0";
   }
@@ -1079,6 +1083,173 @@ int sni_config_save_theme_mode(const char *path_override, sniTHEME_MODE mode) {
   int blen =
       printf_sn(body, sizeof(body), "[sni]\ntheme_mode = \"%s\"\n", mode_str);
   if (blen <= 0 || (size_t)blen >= sizeof(body))
+    return ERR_LONG;
+
+  int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+  if (fd < 0)
+    return ERR_IO;
+  ssize_t written = write(fd, body, (size_t)blen);
+  if (written != blen || close(fd) != 0 || chmod(tmp, 0600) != 0 ||
+      rename(tmp, path) != 0) {
+    (void)unlink(tmp);
+    return ERR_IO;
+  }
+  return ERR_SUCCESS;
+}
+
+int sni_autostart_path(char *out, size_t out_sz) {
+  if (!out || out_sz == 0)
+    return ERR_INVALID_ARGS;
+  char cfg_dir[384];
+  if (!sni_resolve_config_dir(cfg_dir, sizeof(cfg_dir)))
+    return ERR_MISSING;
+  int n =
+      printf_sn(out, out_sz, "%s/autostart/x3d-toggle-sni.desktop", cfg_dir);
+  return (n > 0 && (size_t)n < out_sz) ? ERR_SUCCESS : ERR_LONG;
+}
+
+typedef struct {
+  int in_entry;
+  int hidden;
+  int gnome_disabled;
+} sniAUTOSTART_PARSE_CTX;
+
+static void parse_autostart_line(const char *line, void *opaque) {
+  sniAUTOSTART_PARSE_CTX *ctx = (sniAUTOSTART_PARSE_CTX *)opaque;
+  while (*line == ' ' || *line == '\t')
+    line++;
+  if (!line[0] || line[0] == '#' || line[0] == ';')
+    return;
+  if (line[0] == '[') {
+    ctx->in_entry = (strcmp(line, "[Desktop Entry]") == 0);
+    return;
+  }
+  if (!ctx->in_entry)
+    return;
+
+  const char *eq = strchr(line, '=');
+  if (!eq || eq == line)
+    return;
+  const char *kend = eq;
+  while (kend > line && (kend[-1] == ' ' || kend[-1] == '\t'))
+    kend--;
+  size_t klen = (size_t)(kend - line);
+
+  const char *val = eq + 1;
+  while (*val == ' ' || *val == '\t')
+    val++;
+  size_t vlen = strlen(val);
+  while (vlen > 0 && (val[vlen - 1] == ' ' || val[vlen - 1] == '\t'))
+    vlen--;
+
+  if (klen == 6 && strncmp(line, "Hidden", 6) == 0) {
+    if ((vlen == 4 && strncasecmp(val, "true", 4) == 0) ||
+        (vlen == 1 && val[0] == '1'))
+      ctx->hidden = 1;
+    else if ((vlen == 5 && strncasecmp(val, "false", 5) == 0) ||
+             (vlen == 1 && val[0] == '0'))
+      ctx->hidden = 0;
+  } else if (klen == 25 &&
+             strncmp(line, "X-GNOME-Autostart-enabled", 25) == 0) {
+    if ((vlen == 5 && strncasecmp(val, "false", 5) == 0) ||
+        (vlen == 1 && val[0] == '0'))
+      ctx->gnome_disabled = 1;
+    else if ((vlen == 4 && strncasecmp(val, "true", 4) == 0) ||
+             (vlen == 1 && val[0] == '1'))
+      ctx->gnome_disabled = 0;
+  }
+}
+
+int sni_autostart_is_enabled(const char *path_override) {
+  char path[512];
+  if (path_override && path_override[0]) {
+    sni_copy_str(path, sizeof(path), path_override);
+  } else if (sni_autostart_path(path, sizeof(path)) != ERR_SUCCESS) {
+    return 0;
+  }
+
+  struct stat st;
+  if (lstat(path, &st) != 0 || !S_ISREG(st.st_mode))
+    return 0;
+
+  sniAUTOSTART_PARSE_CTX ctx;
+  ctx.in_entry = 0;
+  ctx.hidden = 0;
+  ctx.gnome_disabled = 0;
+  if (!sni_stream_lines(path, parse_autostart_line, &ctx))
+    return 0;
+  return (!ctx.hidden && !ctx.gnome_disabled) ? 1 : 0;
+}
+
+static const char *sni_autostart_resolve_exec(const char *preferred_backend) {
+  if (preferred_backend && strcmp(preferred_backend, "gtk4") == 0) {
+    if (access("/usr/bin/x3d-toggle-gtk4", X_OK) == 0)
+      return "/usr/bin/x3d-toggle-gtk4 --tray";
+    if (access("/usr/bin/x3d-toggle-qt6", X_OK) == 0)
+      return "/usr/bin/x3d-toggle-qt6 --tray";
+    return "/usr/bin/x3d-toggle-gtk4 --tray";
+  }
+  if (access("/usr/bin/x3d-toggle-qt6", X_OK) == 0)
+    return "/usr/bin/x3d-toggle-qt6 --tray";
+  if (access("/usr/bin/x3d-toggle-gtk4", X_OK) == 0)
+    return "/usr/bin/x3d-toggle-gtk4 --tray";
+  return "/usr/bin/x3d-toggle-qt6 --tray";
+}
+
+int sni_autostart_set_enabled(const char *path_override, int enabled,
+                              const char *preferred_backend) {
+  char path[512];
+  if (path_override && path_override[0]) {
+    sni_copy_str(path, sizeof(path), path_override);
+  } else {
+    int rc = sni_autostart_path(path, sizeof(path));
+    if (rc != ERR_SUCCESS)
+      return rc;
+  }
+
+  struct stat st;
+  if (!enabled) {
+    if (lstat(path, &st) != 0)
+      return errno == ENOENT ? ERR_SUCCESS : ERR_IO;
+    if (S_ISLNK(st.st_mode) || S_ISDIR(st.st_mode))
+      return ERR_IO;
+    return (unlink(path) == 0 || errno == ENOENT) ? ERR_SUCCESS : ERR_IO;
+  }
+
+  sni_ensure_parent_dirs(path);
+  char dir[512];
+  sni_copy_str(dir, sizeof(dir), path);
+  char *slash = strrchr(dir, '/');
+  if (slash && slash > dir) {
+    *slash = '\0';
+    struct stat pst;
+    if (stat(dir, &pst) != 0 || !S_ISDIR(pst.st_mode))
+      return ERR_IO;
+  }
+
+  if (lstat(path, &st) == 0 && (S_ISLNK(st.st_mode) || S_ISDIR(st.st_mode)))
+    return ERR_IO;
+
+  const char *exec_cmd = sni_autostart_resolve_exec(preferred_backend);
+  char body[512];
+  int blen = printf_sn(body, sizeof(body),
+                       "[Desktop Entry]\n"
+                       "Type=Application\n"
+                       "Name=X3D Toggle System Tray\n"
+                       "Comment=AMD 3D V-Cache Optimizer Status Notifier\n"
+                       "Exec=%s\n"
+                       "Icon=x3d-toggle-symbolic\n"
+                       "Terminal=false\n"
+                       "NoDisplay=true\n"
+                       "Hidden=false\n"
+                       "X-GNOME-Autostart-enabled=true\n",
+                       exec_cmd);
+  if (blen <= 0 || (size_t)blen >= sizeof(body))
+    return ERR_LONG;
+
+  char tmp[576];
+  int tlen = printf_sn(tmp, sizeof(tmp), "%s.tmp.%d", path, (int)getpid());
+  if (tlen <= 0 || (size_t)tlen >= sizeof(tmp))
     return ERR_LONG;
 
   int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);

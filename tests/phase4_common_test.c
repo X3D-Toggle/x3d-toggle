@@ -960,6 +960,87 @@ static void test_sni_core(void) {
     assert(ev_state.changed_icon == 0);
     assert(ev_state.changed_tooltip == 0);
   }
+
+  /* Pure-libc XDG desktop login autostart helper */
+  {
+    assert(sni_lifecycle_command(SNI_LIFECYCLE_AUTOSTART, 1) == NULL);
+    assert(sni_lifecycle_command(SNI_LIFECYCLE_AUTOSTART, 0) == NULL);
+
+    const char *orig_cfg = getenv("XDG_CONFIG_HOME");
+    char saved_cfg[512] = {0};
+    int had_cfg = orig_cfg != NULL;
+    if (had_cfg)
+      snprintf(saved_cfg, sizeof(saved_cfg), "%s", orig_cfg);
+
+    char auto_cfg[] = "/tmp/phase4-autostart-XXXXXX";
+    assert(mkdtemp(auto_cfg) != NULL);
+    assert(setenv("XDG_CONFIG_HOME", auto_cfg, 1) == 0);
+
+    char desktop_path[512] = {0};
+    assert(sni_autostart_path(desktop_path, sizeof(desktop_path)) ==
+           ERR_SUCCESS);
+    assert(strstr(desktop_path, "/autostart/x3d-toggle-sni.desktop") != NULL);
+    assert(sni_autostart_is_enabled(NULL) == 0);
+
+    /* Enable writes valid XDG autostart desktop entry and updates sniSTATE */
+    assert(sni_autostart_set_enabled(NULL, 1, "qt6") == ERR_SUCCESS);
+    assert(sni_autostart_is_enabled(NULL) == 1);
+    {
+      FILE *fp = fopen(desktop_path, "rb");
+      assert(fp != NULL);
+      char content[1024] = {0};
+      size_t n = fread(content, 1, sizeof(content) - 1, fp);
+      fclose(fp);
+      assert(n > 0);
+      assert(strstr(content, "[Desktop Entry]") != NULL);
+      assert(strstr(content, "--tray") != NULL);
+      assert(strstr(content, "X-GNOME-Autostart-enabled=true") != NULL);
+    }
+    sniSTATE auto_st;
+    sni_state_init(&auto_st);
+    sni_state_update(&auto_st, NULL, NULL);
+    assert(auto_st.autostart_enabled == 1);
+
+    /* Respects XDG disable overrides (Hidden=true / X-GNOME-Autostart-enabled=false) */
+    write_fixture(desktop_path,
+                  "[Desktop Entry]\n"
+                  "Type=Application\n"
+                  "Hidden=true\n");
+    assert(sni_autostart_is_enabled(NULL) == 0);
+
+    write_fixture(desktop_path,
+                  "[Desktop Entry]\n"
+                  "Type=Application\n"
+                  "X-GNOME-Autostart-enabled=false\n");
+    assert(sni_autostart_is_enabled(NULL) == 0);
+
+    /* Disable removes the entry and flips sniSTATE back to passive */
+    assert(sni_autostart_set_enabled(NULL, 0, "qt6") == ERR_SUCCESS);
+    assert(sni_autostart_is_enabled(NULL) == 0);
+    sni_state_update(&auto_st, NULL, NULL);
+    assert(auto_st.autostart_enabled == 0);
+
+    /* Reject symlink target for both read and write/remove */
+    assert(symlink("/dev/null", desktop_path) == 0);
+    assert(sni_autostart_is_enabled(NULL) == 0);
+    assert(sni_autostart_set_enabled(NULL, 1, "qt6") == ERR_IO);
+    assert(sni_autostart_set_enabled(NULL, 0, "qt6") == ERR_IO);
+    assert(unlink(desktop_path) == 0);
+
+    /* Reject non-directory autostart parent */
+    char auto_dir[512];
+    snprintf(auto_dir, sizeof(auto_dir), "%s/autostart", auto_cfg);
+    assert(rmdir(auto_dir) == 0);
+    write_fixture(auto_dir, "blocked\n");
+    assert(sni_autostart_set_enabled(NULL, 1, "gtk4") == ERR_IO);
+    assert(unlink(auto_dir) == 0);
+    assert(rmdir(auto_cfg) == 0);
+
+    if (had_cfg)
+      assert(setenv("XDG_CONFIG_HOME", saved_cfg, 1) == 0);
+    else
+      assert(unsetenv("XDG_CONFIG_HOME") == 0);
+  }
 }
 
 int main(void) {

@@ -454,6 +454,8 @@ void (*signal(int signum, void (*handler)(int)))(int);
 int unlink(const char *path);
 int rename(const char *old_path, const char *new_path);
 int chmod(const char *path, mode_t mode);
+int fchmod(int fd, mode_t mode);
+int fchown(int fd, uid_t owner, gid_t group);
 int mkdir(const char *path, mode_t mode);
 int rmdir(const char *path);
 int chdir(const char *path);

@@ -445,11 +445,11 @@ ifeq ($(HAS_GTK4),1)
 	$(if $(XVFB_RUN),$(XVFB_RUN),$(shell command -v xvfb-run 2>/dev/null || true)) $(TARGET_GTK_API_SMOKE)
 endif
 
-$(TARGET_GTK_PHASE6_SMOKE): tests/phase6_frontend_smoke.c $(filter-out $(SRC_GTK4)/core/gtk.c,$(SRCS_GTK4)) $(SRCS_GTK4_DEPS) $(GTK4_API_HEADERS) $(TARGET_GTK_RES)
+$(TARGET_GTK_PHASE6_SMOKE): tests/phase6_frontend_smoke.c $(filter-out $(SRC_GTK4)/core/gtk.c,$(SRCS_GTK4)) $(SRCS_GTK4_DEPS) $(SRCS_ZENITY) $(GTK4_API_HEADERS) $(TARGET_GTK_RES)
 ifeq ($(HAS_GTK4),1)
 	mkdir -p $(DIR_BUILD)/tests
-	$(CC) -std=c11 -Wall -Wextra -Werror=implicit-function-declaration $(GTK4_PKG_CFLAGS) $(GTK4_X11_PKG_CFLAGS) $(GTK4_CFLAGS) \
-		$< $(filter-out $(SRC_GTK4)/core/gtk.c,$(SRCS_GTK4)) $(TARGET_GTK_RES) $(SRCS_GTK4_DEPS) \
+	$(CC) -std=c11 -Wall -Wextra -Werror=implicit-function-declaration -DX3D_ZENITY_NATIVE_GTK4 $(GTK4_PKG_CFLAGS) $(GTK4_X11_PKG_CFLAGS) $(GTK4_CFLAGS) \
+		$< $(filter-out $(SRC_GTK4)/core/gtk.c,$(SRCS_GTK4)) $(SRCS_ZENITY) $(TARGET_GTK_RES) $(SRCS_GTK4_DEPS) \
 		-o $@ $(GTK4_PKG_LIBS) $(GTK4_X11_PKG_LIBS) $(GTK4_THREAD_LIBS) -lm -ldl
 endif
 
@@ -473,9 +473,16 @@ $(TARGET_GTK_BUILD_BIN): $(SRCS_GTK4) $(SRCS_GTK4_DEPS) $(GTK4_API_HEADERS) $(TA
 	$(CC) $(GTK4_PKG_CFLAGS) $(GTK4_X11_PKG_CFLAGS) $(GTK4_CFLAGS) $(SRCS_GTK4) $(TARGET_GTK_RES) $(SRCS_GTK4_DEPS) -o $(TARGET_GTK_BUILD_BIN) $(GTK4_PKG_LIBS) $(GTK4_X11_PKG_LIBS) $(GTK4_THREAD_LIBS) -lm -ldl $(HARDEN_LDFLAGS)
 
 $(TARGET_ZENITY_BIN): $(SRCS_ZENITY) $(MAIN_ZENITY) | prep
+ifeq ($(HAS_GTK4),1)
+	$(CC) $(GTK4_PKG_CFLAGS) -std=c11 -O2 -fPIE -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L \
+		-DX3D_ZENITY_NATIVE_GTK4 \
+		-Isrc/frontend/zenity -x c $(SRCS_ZENITY) $(MAIN_ZENITY) \
+		-o $(TARGET_ZENITY_BIN) $(GTK4_PKG_LIBS) $(HARDEN_LDFLAGS)
+else
 	$(CC) -std=c11 -O2 -fPIE -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L \
 		-Isrc/frontend/zenity -x c $(SRCS_ZENITY) $(MAIN_ZENITY) \
 		-o $(TARGET_ZENITY_BIN) $(HARDEN_LDFLAGS)
+endif
 
 $(TARGET_CLI): $(SRCS_CLI) $(SRCS_GUI) $(TARGET_UI) $(TARGET_CCD) $(TARGET_FRAMEWORK) $(DEV_VARIANT_FILE)
 	$(CC) $(CFLAGS) -fPIE $(USER_CFLAGS) $(CLI) $(INCLUDES) $(SRCS_CLI) $(SRCS_GUI) -o $(TARGET_CLI) $(LIBS) $(HARDEN_LDFLAGS)
@@ -734,6 +741,9 @@ install-base: build
 		chown x3d-toggle:x3d-toggle $(DESTDIR)$(VAR_LOG) $(DEST_LOGS) \
 			$(DEST_AUDITS) $(DEST_DUMPS); \
 		chmod 2775 $(DESTDIR)$(VAR_LOG) $(DEST_LOGS) $(DEST_AUDITS) $(DEST_DUMPS); \
+		find $(DESTDIR)$(VAR_LOG) -mindepth 1 -type d ! -type l -exec chmod 2775 {} + 2>/dev/null || true; \
+		find $(DESTDIR)$(VAR_LOG) -mindepth 1 \( ! -user x3d-toggle -o ! -group x3d-toggle \) \
+			-exec chown -h x3d-toggle:x3d-toggle {} + 2>/dev/null || true; \
 		systemctl daemon-reload; \
 		command -v fc-cache >/dev/null 2>&1 && fc-cache -f $(DEST_FONTS) || true; \
 		command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -f -t $(DESTDIR)$(USR_SHARE)/icons/hicolor || true; \
@@ -845,6 +855,7 @@ uninstall-base:
 	rm -rf $(DEST_FONTS)
 	rm -f $(DEST_PIXMAPS)/logo.png
 	rm -f $(DEST_APPS)/x3d-toggle.desktop
+	rm -f $(DESTDIR)$(USR_SHARE)/icons/hicolor/256x256/apps/x3d-toggle-hero.png
 	rm -f $(DESTDIR)$(USR_SHARE)/icons/hicolor/scalable/apps/logo.svg
 	rm -f $(DESTDIR)$(USR_SHARE)/icons/hicolor/scalable/status/x3d-toggle-symbolic.svg
 	rm -f $(DESTDIR)$(USR_SHARE)/icons/hicolor/scalable/status/x3d-toggle-cache-symbolic.svg
@@ -921,6 +932,7 @@ uninstall:
 	rm -f $(DEST_PIXMAPS)/logo.jpg
 	rm -f $(DEST_PIXMAPS)/logo.png
 	rm -f $(DEST_APPS)/x3d-toggle.desktop
+	rm -f $(DESTDIR)$(USR_SHARE)/icons/hicolor/256x256/apps/x3d-toggle-hero.png
 	rm -f $(DESTDIR)$(USR_SHARE)/icons/hicolor/scalable/apps/logo.svg
 	rm -f $(DESTDIR)$(USR_SHARE)/icons/hicolor/scalable/status/x3d-toggle-symbolic.svg
 	rm -f $(DESTDIR)$(USR_SHARE)/icons/hicolor/scalable/status/x3d-toggle-cache-symbolic.svg

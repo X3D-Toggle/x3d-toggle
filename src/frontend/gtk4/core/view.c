@@ -44,3 +44,7 @@ void view_set_global_actions(gtkVIEW *view, bool can_apply, bool can_cancel,
                              bool can_default) {
   shell_set_actions(view, can_apply, can_cancel, can_default);
 }
+
+void view_set_global_actions_visible(gtkVIEW *view, bool visible) {
+  shell_set_actions_visible(view, visible);
+}

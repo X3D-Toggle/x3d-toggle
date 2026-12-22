@@ -45,6 +45,7 @@ usr/share/fonts/x3d-toggle/Cinzel-VariableFont_wght.ttf
 usr/share/fonts/x3d-toggle/Inter-Italic-VariableFont_opsz,wght.ttf
 usr/share/fonts/x3d-toggle/Inter-VariableFont_opsz,wght.ttf
 usr/share/fonts/x3d-toggle/ShareTechMono-Regular.ttf
+usr/share/icons/hicolor/256x256/apps/x3d-toggle-hero.png
 usr/share/icons/hicolor/scalable/apps/logo.svg
 usr/share/icons/hicolor/scalable/status/x3d-toggle-attention-symbolic.svg
 usr/share/icons/hicolor/scalable/status/x3d-toggle-cache-symbolic.svg

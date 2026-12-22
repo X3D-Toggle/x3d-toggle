@@ -97,6 +97,8 @@ int rand(void) {
 #define SYS_setpgid 109
 #define SYS_dup2 33
 #define SYS_chmod 90
+#define SYS_fchmod 91
+#define SYS_fchown 93
 #define SYS_mkdir 83
 #define SYS_rmdir 84
 char *strerror(int err) { return (char *)journal_strerror(err); }
@@ -454,6 +456,32 @@ int chmod(const char *path, mode_t mode) {
   __asm__ volatile("syscall"
                    : "=a"(ret)
                    : "a"(SYS_chmod), "D"(path), "S"(mode)
+                   : "rcx", "r11", "memory");
+  if (ret < 0 && ret > -4096) {
+    errno = -(int)ret;
+    return -1;
+  }
+  return (int)ret;
+}
+
+int fchmod(int fd, mode_t mode) {
+  long ret;
+  __asm__ volatile("syscall"
+                   : "=a"(ret)
+                   : "a"(SYS_fchmod), "D"(fd), "S"(mode)
+                   : "rcx", "r11", "memory");
+  if (ret < 0 && ret > -4096) {
+    errno = -(int)ret;
+    return -1;
+  }
+  return (int)ret;
+}
+
+int fchown(int fd, uid_t owner, gid_t group) {
+  long ret;
+  __asm__ volatile("syscall"
+                   : "=a"(ret)
+                   : "a"(SYS_fchown), "D"(fd), "S"(owner), "d"(group)
                    : "rcx", "r11", "memory");
   if (ret < 0 && ret > -4096) {
     errno = -(int)ret;

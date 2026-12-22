@@ -161,6 +161,7 @@ void shell_set_navigation_visible(shellSTATE *shell, const char *page_id,
 void shell_select_navigation(shellSTATE *shell, const char *page_id);
 void shell_set_actions(shellSTATE *shell, bool can_apply, bool can_cancel,
                           bool can_default);
+void shell_set_actions_visible(shellSTATE *shell, bool visible);
 void shell_hide_sidebar(shellSTATE *shell);
 void shell_connect_navigation(shellSTATE *shell,
                                  navigationCALLBACK callback,
@@ -209,6 +210,11 @@ void window_close(gtkWINDOW *window);
 void window_set_resizable(gtkWINDOW *window, bool resizable);
 void window_set_size(gtkWINDOW *window, int width, int height);
 bool window_get_size(gtkWINDOW *window, int *width, int *height);
+typedef void (*windowBOOL_CALLBACK)(gtkWINDOW *window, bool value,
+                                    void *userdata);
+bool window_is_maximized(const gtkWINDOW *window);
+void window_connect_maximized(gtkWINDOW *window,
+                              windowBOOL_CALLBACK callback, void *userdata);
 void window_set_destroy_with_parent(gtkWINDOW *window, bool enabled);
 void window_connect_destroy(gtkWINDOW *window, destroyCALLBACK callback,
                             void *userdata);
@@ -321,6 +327,8 @@ void control_card_grid_connect_reordered(gtkWIDGET *card_grid,
                                          cardORDER_CALLBACK callback,
                                          void *userdata);
 void control_card_grid_relayout(gtkWIDGET *card_grid);
+void control_card_grid_set_expand_cards(gtkWIDGET *card_grid, bool expand,
+                                        gtkWIDGET *priority_card);
 gtkWIDGET *control_box_new(bool vertical, unsigned spacing);
 gtkWIDGET *control_label_new(const char *text);
 void control_label_set_text(gtkWIDGET *label, const char *text);
@@ -358,6 +366,7 @@ void control_text_view_append(gtkWIDGET *widget, const char *text);
 void control_text_view_set_markdown(gtkWIDGET *widget, const char *markdown);
 void control_text_view_scroll_end(gtkWIDGET *widget);
 gtkWIDGET *control_scrolled_new(gtkWIDGET *child);
+gtkWIDGET *control_expander_new(const char *label, gtkWIDGET *child);
 
 sliderSTATE *control_slider_new(double minimum, double maximum, double step,
                         double initial, const char *unit);

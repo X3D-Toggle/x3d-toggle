@@ -18,6 +18,7 @@ struct shellSTATE_IMPL {
   AdwOverlaySplitView *split_view;
   GtkToggleButton *sidebar_toggle;
   GtkListBox *sidebar_list;
+  GtkWidget *actions_box;
   GtkButton *apply_button;
   GtkButton *cancel_button;
   GtkButton *default_button;
@@ -371,6 +372,8 @@ shellSTATE *shell_new(gtkAPP *app) {
       gtk_builder_get_object(builder, "btn_sidebar_toggle"));
   shell->sidebar_list =
       GTK_LIST_BOX(gtk_builder_get_object(builder, "sidebar_list"));
+  shell->actions_box =
+      GTK_WIDGET(gtk_builder_get_object(builder, "sidebar_cta_box"));
   shell->apply_button =
       GTK_BUTTON(gtk_builder_get_object(builder, "btn_global_apply"));
   shell->cancel_button =
@@ -541,6 +544,18 @@ void shell_set_actions(shellSTATE *shell, bool can_apply, bool can_cancel,
   gtk_widget_set_sensitive(GTK_WIDGET(shell->default_button), can_default);
 }
 
+void shell_set_actions_visible(shellSTATE *shell, bool visible) {
+  if (!shell)
+    return;
+  if (shell->actions_box)
+    gtk_widget_set_visible(shell->actions_box, visible);
+  else {
+    gtk_widget_set_visible(GTK_WIDGET(shell->apply_button), visible);
+    gtk_widget_set_visible(GTK_WIDGET(shell->cancel_button), visible);
+    gtk_widget_set_visible(GTK_WIDGET(shell->default_button), visible);
+  }
+}
+
 void shell_hide_sidebar(shellSTATE *shell) {
   if (shell && adw_overlay_split_view_get_collapsed(shell->split_view))
     adw_overlay_split_view_set_show_sidebar(shell->split_view, false);
@@ -679,6 +694,27 @@ bool theme_apply(const themeVIEW_PREFS *prefs) {
         ".x3d-main-window .x3d-subsection-title, .x3d-user-theme .x3d-subsection-title, "
         ".x3d-main-window .navigation-sidebar row:selected, "
         ".x3d-main-window .navigation-sidebar row:selected label { color: %s; }\n"
+        ".x3d-main-window .navigation-sidebar row:selected, "
+        ".x3d-user-theme .navigation-sidebar row:selected { "
+        "background-color: color-mix(in srgb, %s 22%%, transparent); "
+        "border-left: 3px solid %s; }\n"
+        ".x3d-main-window button.x3d-popup-btn, "
+        ".x3d-user-theme button.x3d-popup-btn, "
+        ".x3d-main-window button.x3d-action-btn, "
+        ".x3d-user-theme button.x3d-action-btn { "
+        "background-color: color-mix(in srgb, %s 16%%, transparent); "
+        "background-image: linear-gradient(115deg, "
+        "rgba(255, 255, 255, 0) 32%%, "
+        "color-mix(in srgb, %s 34%%, transparent) 50%%, "
+        "rgba(255, 255, 255, 0) 68%%); "
+        "color: %s; border-color: color-mix(in srgb, %s 54%%, transparent); "
+        "border-left: 3px solid %s; }\n"
+        ".x3d-main-window button.x3d-popup-btn:hover:not(:disabled), "
+        ".x3d-user-theme button.x3d-popup-btn:hover:not(:disabled), "
+        ".x3d-main-window button.x3d-action-btn:hover:not(:disabled), "
+        ".x3d-user-theme button.x3d-action-btn:hover:not(:disabled) { "
+        "background-color: color-mix(in srgb, %s 26%%, transparent); "
+        "border-color: %s; }\n"
         ".x3d-main-window button.x3d-toggle-pill:checked, "
         ".x3d-user-theme button.x3d-toggle-pill:checked, "
         ".x3d-main-window button.x3d-toggle-pill.active, "
@@ -707,6 +743,7 @@ bool theme_apply(const themeVIEW_PREFS *prefs) {
         ".x3d-main-window scale slider, .x3d-user-theme scale slider, "
         ".x3d-main-window entry:focus, .x3d-user-theme entry:focus, "
         ".x3d-main-window spinbutton:focus, .x3d-user-theme spinbutton:focus { border-color: %s; }\n",
+        accent, accent, accent, accent, accent, accent, accent, accent, accent,
         accent, accent, accent, accent, accent, accent, accent);
   }
   gtk_css_provider_load_from_string(override_css_provider, css->str);
@@ -939,4 +976,49 @@ bool window_apply_hints(gtkWINDOW *window, bool sticky, bool below) {
   (void)below;
   return false;
 #endif
+}
+
+typedef struct {
+  windowBOOL_CALLBACK callback;
+  void *userdata;
+} windowMAXIMIZED_CTX;
+
+static void free_window_maximized_ctx(gpointer data, GClosure *closure) {
+  (void)closure;
+  g_free(data);
+}
+
+static void on_window_maximized_notify(GObject *obj, GParamSpec *pspec,
+                                       gpointer userdata) {
+  (void)pspec;
+  windowMAXIMIZED_CTX *ctx = userdata;
+  if (!ctx || !ctx->callback || !GTK_IS_WINDOW(obj))
+    return;
+  gtkWINDOW *win = (gtkWINDOW *)obj;
+  ctx->callback(win, window_is_maximized(win), ctx->userdata);
+}
+
+bool window_is_maximized(const gtkWINDOW *window) {
+  if (!window || !GTK_IS_WINDOW(window))
+    return false;
+  GtkWindow *win = GTK_WINDOW(window);
+  return gtk_window_is_maximized(win) || gtk_window_is_fullscreen(win);
+}
+
+void window_connect_maximized(gtkWINDOW *window,
+                              windowBOOL_CALLBACK callback, void *userdata) {
+  if (!window || !GTK_IS_WINDOW(window) || !callback)
+    return;
+  windowMAXIMIZED_CTX *ctx = g_new0(windowMAXIMIZED_CTX, 1);
+  ctx->callback = callback;
+  ctx->userdata = userdata;
+  g_signal_connect_data(window, "notify::maximized",
+                        G_CALLBACK(on_window_maximized_notify), ctx,
+                        free_window_maximized_ctx, 0);
+  windowMAXIMIZED_CTX *fctx = g_new0(windowMAXIMIZED_CTX, 1);
+  fctx->callback = callback;
+  fctx->userdata = userdata;
+  g_signal_connect_data(window, "notify::fullscreened",
+                        G_CALLBACK(on_window_maximized_notify), fctx,
+                        free_window_maximized_ctx, 0);
 }

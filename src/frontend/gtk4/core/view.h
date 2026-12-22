@@ -62,6 +62,7 @@ void view_select_sidebar_row(gtkVIEW *view, const char *id);
 void view_hide_sidebar(gtkVIEW *view);
 void view_set_global_actions(gtkVIEW *view, bool can_apply, bool can_cancel,
                              bool can_default);
+void view_set_global_actions_visible(gtkVIEW *view, bool visible);
 
 #ifdef __cplusplus
 }

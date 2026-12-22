@@ -161,14 +161,58 @@ void journal_syslog(int prio, const char *summary, const char *ctx) {
   close(syslog_fd);
 }
 
+static int ensure_user_log_dir(char *out, size_t out_size) {
+  char base[256];
+  const char *xdg = getenv("XDG_STATE_HOME");
+  if (xdg && xdg[0] == '/') {
+    printf_sn(base, sizeof(base), "%s", xdg);
+  } else {
+    const char *home = getenv("HOME");
+    if (!home || home[0] != '/')
+      return -1;
+    char dot_local[256];
+    printf_sn(dot_local, sizeof(dot_local), "%s/.local", home);
+    (void)mkdir(dot_local, 0700);
+    printf_sn(base, sizeof(base), "%s/.local/state", home);
+  }
+  (void)mkdir(base, 0700);
+
+  char app_dir[256];
+  printf_sn(app_dir, sizeof(app_dir), "%s/x3d-toggle", base);
+  (void)mkdir(app_dir, 0700);
+
+  printf_sn(out, out_size, "%s/logs", app_dir);
+  (void)mkdir(out, 0700);
+  struct stat st;
+  return (stat(out, &st) == 0 && S_ISDIR(st.st_mode)) ? 0 : -1;
+}
+
 void journal_file(const char *level, const char *summary, const char *ctx) {
   static char log_path[256] = {0};
+  static int use_system_log = -1;
+  static uid_t target_uid = 0;
+  static gid_t target_gid = 0;
   struct timespec ts;
   clock_gettime(CLOCK_REALTIME, &ts);
 
   if (log_path[0] == 0) {
-    printf_sn(log_path, sizeof(log_path), VAR_LOGS "/x3d-%zu.log",
-              (size_t)ts.tv_sec);
+    uid_t euid = geteuid();
+    struct stat dir_st;
+    if (stat(VAR_LOGS, &dir_st) == 0 && S_ISDIR(dir_st.st_mode) &&
+        (euid == 0 || euid == dir_st.st_uid)) {
+      use_system_log = 1;
+      target_uid = dir_st.st_uid;
+      target_gid = dir_st.st_gid;
+      printf_sn(log_path, sizeof(log_path), VAR_LOGS "/x3d-%zu.log",
+                (size_t)ts.tv_sec);
+    } else {
+      use_system_log = 0;
+      char user_dir[256];
+      if (ensure_user_log_dir(user_dir, sizeof(user_dir)) == 0) {
+        printf_sn(log_path, sizeof(log_path), "%s/x3d-%zu.log", user_dir,
+                  (size_t)ts.tv_sec);
+      }
+    }
   }
 
   char timestamp[32];
@@ -186,15 +230,22 @@ void journal_file(const char *level, const char *summary, const char *ctx) {
 
   journal_syslog(pri, summary, ctx);
 
+  if (log_path[0] == 0)
+    return;
+
   char buf[2048];
   int len = printf_sn(buf, sizeof(buf), "[%s] [%s] %s: %s\n", timestamp, level,
                       summary, ctx);
 
+  mode_t mode = use_system_log ? 0664 : 0600;
   int is_new = (access(log_path, F_OK) != 0);
-  int fd = open(log_path, O_WRONLY | O_CREAT | O_APPEND, 0664);
+  int fd = open(log_path, O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW, mode);
   if (fd >= 0) {
-    if (is_new)
-      (void)chmod(log_path, 0664);
+    if (is_new) {
+      (void)fchmod(fd, mode);
+      if (use_system_log && geteuid() == 0 && target_uid != 0)
+        (void)fchown(fd, target_uid, target_gid);
+    }
     write(fd, buf, len);
     close(fd);
   }

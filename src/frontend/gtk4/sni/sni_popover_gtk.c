@@ -67,6 +67,7 @@ struct sniPOPOVER_GTK {
   GtkToggleButton *tb_irq_audio;
 
   /* Footer */
+  GtkToggleButton *tb_autostart;
   GtkToggleButton *tb_systemd_unit;
 
   sniGTK_SLIDER sliders[SNI_SLIDER_COUNT];
@@ -543,6 +544,22 @@ static void on_lifecycle_clicked(GtkButton *btn, gpointer userdata) {
     dispatch_cmd(pop, cmd);
 }
 
+static void on_autostart_toggled(GtkToggleButton *btn, gpointer userdata) {
+  sniPOPOVER_GTK *pop = userdata;
+  if (!pop || pop->syncing)
+    return;
+  bool on = gtk_toggle_button_get_active(btn) != FALSE;
+  if (sni_autostart_set_enabled(NULL, on ? 1 : 0, "gtk4") != ERR_SUCCESS) {
+    bool prev = pop->syncing;
+    pop->syncing = true;
+    gtk_toggle_button_set_active(btn, sni_autostart_is_enabled(NULL) != 0);
+    pop->syncing = prev;
+    return;
+  }
+  if (pop->ipc && !client_busy(pop->ipc))
+    (void)client_queue_poll(pop->ipc, NULL, NULL);
+}
+
 /* Polling callbacks */
 static void on_profile_list_result(const clientJOB_RESULT *result,
                                    void *userdata) {
@@ -610,6 +627,13 @@ static void on_popover_map(GtkWidget *widget, gpointer userdata) {
   sniPOPOVER_GTK *pop = userdata;
   if (!pop || pop->destroyed)
     return;
+  if (pop->tb_autostart) {
+    bool prev = pop->syncing;
+    pop->syncing = true;
+    gtk_toggle_button_set_active(pop->tb_autostart,
+                                 sni_autostart_is_enabled(NULL) != 0);
+    pop->syncing = prev;
+  }
   trigger_popover_poll(pop);
   if (pop->poll_timer_id == 0)
     pop->poll_timer_id = g_timeout_add(SNI_POPOVER_POLL_MS, on_poll_tick, pop);
@@ -979,10 +1003,14 @@ sniPOPOVER_GTK *sni_popover_gtk_new(guiIPC *ipc,
                     (gpointer)sni_lifecycle_command(SNI_LIFECYCLE_SLEEP, 1));
   g_signal_connect(b_sleep, "clicked", G_CALLBACK(on_lifecycle_clicked), pop);
 
-  GtkWidget *b_auto = gtk_button_new_with_label("Autostart");
-  g_object_set_data(G_OBJECT(b_auto), "sni-lc-cmd",
-                    (gpointer)sni_lifecycle_command(SNI_LIFECYCLE_AUTOSTART, 1));
-  g_signal_connect(b_auto, "clicked", G_CALLBACK(on_lifecycle_clicked), pop);
+  GtkWidget *b_auto = gtk_toggle_button_new_with_label("Autostart");
+  gtk_widget_set_hexpand(b_auto, TRUE);
+  gtk_widget_set_tooltip_text(
+      b_auto, "Enable / Disable Desktop Login Autostart for System Tray");
+  gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(b_auto),
+                               sni_autostart_is_enabled(NULL) != 0);
+  g_signal_connect(b_auto, "toggled", G_CALLBACK(on_autostart_toggled), pop);
+  pop->tb_autostart = GTK_TOGGLE_BUTTON(b_auto);
 
   GtkWidget *b_unit = make_cfg_toggle(pop, "Boot Unit", "SYSTEMD_UNIT");
   pop->tb_systemd_unit = GTK_TOGGLE_BUTTON(b_unit);
@@ -1068,6 +1096,8 @@ void sni_popover_gtk_sync(sniPOPOVER_GTK *pop, const modelSTATE *model,
   gtk_toggle_button_set_active(pop->master_toggle, st.master_enabled != 0);
   gtk_button_set_label(GTK_BUTTON(pop->master_toggle),
                        st.master_enabled ? "Active" : "Disabled");
+  if (pop->tb_autostart)
+    gtk_toggle_button_set_active(pop->tb_autostart, st.autostart_enabled != 0);
   snprintf(pop->svc_text, sizeof(pop->svc_text), "%s", st.service_chip);
   snprintf(pop->hw_text, sizeof(pop->hw_text), "%s",
            st.mode[0] ? st.mode : "Unknown");

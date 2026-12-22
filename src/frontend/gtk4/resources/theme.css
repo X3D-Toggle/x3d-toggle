@@ -210,12 +210,12 @@ window.x3d-user-theme.background,
 
 .x3d-main-window .x3d-dim,
 .x3d-user-theme .x3d-dim {
-  color: #888888;
+  color: #b0b0b0;
 }
 
 .x3d-main-window .x3d-gpu-subtitle,
 .x3d-user-theme .x3d-gpu-subtitle {
-  color: #888888;
+  color: #b0b0b0;
   font-size: 12px;
 }
 
@@ -361,21 +361,21 @@ window.x3d-user-theme.background,
 
 .x3d-main-window button.x3d-popup-btn,
 .x3d-user-theme button.x3d-popup-btn {
-  background-color: #16232a;
+  background-color: #241710;
   background-image:
     linear-gradient(115deg,
       rgba(255, 255, 255, 0) 32%,
-      rgba(77, 208, 225, 0.34) 50%,
+      rgba(232, 97, 26, 0.34) 50%,
       rgba(255, 255, 255, 0) 68%),
-    linear-gradient(180deg, #1b2c35 0%, #132027 100%);
+    linear-gradient(180deg, #2b1a12 0%, #1e130d 100%);
   background-size: 260% 100%, 100% 100%;
   background-repeat: no-repeat, no-repeat;
   background-position: 145% 0, 0 0;
-  color: #6ee2f0;
+  color: #f5b076;
   font-weight: 700;
   letter-spacing: 0.25px;
-  border: 1px solid rgba(77, 208, 225, 0.45);
-  border-left: 3px solid #4dd0e1;
+  border: 1px solid rgba(232, 97, 26, 0.50);
+  border-left: 3px solid #e8611a;
   border-radius: 8px;
   padding: 9px 15px;
   min-height: 38px;
@@ -391,29 +391,29 @@ window.x3d-user-theme.background,
 .x3d-main-window button.x3d-popup-btn:hover:not(:disabled),
 .x3d-user-theme button.x3d-popup-btn:hover:not(:disabled) {
   background-position: -45% 0, 0 0;
-  border-color: #4dd0e1;
-  background-color: #213640;
-  color: #a6f2fa;
-  box-shadow: 0 2px 12px rgba(77, 208, 225, 0.24);
+  border-color: #e8611a;
+  background-color: #342014;
+  color: #ffd5b0;
+  box-shadow: 0 2px 12px rgba(232, 97, 26, 0.28);
 }
 
 .x3d-main-window button.x3d-action-btn,
 .x3d-user-theme button.x3d-action-btn {
-  background-color: #143642;
+  background-color: #2b1a12;
   background-image:
     linear-gradient(115deg,
       rgba(255, 255, 255, 0) 32%,
-      rgba(255, 255, 255, 0.36) 50%,
+      rgba(255, 255, 255, 0.30) 50%,
       rgba(255, 255, 255, 0) 68%),
-    linear-gradient(135deg, #134e5e 0%, #1c6b7c 100%);
+    linear-gradient(135deg, #3a2013 0%, #522b18 100%);
   background-size: 260% 100%, 100% 100%;
   background-repeat: no-repeat, no-repeat;
   background-position: 145% 0, 0 0;
-  color: #ecfeff;
+  color: #fff3e8;
   font-weight: 700;
   letter-spacing: 0.35px;
-  border: 1px solid #4dd0e1;
-  border-left: 4px solid #7ee3f0;
+  border: 1px solid #e8611a;
+  border-left: 4px solid #f59e0b;
   border-radius: 9px;
   padding: 10px 16px;
   min-height: 40px;
@@ -429,9 +429,9 @@ window.x3d-user-theme.background,
 .x3d-main-window button.x3d-action-btn:hover:not(:disabled),
 .x3d-user-theme button.x3d-action-btn:hover:not(:disabled) {
   background-position: -45% 0, 0 0;
-  border-color: #a6f2fa;
+  border-color: #f59e0b;
   color: #ffffff;
-  box-shadow: 0 0 16px rgba(77, 208, 225, 0.40), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  box-shadow: 0 0 16px rgba(232, 97, 26, 0.40), inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
 .x3d-main-window button.x3d-action-btn:active:not(:disabled),
@@ -706,4 +706,49 @@ window.x3d-user-theme.background,
   background-image: none;
   color: rgba(240, 240, 240, 0.56);
   opacity: 1;
+}
+
+.x3d-main-window spinbutton:disabled,
+.x3d-user-theme spinbutton:disabled,
+.x3d-main-window entry:disabled,
+.x3d-user-theme entry:disabled {
+  opacity: 0.45;
+}
+
+.x3d-main-window .x3d-metric-tile,
+.x3d-user-theme .x3d-metric-tile {
+  background-color: rgba(16, 16, 18, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+
+.x3d-main-window .x3d-metric-label,
+.x3d-user-theme .x3d-metric-label {
+  color: #9e9e9e;
+  font-size: 9pt;
+  font-weight: 700;
+  letter-spacing: 0.7px;
+}
+
+.x3d-main-window .x3d-metric-value,
+.x3d-user-theme .x3d-metric-value {
+  color: #4ade80;
+  font-family: "Share Tech Mono", monospace;
+  font-size: 13pt;
+  font-weight: 700;
+}
+
+.x3d-main-window .x3d-metric-detail,
+.x3d-user-theme .x3d-metric-detail {
+  color: #9e9e9e;
+  font-family: "Share Tech Mono", monospace;
+  font-size: 8.5pt;
+}
+
+.x3d-main-window button.x3d-live-stats-pill,
+.x3d-user-theme button.x3d-live-stats-pill {
+  padding: 4px 10px;
+  min-height: 26px;
+  font-size: 11px;
 }

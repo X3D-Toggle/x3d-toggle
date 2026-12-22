@@ -16,6 +16,7 @@ struct PlasmoidSnapshot {
     bool advancedEnabled{false};
     bool developerEnabled{false};
     bool bootEnabled{false};
+    bool autostartEnabled{false};
     bool irqActive{false};
     bool dynamicEppEnabled{false};
     bool pboEnabled{false};
@@ -72,6 +73,7 @@ class PlasmoidIpcBridge : public QObject {
     Q_PROPERTY(bool advancedEnabled READ advancedEnabled NOTIFY stateChanged)
     Q_PROPERTY(bool developerEnabled READ developerEnabled NOTIFY stateChanged)
     Q_PROPERTY(bool bootEnabled READ bootEnabled NOTIFY stateChanged)
+    Q_PROPERTY(bool autostartEnabled READ autostartEnabled NOTIFY stateChanged)
     Q_PROPERTY(bool irqActive READ irqActive NOTIFY stateChanged)
     Q_PROPERTY(bool dynamicEppEnabled READ dynamicEppEnabled NOTIFY stateChanged)
     Q_PROPERTY(bool pboEnabled READ pboEnabled NOTIFY stateChanged)
@@ -130,6 +132,7 @@ public:
     bool advancedEnabled() const noexcept { return m_state.advancedEnabled; }
     bool developerEnabled() const noexcept { return m_state.developerEnabled; }
     bool bootEnabled() const noexcept { return m_state.bootEnabled; }
+    bool autostartEnabled() const noexcept { return m_state.autostartEnabled; }
     bool irqActive() const noexcept { return m_state.irqActive; }
     bool dynamicEppEnabled() const noexcept { return m_state.dynamicEppEnabled; }
     bool pboEnabled() const noexcept { return m_state.pboEnabled; }
@@ -185,6 +188,7 @@ public:
     Q_INVOKABLE void setConfig(const QString &key, const QString &value);
     Q_INVOKABLE void setHardware(const QString &command, const QString &value);
     Q_INVOKABLE void triggerLifecycle(int action, bool enabled);
+    Q_INVOKABLE void setAutostartEnabled(bool enabled);
     Q_INVOKABLE void triggerEmergencyOverride();
     Q_INVOKABLE void launchDashboard();
     Q_INVOKABLE void openDocs();

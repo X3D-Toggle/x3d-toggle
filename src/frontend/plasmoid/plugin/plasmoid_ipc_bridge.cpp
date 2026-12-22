@@ -74,6 +74,7 @@ public slots:
         snap.advancedEnabled = m_sni.advanced_enabled != 0;
         snap.developerEnabled = m_sni.dev_enabled != 0;
         snap.bootEnabled = m_sni.boot_enabled != 0;
+        snap.autostartEnabled = m_sni.autostart_enabled != 0;
         snap.irqActive = m_sni.irq_active != 0;
         snap.dynamicEppEnabled =
             m_model.policy.valid && m_model.policy.dynamic_epp != 0;
@@ -227,6 +228,7 @@ void PlasmoidIpcBridge::initBridge(modelREQUEST requestHook,
                                    bool acquireLock)
 {
     qRegisterMetaType<PlasmoidSnapshot>();
+    m_state.autostartEnabled = (sni_autostart_is_enabled(nullptr) != 0);
 
     if (acquireLock)
         m_lockFd = sni_plasmoid_lock_acquire();
@@ -376,10 +378,21 @@ void PlasmoidIpcBridge::triggerLifecycle(int action, bool enabled)
 {
     if (action < 0 || action > static_cast<int>(SNI_LIFECYCLE_SYSTEMD_UNIT))
         return;
+    if (action == static_cast<int>(SNI_LIFECYCLE_AUTOSTART)) {
+        setAutostartEnabled(enabled);
+        return;
+    }
     const char *cmd = sni_lifecycle_command(
         static_cast<sniLIFECYCLE_ACTION>(action), enabled ? 1 : 0);
     if (cmd && cmd[0])
         queueCommands({QString::fromUtf8(cmd)});
+}
+
+void PlasmoidIpcBridge::setAutostartEnabled(bool enabled)
+{
+    (void)sni_autostart_set_enabled(nullptr, enabled ? 1 : 0, "qt6");
+    m_state.autostartEnabled = (sni_autostart_is_enabled(nullptr) != 0);
+    emit stateChanged();
 }
 
 void PlasmoidIpcBridge::triggerEmergencyOverride()

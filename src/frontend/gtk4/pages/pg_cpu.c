@@ -392,8 +392,10 @@ static gtkWIDGET *build(const pgCTX *ctx) {
   g_cpu.cpu_root = page;
 
   gtkWIDGET *w_dash = card_current_new("CPU DASHBOARD", true);
-  gtkWIDGET *lbl_hint = pg_subtitle_label("Click to view live CPU stats.");
-  card_current_add_header_suffix(w_dash, lbl_hint);
+  gtkWIDGET *btn_live = control_popup_button_new("Live CPU Stats");
+  widget_set_css_class(btn_live, "x3d-live-stats-pill");
+  widget_connect_clicked(btn_live, on_cpu_dash_activated, NULL);
+  card_current_add_header_suffix(w_dash, btn_live);
   gtkWIDGET *cbody = card_current_body(w_dash);
   g_cpu.lbl_cpu_meta = pg_subtitle_label("Probing Ryzen CPU topology...");
   g_cpu.lbl_cpu_telemetry = pg_value_label("Sampling CPU telemetry...");

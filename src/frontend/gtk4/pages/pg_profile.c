@@ -124,10 +124,8 @@ static void on_games_list_result(const clientJOB_RESULT *result,
   }
 
   char summary[192];
-  snprintf(summary, sizeof(summary),
-           "System Curated Triggers ([GAMES_SYS]): %u active entries  •  User "
-           "Triggers ([GAMES_USR]): %u",
-           sys_count, usr_count);
+  snprintf(summary, sizeof(summary), "Built-in: %u  •  Custom: %u", sys_count,
+           usr_count);
   control_label_set_text(g_prf.lbl_games_sys_summary, summary);
   widget_set_visible(g_prf.lb_games_usr, usr_count > 0);
 }
@@ -461,8 +459,7 @@ static gtkWIDGET *build(const pgCTX *ctx) {
   gtkWIDGET *gbody = staged_body(stg_games);
 
   g_prf.lbl_games_sys_summary =
-      pg_subtitle_label("System Curated Triggers ([GAMES_SYS]): 0 active "
-                        "entries  •  User Triggers ([GAMES_USR]): 0");
+      pg_subtitle_label("Built-in: 0  •  Custom: 0");
   widget_append(gbody, g_prf.lbl_games_sys_summary);
 
   g_prf.ent_game_name =

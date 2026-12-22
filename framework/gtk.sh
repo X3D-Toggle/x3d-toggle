@@ -63,10 +63,14 @@ if ! clang $(pkg-config --cflags gtk4 libadwaita-1 gio-unix-2.0 $GTK_X11_PKG) \
     exit 1
 fi
 
-if ! clang -std=c11 -O2 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L \
+# shellcheck disable=SC2046
+if ! clang $(pkg-config --cflags gtk4 libadwaita-1) \
+    -std=c11 -O2 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L \
+    -DX3D_ZENITY_NATIVE_GTK4 \
     -Isrc/frontend/zenity -x c \
     src/frontend/zenity/gtk_zenity.c src/frontend/zenity/x3d-toggle-zenity \
-    -o "$X3D_BIN/x3d-toggle-zenity"; then
+    -o "$X3D_BIN/x3d-toggle-zenity" \
+    $(pkg-config --libs gtk4 libadwaita-1); then
     printf_step "2,${XOUT} Error: Zenity Helper Compilation Failed"
     exit 1
 fi

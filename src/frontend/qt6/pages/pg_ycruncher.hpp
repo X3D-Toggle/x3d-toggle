@@ -3,6 +3,7 @@
 #include "ycruncher_facade.h"
 
 #include <QPoint>
+#include <QPointer>
 #include <QVector>
 #include <QWidget>
 #include <array>
@@ -19,8 +20,11 @@ class QPlainTextEdit;
 class QProgressBar;
 class QPushButton;
 class QResizeEvent;
+class QShowEvent;
 class QSocketNotifier;
 class QSpinBox;
+class QToolButton;
+class QVBoxLayout;
 
 class YcruncherPage final : public QWidget {
     Q_OBJECT
@@ -37,6 +41,8 @@ public:
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
+    void showEvent(QShowEvent *event) override;
+    void changeEvent(QEvent *event) override;
 
 private slots:
     void onSocketReadable();
@@ -59,6 +65,8 @@ private:
     };
 
     void buildUi();
+    void attachWindowWatcher();
+    void syncWindowMaximizedState(bool forceRelayout = false);
     void applySavedCardOrder();
     void materializeColumns(int effCols);
     void persistCardOrder() const;
@@ -98,9 +106,12 @@ private:
     QVector<QFrame *> m_dropZones;
     QWidget *m_dragSource{nullptr};
     QPoint m_dragStartPos;
+    QPointer<QWidget> m_watchedWindow;
     int m_gridColumns{0};
     bool m_repositionEnabled{true};
     bool m_hasCustomLayout{false};
+    bool m_windowMaximized{false};
+    bool m_dragActive{false};
 
     std::array<QGroupBox *, YC_CARD_COUNT> m_cards{};
     QGroupBox *m_engineFooter{nullptr};
@@ -113,11 +124,20 @@ private:
     QListWidget *m_swapList{nullptr};
     std::array<QCheckBox *, YC_STRESS_MAX> m_stressChecks{};
 
+    struct MetricTile {
+        QFrame *frame{nullptr};
+        QLabel *value{nullptr};
+        QLabel *detail{nullptr};
+    };
+
     QLabel *m_statusBadge{nullptr};
     QProgressBar *m_progressBar{nullptr};
     QLabel *m_progressMeta{nullptr};
+    std::array<MetricTile, 4> m_metricTiles{};
+    QLabel *m_summaryMeta{nullptr};
+    QToolButton *m_logToggle{nullptr};
     QPlainTextEdit *m_logView{nullptr};
-    QLabel *m_resultsLabel{nullptr};
-    QLabel *m_hwInfoLabel{nullptr};
+    QWidget *m_telemetryTailSpacer{nullptr};
+    QVBoxLayout *m_telemetryLayout{nullptr};
     QLabel *m_binaryBadge{nullptr};
 };

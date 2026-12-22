@@ -77,6 +77,7 @@ typedef struct {
   int advanced_enabled;
   int dev_enabled;
   int boot_enabled;
+  int autostart_enabled;
   int irq_active;
   int sni_enabled;
   int sni_style;
@@ -167,6 +168,11 @@ sniPANEL_EDGE sni_detect_panel_edge(int top_inset, int bottom_inset,
 int sni_config_path(char *out, size_t out_sz);
 sniTHEME_MODE sni_config_load_theme_mode(const char *path_override);
 int sni_config_save_theme_mode(const char *path_override, sniTHEME_MODE mode);
+
+int sni_autostart_path(char *out, size_t out_sz);
+int sni_autostart_is_enabled(const char *path_override);
+int sni_autostart_set_enabled(const char *path_override, int enabled,
+                              const char *preferred_backend);
 
 int sni_plasmoid_lock_path(char *out, size_t out_sz);
 int sni_plasmoid_lock_acquire(void);

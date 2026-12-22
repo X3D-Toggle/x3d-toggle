@@ -18,6 +18,10 @@ install_assets() {
         install -m644 "$X3D_TOGGLE/assets/$_l_asset" "$DESTDIR$USR_ASSETS/$_l_asset" || return 1
     done
 
+    install -dm755 "$DESTDIR$USR_SHARE/icons/hicolor/256x256/apps"
+    install -m644 "$X3D_TOGGLE/assets/hero.png" \
+        "$DESTDIR$USR_SHARE/icons/hicolor/256x256/apps/x3d-toggle-hero.png" || return 1
+
 }
 
 case "$1" in

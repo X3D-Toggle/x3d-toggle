@@ -2,6 +2,7 @@
 
 #include "buttons.h"
 #include "error.h"
+#include "sni_core.h"
 #include "ycruncher_facade.h"
 
 #include <QAbstractItemView>
@@ -444,6 +445,16 @@ void packPillGrid(QGridLayout *grid, const QVector<QWidget *> &widgets,
     if (!grid)
         return;
     const int n = static_cast<int>(widgets.size());
+    if (n == 1) {
+        grid->setColumnStretch(0, 0);
+        grid->setColumnStretch(1, 1);
+        grid->setColumnStretch(2, 0);
+        QWidget *w = widgets.at(0);
+        w->setMinimumWidth(180);
+        w->setMaximumWidth(360);
+        grid->addWidget(w, 0, 0, 1, 1, Qt::AlignLeft);
+        return;
+    }
     const int cols = std::max(1, std::min(maxCols, std::max(1, n)));
     for (int c = 0; c < 3; ++c)
         grid->setColumnStretch(c, c < cols ? 1 : 0);
@@ -935,6 +946,15 @@ void CardPresenter::updateSnapshot(
         }
         if (!m_serviceBootToggle->isEnabled())
             m_serviceBootToggle->setEnabled(true);
+    }
+    if (m_serviceAutostartToggle) {
+        const bool autostartOn = sni_autostart_is_enabled(nullptr) != 0;
+        if (m_serviceAutostartToggle->isChecked() != autostartOn) {
+            QSignalBlocker blocker(m_serviceAutostartToggle);
+            m_serviceAutostartToggle->setChecked(autostartOn);
+        }
+        if (!m_serviceAutostartToggle->isEnabled())
+            m_serviceAutostartToggle->setEnabled(true);
     }
     if (m_devForceUnsupportedToggle && !m_busy) {
         if (m_devForceUnsupportedToggle->isChecked() !=
@@ -1966,7 +1986,6 @@ void CardPresenter::buildCards()
             {QStringLiteral("Sleep"), QStringLiteral("SET_RUNTIME manual")},
             {QStringLiteral("Stop"), QStringLiteral("SERVICE_DISABLE")},
             {QStringLiteral("Enable"), QStringLiteral("SERVICE_ENABLE")},
-            {QStringLiteral("Autostart"), QStringLiteral("UNIT_BOOT_ENABLE 1")},
         };
         QVector<QWidget *> lcBtns;
         for (const auto &entry : lcItems) {
@@ -1983,6 +2002,32 @@ void CardPresenter::buildCards()
             });
             lcBtns.push_back(btn);
         }
+        m_serviceAutostartToggle =
+            new SweepButton(QStringLiteral("Autostart"), lcGroup);
+        m_serviceAutostartToggle->setObjectName(
+            QStringLiteral("serviceAutostartToggle"));
+        m_serviceAutostartToggle->setCheckable(true);
+        m_serviceAutostartToggle->setProperty("toggleButton", true);
+        m_serviceAutostartToggle->setToolTip(QStringLiteral(
+            "Enable / Disable Desktop Login Autostart for System Tray"));
+        m_serviceAutostartToggle->setMinimumWidth(0);
+        QSizePolicy asp(QSizePolicy::Ignored, QSizePolicy::Minimum);
+        asp.setHeightForWidth(true);
+        m_serviceAutostartToggle->setSizePolicy(asp);
+        m_serviceAutostartToggle->setChecked(
+            sni_autostart_is_enabled(nullptr) != 0);
+        connect(m_serviceAutostartToggle, &QPushButton::toggled, this,
+                [this](bool enabled) {
+                    if (sni_autostart_set_enabled(nullptr, enabled ? 1 : 0,
+                                                  "qt6") != ERR_SUCCESS) {
+                        QSignalBlocker blocker(m_serviceAutostartToggle);
+                        m_serviceAutostartToggle->setChecked(
+                            sni_autostart_is_enabled(nullptr) != 0);
+                    }
+                    if (m_controller)
+                        (void)m_controller->requestRefresh(CARD_PAGE_SERVICE);
+                });
+        lcBtns.push_back(m_serviceAutostartToggle);
         packPillGrid(lcGrid, lcBtns, 2);
         lcLay->addLayout(lcGrid);
         appendLayoutCard(lcGroup, QStringLiteral("lifecycle-modes"), false);
@@ -2414,13 +2459,23 @@ void CardPresenter::buildGpuPage()
                             }
                         });
 
-                auto *hint = new QLabel(
-                    QStringLiteral("Click to view live GPU stats."),
-                    state->group);
-                hint->setProperty("rowSubtitle", true);
+                auto *liveBtn = new QPushButton(
+                    QIcon::fromTheme(
+                        QStringLiteral("utilities-system-monitor"),
+                        style()->standardIcon(QStyle::SP_ArrowForward)),
+                    QStringLiteral("Live GPU Stats"), state->group);
+                liveBtn->setObjectName(QStringLiteral("gpuLiveStatsBtn"));
+                liveBtn->setProperty("liveStatsBadge", true);
+                liveBtn->setCursor(Qt::PointingHandCursor);
+                liveBtn->setToolTip(
+                    QStringLiteral("Open live GPU telemetry visualizer"));
+                connect(liveBtn, &QPushButton::clicked, this, [this] {
+                    emit actionRequested(QStringLiteral("gpu-dashboard"),
+                                         QStringLiteral("live-gpu-stats"));
+                });
 
                 topBar->addWidget(m_gpuMetaLabel, 1, Qt::AlignVCenter);
-                topBar->addWidget(hint, 0, Qt::AlignVCenter);
+                topBar->addWidget(liveBtn, 0, Qt::AlignVCenter);
                 topBar->addWidget(m_gpuSelector, 0, Qt::AlignVCenter);
                 vb->insertLayout(0, topBar);
             }
@@ -2448,6 +2503,8 @@ void CardPresenter::buildGpuPage()
 
     m_gpuLactButton = new SweepButton(QStringLiteral("LACT"), launchRow);
     m_gpuLactButton->setProperty("primaryAction", true);
+    m_gpuLactButton->setMinimumWidth(160);
+    m_gpuLactButton->setMaximumWidth(320);
     m_gpuLactButton->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     connect(m_gpuLactButton, &QPushButton::clicked, this,
             [launchExternal] { launchExternal(QStringLiteral("launch-lact")); });
@@ -2455,6 +2512,8 @@ void CardPresenter::buildGpuPage()
     m_gpuCoreCtrlButton =
         new SweepButton(QStringLiteral("CoreCtrl"), launchRow);
     m_gpuCoreCtrlButton->setProperty("primaryAction", true);
+    m_gpuCoreCtrlButton->setMinimumWidth(160);
+    m_gpuCoreCtrlButton->setMaximumWidth(320);
     m_gpuCoreCtrlButton->setSizePolicy(QSizePolicy::Expanding,
                                        QSizePolicy::Fixed);
     connect(m_gpuCoreCtrlButton, &QPushButton::clicked, this,
@@ -2474,9 +2533,11 @@ void CardPresenter::buildGpuPage()
     m_gpuCoreCtrlButton->setVisible(hasCc);
     m_gpuNoToolsLabel->setVisible(!hasLact && !hasCc);
 
+    launchLayout->addStretch(1);
     launchLayout->addWidget(m_gpuLactButton, 1);
     launchLayout->addWidget(m_gpuCoreCtrlButton, 1);
-    launchLayout->addWidget(m_gpuNoToolsLabel, 1);
+    launchLayout->addWidget(m_gpuNoToolsLabel, 0);
+    launchLayout->addStretch(1);
     appendLayoutCard(launchRow, QStringLiteral("gpu-launchers"), true);
 
     for (const cardSPEC *card : m_controller->cardsForPage(m_page)) {
@@ -2894,8 +2955,7 @@ void CardPresenter::renderGamesList(const QString &payload)
 
     if (m_gamesSummaryLabel) {
         m_gamesSummaryLabel->setText(
-            QStringLiteral("System Curated Triggers ([GAMES_SYS]): %1 active "
-                           "entries  •  User Triggers ([GAMES_USR]): %2")
+            QStringLiteral("Built-in: %1  •  Custom: %2")
                 .arg(m_gamesSysEntries.size())
                 .arg(m_gamesUsrEntries.size()));
     }
@@ -2911,7 +2971,7 @@ void CardPresenter::showGamesListDialog()
     dlg->resize(520, 440);
     auto *vl = new QVBoxLayout(dlg);
     auto *info = new QLabel(
-        QStringLiteral("Curated System Triggers: %1   •   User Triggers: %2")
+        QStringLiteral("Built-in: %1  •  Custom: %2")
             .arg(m_gamesSysEntries.size())
             .arg(m_gamesUsrEntries.size()),
         dlg);
@@ -2922,13 +2982,13 @@ void CardPresenter::showGamesListDialog()
     view->setReadOnly(true);
     view->setProperty("monospace", true);
     QString text;
-    text += QStringLiteral("[GAMES_USR]\n");
+    text += QStringLiteral("Custom Triggers\n");
     if (m_gamesUsrEntries.isEmpty())
         text += QStringLiteral("  (none)\n");
     else
         for (const QString &e : m_gamesUsrEntries)
             text += QStringLiteral("  ") + e + QLatin1Char('\n');
-    text += QStringLiteral("\n[GAMES_SYS]\n");
+    text += QStringLiteral("\nBuilt-in Triggers\n");
     if (m_gamesSysEntries.isEmpty())
         text += QStringLiteral("  (none)\n");
     else
@@ -3053,8 +3113,7 @@ void CardPresenter::buildProfilePage()
     gLay->setSpacing(8);
 
     m_gamesSummaryLabel = new QLabel(
-        QStringLiteral("System Curated Triggers ([GAMES_SYS]): 0 active "
-                       "entries  •  User Triggers ([GAMES_USR]): 0"),
+        QStringLiteral("Built-in: 0  •  Custom: 0"),
         gamesGroup);
     m_gamesSummaryLabel->setProperty("rowSubtitle", true);
     m_gamesSummaryLabel->setWordWrap(true);
@@ -3131,12 +3190,14 @@ void CardPresenter::buildProfilePage()
         mLay->setContentsMargins(14, 10, 14, 12);
         auto *mBtn = new SweepButton(QStringLiteral("Management"), mgmtGroup);
         mBtn->setProperty("popupAction", true);
+        mBtn->setMinimumWidth(180);
+        mBtn->setMaximumWidth(340);
         mBtn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         connect(mBtn, &QPushButton::clicked, this, [this] {
             emit actionRequested(QStringLiteral("profile-manager"),
                                  QStringLiteral("management"));
         });
-        mLay->addWidget(mBtn);
+        mLay->addWidget(mBtn, 0, Qt::AlignLeft);
         appendLayoutCard(mgmtGroup, QStringLiteral("profile-snapshot-management"),
                          false);
 
@@ -3420,10 +3481,21 @@ CardPresenter::CardState *CardPresenter::buildCard(
 
     const QString specId = itemText(card->id);
     if (specId == QStringLiteral("cpu-dashboard")) {
-        auto *hint = new QLabel(
-            QStringLiteral("Click to view live CPU stats."), state->group);
-        hint->setProperty("rowSubtitle", true);
-        cardLayout->addWidget(hint, 0, Qt::AlignRight);
+        auto *liveBtn = new QPushButton(
+            QIcon::fromTheme(
+                QStringLiteral("utilities-system-monitor"),
+                style()->standardIcon(QStyle::SP_ArrowForward)),
+            QStringLiteral("Live CPU Stats"), state->group);
+        liveBtn->setObjectName(QStringLiteral("cpuLiveStatsBtn"));
+        liveBtn->setProperty("liveStatsBadge", true);
+        liveBtn->setCursor(Qt::PointingHandCursor);
+        liveBtn->setToolTip(
+            QStringLiteral("Open live CPU telemetry visualizer"));
+        connect(liveBtn, &QPushButton::clicked, this, [this] {
+            emit actionRequested(QStringLiteral("cpu-dashboard"),
+                                 QStringLiteral("live-cpu-stats"));
+        });
+        cardLayout->addWidget(liveBtn, 0, Qt::AlignRight);
     }
     if (specId == QStringLiteral("kernel-settings")) {
         m_scxBanner = new QLabel(state->group);
@@ -3850,6 +3922,10 @@ QWidget *CardPresenter::buildItem(CardState *state, const cardITEM *item,
         else if (!isProfileCta && !isDanger && !isMode && !isPrimary)
             itemState->action->setIcon(
                 style()->standardIcon(QStyle::SP_ArrowForward));
+        if (isDanger) {
+            itemState->action->setMinimumWidth(200);
+            itemState->action->setMaximumWidth(360);
+        }
         QSizePolicy asp(isSysProfAction ? QSizePolicy::Fixed
                                         : QSizePolicy::Expanding,
                         isSysProfAction ? QSizePolicy::Fixed
@@ -4174,6 +4250,7 @@ PageWidget::PageWidget(Controller *controller, cardPAGE page, PageScope scope,
     : QWidget(parent)
     , m_presenter(new CardPresenter(controller, page, scope, this))
 {
+    static constexpr int kMaxContentWidth = 1360;
     setObjectName(QStringLiteral("pageRoot"));
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(24, 16, 24, 20);
@@ -4181,6 +4258,7 @@ PageWidget::PageWidget(Controller *controller, cardPAGE page, PageScope scope,
     if (page == CARD_PAGE_DASHBOARD) {
         m_hero = new QFrame(this);
         m_hero->setObjectName(QStringLiteral("pageHero"));
+        m_hero->setMaximumWidth(kMaxContentWidth);
         auto *heroLayout = new QVBoxLayout(m_hero);
         heroLayout->setContentsMargins(8, 4, 8, 4);
         auto *artwork = new QLabel(m_hero);
@@ -4192,13 +4270,24 @@ PageWidget::PageWidget(Controller *controller, cardPAGE page, PageScope scope,
         artwork->setPixmap(pixmap.scaled(220, 140, Qt::KeepAspectRatio,
                                          Qt::SmoothTransformation));
         heroLayout->addWidget(artwork, 1);
-        layout->addWidget(m_hero);
+        auto *heroWrap = new QHBoxLayout();
+        heroWrap->setContentsMargins(0, 0, 0, 0);
+        heroWrap->addWidget(m_hero, 1);
+        layout->addLayout(heroWrap);
     }
     auto *scroll = new QScrollArea(this);
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scroll->setWidget(m_presenter);
+    auto *scrollHost = new QWidget(scroll);
+    scrollHost->setObjectName(QStringLiteral("pageScrollHost"));
+    auto *hostLayout = new QHBoxLayout(scrollHost);
+    hostLayout->setContentsMargins(0, 0, 0, 0);
+    hostLayout->setSpacing(0);
+    m_presenter->setMaximumWidth(kMaxContentWidth);
+    m_presenter->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    hostLayout->addWidget(m_presenter, 1);
+    scroll->setWidget(scrollHost);
     layout->addWidget(scroll);
     connect(m_presenter, &CardPresenter::dirtyChanged, this,
             &PageWidget::dirtyChanged);
@@ -4258,8 +4347,13 @@ void PageWidget::setPageTitle(const QString &title)
     if (!m_pageTitle) {
         m_pageTitle = new QLabel(title.toUpper(), this);
         m_pageTitle->setProperty("pageTitle", true);
-        if (auto *layout = qobject_cast<QVBoxLayout *>(QWidget::layout()))
-            layout->insertWidget(0, m_pageTitle);
+        m_pageTitle->setMaximumWidth(1360);
+        if (auto *layout = qobject_cast<QVBoxLayout *>(QWidget::layout())) {
+            auto *titleWrap = new QHBoxLayout();
+            titleWrap->setContentsMargins(0, 0, 0, 0);
+            titleWrap->addWidget(m_pageTitle, 1);
+            layout->insertLayout(0, titleWrap);
+        }
     } else {
         m_pageTitle->setText(title.toUpper());
     }

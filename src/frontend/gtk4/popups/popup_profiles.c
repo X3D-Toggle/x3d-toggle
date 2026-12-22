@@ -277,8 +277,7 @@ static void games_list_render(gamesLIST_POPUP *popup) {
   size_t shown_sys = 0;
 
   if (filter == 0 || filter == 1) {
-    int w = snprintf(buf + pos, 65536 - pos,
-                     "=== USER TRIGGERS ([GAMES_USR]) ===\n");
+    int w = snprintf(buf + pos, 65536 - pos, "=== CUSTOM TRIGGERS ===\n");
     if (w > 0 && pos + (size_t)w < 65536)
       pos += (size_t)w;
     for (size_t i = 0; i < popup->usr_count; i++) {
@@ -301,8 +300,7 @@ static void games_list_render(gamesLIST_POPUP *popup) {
   }
 
   if (filter == 0 || filter == 2) {
-    int w = snprintf(buf + pos, 65536 - pos,
-                     "=== SYSTEM CURATED TRIGGERS ([GAMES_SYS]) ===\n");
+    int w = snprintf(buf + pos, 65536 - pos, "=== BUILT-IN TRIGGERS ===\n");
     if (w > 0 && pos + (size_t)w < 65536)
       pos += (size_t)w;
     for (size_t i = 0; i < popup->sys_count; i++) {
@@ -322,7 +320,7 @@ static void games_list_render(gamesLIST_POPUP *popup) {
 
   char summary[192];
   snprintf(summary, sizeof(summary),
-           "System Curated: %zu  •  User Triggers: %zu  •  Showing: %zu",
+           "Built-in: %zu  •  Custom: %zu  •  Showing: %zu",
            popup->sys_count, popup->usr_count, shown_usr + shown_sys);
   control_label_set_text(popup->lbl_summary, summary);
   widget_set_text(popup->tv_list, buf);
@@ -419,9 +417,9 @@ static void on_games_destroy(void *userdata) {
 
 void popup_profiles_show_games_list(gtkWINDOW *parent, guiIPC *ipc) {
   static const char *const k_filters[] = {
-      "All Games (System + User)",
-      "User Triggers ([GAMES_USR])",
-      "System Curated ([GAMES_SYS])",
+      "All Games (Built-in + Custom)",
+      "Custom Triggers",
+      "Built-in Triggers",
   };
   gtkWIDGET *dd =
       control_dropdown_new(k_filters, sizeof(k_filters) / sizeof(k_filters[0]));

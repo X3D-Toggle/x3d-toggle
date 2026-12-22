@@ -4,15 +4,15 @@
 #include "buttons.h"
 #include "pg_common.h"
 #include "pg_widgets.h"
+#include "sni_core.h"
 
 static const char *const k_detect_labels[] = {"Strict", "Loose"};
 static const char *const k_falls[] = {"default", "cache", "frequency"};
 static const char *const k_states[] = {"default", "auto", "manual"};
-static const char *const k_lc_labels[5] = {"Wake", "Sleep", "Stop", "Enable",
-                                           "Autostart"};
-static const char *const k_lc_cmds[5] = {
-    "SERVICE_WAKE", "SET_RUNTIME manual", "SERVICE_DISABLE",
-    "SET_RUNTIME default", "SET_RUNTIME auto"};
+static const char *const k_lc_labels[4] = {"Wake", "Sleep", "Stop", "Enable"};
+static const char *const k_lc_cmds[4] = {"SERVICE_WAKE", "SET_RUNTIME manual",
+                                         "SERVICE_DISABLE",
+                                         "SET_RUNTIME default"};
 
 typedef struct {
   gtkWIDGET *stg;
@@ -36,6 +36,7 @@ static struct {
 
   svcBEHAVIOR_CONTROLS main;
   svcBEHAVIOR_CONTROLS standalone;
+  gtkWIDGET *tb_autostart;
   bool suppress_live_toggles;
 } g_svc;
 
@@ -137,6 +138,7 @@ static void sync_live_rows(void) {
   const modelSTATE *model = client_model_const(g_svc.ctx.ipc);
   bool boot = model && model->policy.valid && model->policy.boot_enabled;
   bool adv = client_get_adv_enabled(g_svc.ctx.ipc);
+  bool autostart = sni_autostart_is_enabled(NULL) != 0;
   g_svc.suppress_live_toggles = true;
   if (g_svc.main.tb_systemd_persist)
     widget_set_active(g_svc.main.tb_systemd_persist, boot);
@@ -146,6 +148,8 @@ static void sync_live_rows(void) {
     widget_set_active(g_svc.standalone.tb_systemd_persist, boot);
   if (g_svc.standalone.tb_adv_options)
     widget_set_active(g_svc.standalone.tb_adv_options, adv);
+  if (g_svc.tb_autostart)
+    widget_set_active(g_svc.tb_autostart, autostart);
   g_svc.suppress_live_toggles = false;
   sync_conflict_banner();
 }
@@ -235,6 +239,24 @@ static void on_lifecycle_clicked(gtkWIDGET *w, void *userdata) {
     return;
   if (!client_queue_command(g_svc.ctx.ipc, 50, cmd, on_lifecycle_result, NULL))
     pg_notify(&g_svc.ctx, "Lifecycle command could not be queued");
+}
+
+static void on_autostart_changed(gtkWIDGET *tb, void *d) {
+  (void)d;
+  if (g_svc.suppress_live_toggles)
+    return;
+  bool enabled = widget_get_active(tb);
+  if (sni_autostart_set_enabled(NULL, enabled ? 1 : 0, "gtk4") != ERR_SUCCESS) {
+    pg_notify(&g_svc.ctx, "Failed to update desktop autostart entry");
+    g_svc.suppress_live_toggles = true;
+    widget_set_active(tb, sni_autostart_is_enabled(NULL) != 0);
+    g_svc.suppress_live_toggles = false;
+    return;
+  }
+  pg_notify(&g_svc.ctx, enabled ? "Desktop autostart enabled"
+                                : "Desktop autostart disabled");
+  if (g_svc.ctx.poll_dashboard_now)
+    g_svc.ctx.poll_dashboard_now(g_svc.ctx.frame);
 }
 
 static void on_boot_result(const clientJOB_RESULT *result, void *userdata) {
@@ -383,12 +405,15 @@ static gtkWIDGET *build(const pgCTX *ctx) {
 
   gtkWIDGET *imm = immediate_new("LIFECYCLE MODES");
   gtkWIDGET *lc_btns[5];
-  for (int i = 0; i < 5; i++) {
+  for (int i = 0; i < 4; i++) {
     lc_btns[i] = control_button_new(k_lc_labels[i]);
     widget_set_css_class(lc_btns[i], "x3d-toggle-pill");
     widget_connect_clicked(lc_btns[i], on_lifecycle_clicked,
                            (void *)k_lc_cmds[i]);
   }
+  g_svc.tb_autostart = control_toggle_new("Autostart");
+  widget_connect_changed(g_svc.tb_autostart, on_autostart_changed, NULL);
+  lc_btns[4] = g_svc.tb_autostart;
   immediate_set_grid_items(imm, lc_btns, 5);
   control_card_grid_append(card_grid, imm);
 

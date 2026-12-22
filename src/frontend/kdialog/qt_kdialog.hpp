@@ -14,6 +14,8 @@
 
 namespace kdialog_surface {
 
+QStringList dialogIconArguments();
+
 class Controller final {
 public:
   struct ServiceConfig {

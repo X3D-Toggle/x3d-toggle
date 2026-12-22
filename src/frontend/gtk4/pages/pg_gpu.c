@@ -184,6 +184,10 @@ static gtkWIDGET *build(const pgCTX *ctx) {
   g_gpu.root = page;
 
   gtkWIDGET *w_dash = card_current_new("GPU DASHBOARD", true);
+  gtkWIDGET *btn_live = control_popup_button_new("Live GPU Stats");
+  widget_set_css_class(btn_live, "x3d-live-stats-pill");
+  widget_connect_clicked(btn_live, on_gpu_dash_activated, NULL);
+  card_current_add_header_suffix(w_dash, btn_live);
   static const char *const k_placeholder[] = {"Scanning AMD GPUs..."};
   g_gpu.dd_gpu_select = control_dropdown_new(k_placeholder, 1);
   widget_set_visible(g_gpu.dd_gpu_select, false);
@@ -198,12 +202,17 @@ static gtkWIDGET *build(const pgCTX *ctx) {
   widget_append(page, w_dash);
 
   gtkWIDGET *launch_grid = control_grid_new();
+  widget_set_align(launch_grid, CONTROL_ALIGN_CENTER, CONTROL_ALIGN_CENTER);
   g_gpu.btn_gpu_lact = control_button_new("LACT");
   g_gpu.btn_gpu_corectrl = control_button_new("CoreCtrl");
   widget_set_css_class(g_gpu.btn_gpu_lact, "x3d-primary");
   widget_set_css_class(g_gpu.btn_gpu_corectrl, "x3d-primary");
+  widget_set_size_request(g_gpu.btn_gpu_lact, 180, -1);
+  widget_set_size_request(g_gpu.btn_gpu_corectrl, 180, -1);
   gtkWIDGET *lbtns[] = {g_gpu.btn_gpu_lact, g_gpu.btn_gpu_corectrl};
   control_grid_pack_centered(launch_grid, lbtns, PG_COUNT(lbtns));
+  widget_set_expand(g_gpu.btn_gpu_lact, false, false);
+  widget_set_expand(g_gpu.btn_gpu_corectrl, false, false);
   widget_append(page, launch_grid);
 
   g_gpu.lbl_gpu_no_tools = pg_subtitle_label(

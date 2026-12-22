@@ -261,14 +261,26 @@ void applyAccentOverride(Palette &palette, int colorIndex, bool isLight)
                                 : rgbaString(base, 0.16);
     palette.dropdownSelBg = isLight ? base.lighter(170).name()
                                     : base.darker(320).name();
-    palette.sidebarSelectedBg = isLight ? rgbaString(base, 0.18)
-                                        : rgbaString(base, 0.16);
-    if (palette.imperial)
-        palette.sidebarSelectedBorder = hex;
+    palette.sidebarSelectedBg = isLight ? rgbaString(base, 0.24)
+                                        : rgbaString(base, 0.18);
+    palette.sidebarSelectedBorder = isLight ? palette.accentDark : hex;
     palette.toggleCheckedStart = hex;
     palette.toggleCheckedEnd = hex;
     palette.toggleCheckedBorder = hex;
     palette.toggleCheckedText = QStringLiteral("#0A0A0A");
+    if (isLight) {
+        palette.popupTop = rgbaString(base, 0.14);
+        palette.popupBottom = rgbaString(base, 0.22);
+        palette.popupBorder = rgbaString(base, 0.56);
+        palette.popupAccent = palette.accentDark;
+        palette.popupText = base.darker(160).name();
+    } else {
+        palette.popupTop = rgbaString(base, 0.24);
+        palette.popupBottom = rgbaString(base, 0.14);
+        palette.popupBorder = rgbaString(base, 0.54);
+        palette.popupAccent = hex;
+        palette.popupText = base.lighter(135).name();
+    }
     palette.sliderFill = hex;
     palette.sliderHandleBorder = hex;
     palette.applyDisabledBg = rgbaString(base, 0.22);
@@ -294,7 +306,7 @@ Palette paletteFor(int themeIndex, int colorIndex)
         p.panelEnd = QStringLiteral("#0B0D0A");
         p.cardBorderTop = QStringLiteral("3px solid #C0A36A");
         p.text = QStringLiteral("#D8D5CA");
-        p.muted = QStringLiteral("#9E9580");
+        p.muted = QStringLiteral("#BEB5A0");
         p.accent = QStringLiteral("#C0A36A");
         p.accentDark = QStringLiteral("#906824");
         p.border = QStringLiteral("rgba(144, 104, 36, 140)");
@@ -315,11 +327,11 @@ Palette paletteFor(int themeIndex, int colorIndex)
         p.toggleCheckedEnd = QStringLiteral("#C0A36A");
         p.toggleCheckedBorder = QStringLiteral("#4ADE80");
         p.toggleCheckedText = QStringLiteral("#0B0D0A");
-        p.popupTop = QStringLiteral("#193115");
-        p.popupBottom = QStringLiteral("#11210E");
-        p.popupBorder = QStringLiteral("rgba(74, 222, 128, 128)");
-        p.popupAccent = QStringLiteral("#4ADE80");
-        p.popupText = QStringLiteral("#6EE7A0");
+        p.popupTop = QStringLiteral("#261F10");
+        p.popupBottom = QStringLiteral("#19150B");
+        p.popupBorder = QStringLiteral("rgba(192, 163, 106, 138)");
+        p.popupAccent = QStringLiteral("#C0A36A");
+        p.popupText = QStringLiteral("#E2CA96");
         p.sliderFill = QStringLiteral("#C0A36A");
         p.sliderHandleBorder = QStringLiteral("#C0A36A");
         p.applyDisabledBg = QStringLiteral("rgba(144, 104, 36, 48)");
@@ -338,7 +350,7 @@ Palette paletteFor(int themeIndex, int colorIndex)
         p.panelEnd = QStringLiteral("#262A2E");
         p.cardBorderTop = QStringLiteral("1px solid #3B4045");
         p.text = QStringLiteral("#FCFCFC");
-        p.muted = QStringLiteral("#A6AEB6");
+        p.muted = QStringLiteral("#C2CAD2");
         p.accent = QStringLiteral("#3DAEE9");
         p.accentDark = QStringLiteral("#2E6F93");
         p.border = QStringLiteral("#3B4045");
@@ -386,8 +398,8 @@ Palette paletteFor(int themeIndex, int colorIndex)
         p.accentDark = QStringLiteral("#1C71D8");
         p.border = QStringLiteral("#DCDEE2");
         p.selection = QStringLiteral("rgba(53, 132, 228, 36)");
-        p.sidebarSelectedBg = QStringLiteral("rgba(0, 0, 0, 22)");
-        p.sidebarSelectedBorder = QStringLiteral("transparent");
+        p.sidebarSelectedBg = QStringLiteral("rgba(53, 132, 228, 46)");
+        p.sidebarSelectedBorder = QStringLiteral("#1C71D8");
         p.value = QStringLiteral("#1C71D8");
         p.valueAlt = QStringLiteral("#087F8C");
         p.btnBg = QStringLiteral("#F0F1F3");
@@ -418,18 +430,18 @@ Palette paletteFor(int themeIndex, int colorIndex)
         p.headerBorder = QStringLiteral("#3E3E40");
         p.headerTitleColor = QStringLiteral("#FFFFFF");
         p.pageTitleColor = QStringLiteral("#FFFFFF");
-        p.cardTitleColor = QStringLiteral("#9E9EA4");
+        p.cardTitleColor = QStringLiteral("#B8B8C0");
         p.panel = QStringLiteral("#2E2E30");
         p.panelEnd = QStringLiteral("#2E2E30");
         p.cardBorderTop = QStringLiteral("1px solid #3F3F42");
         p.text = QStringLiteral("#F2F2F4");
-        p.muted = QStringLiteral("#9E9EA4");
+        p.muted = QStringLiteral("#C0C0C8");
         p.accent = QStringLiteral("#3584E4");
         p.accentDark = QStringLiteral("#1C71D8");
         p.border = QStringLiteral("#3F3F42");
         p.selection = QStringLiteral("rgba(255, 255, 255, 22)");
-        p.sidebarSelectedBg = QStringLiteral("rgba(255, 255, 255, 24)");
-        p.sidebarSelectedBorder = QStringLiteral("transparent");
+        p.sidebarSelectedBg = QStringLiteral("rgba(53, 132, 228, 42)");
+        p.sidebarSelectedBorder = QStringLiteral("#62A0EA");
         p.value = QStringLiteral("#78AEED");
         p.valueAlt = QStringLiteral("#4DD0E1");
         p.btnBg = QStringLiteral("#3A3A3D");
@@ -512,18 +524,18 @@ Palette paletteFor(int themeIndex, int colorIndex)
         p.headerBorder = QStringLiteral("#2A2A2A");
         p.headerTitleColor = QStringLiteral("#F0F0F0");
         p.pageTitleColor = QStringLiteral("#F0F0F0");
-        p.cardTitleColor = QStringLiteral("#9A9A9A");
+        p.cardTitleColor = QStringLiteral("#B6B6B6");
         p.panel = QStringLiteral("#161616");
         p.panelEnd = QStringLiteral("#161616");
         p.cardBorderTop = QStringLiteral("1px solid #2A2A2A");
         p.text = QStringLiteral("#F0F0F0");
-        p.muted = QStringLiteral("#888888");
+        p.muted = QStringLiteral("#B0B0B0");
         p.accent = QStringLiteral("#E8611A");
         p.accentDark = QStringLiteral("#8A3A17");
         p.border = QStringLiteral("#2A2A2A");
         p.selection = QStringLiteral("rgba(232, 97, 26, 41)");
-        p.sidebarSelectedBg = QStringLiteral("rgba(232, 97, 26, 41)");
-        p.sidebarSelectedBorder = QStringLiteral("transparent");
+        p.sidebarSelectedBg = QStringLiteral("rgba(232, 97, 26, 44)");
+        p.sidebarSelectedBorder = QStringLiteral("#E8611A");
         p.value = QStringLiteral("#4DD0E1");
         p.valueAlt = QStringLiteral("#00BFA5");
         p.btnBg = QStringLiteral("#1F1F1F");
@@ -536,11 +548,11 @@ Palette paletteFor(int themeIndex, int colorIndex)
         p.toggleCheckedEnd = QStringLiteral("#F59E0B");
         p.toggleCheckedBorder = QStringLiteral("#F59E0B");
         p.toggleCheckedText = QStringLiteral("#0A0A0A");
-        p.popupTop = QStringLiteral("#1B2C35");
-        p.popupBottom = QStringLiteral("#132027");
-        p.popupBorder = QStringLiteral("rgba(77, 208, 225, 115)");
-        p.popupAccent = QStringLiteral("#4DD0E1");
-        p.popupText = QStringLiteral("#6EE2F0");
+        p.popupTop = QStringLiteral("#2B1A12");
+        p.popupBottom = QStringLiteral("#1E130D");
+        p.popupBorder = QStringLiteral("rgba(232, 97, 26, 128)");
+        p.popupAccent = QStringLiteral("#E8611A");
+        p.popupText = QStringLiteral("#F5B076");
         p.sliderFill = QStringLiteral("#E8611A");
         p.sliderHandleBorder = QStringLiteral("#E8611A");
         p.applyDisabledBg = QStringLiteral("rgba(232, 97, 26, 42)");
@@ -787,7 +799,7 @@ QListWidget#pageSidebar::item {
 QListWidget#pageSidebar::item:selected {
     background: @sidebarSelectedBg@;
     border-left: 3px solid @sidebarSelectedBorder@;
-    color: @accent@;
+    color: @sidebarSelectedText@;
     font-weight: 700;
 }
 QListWidget#pageSidebar::item:hover:!selected {
@@ -797,7 +809,7 @@ QListWidget#pageSidebar::item:hover:!selected {
 QStackedWidget {
     background: @window@;
 }
-QWidget#pageRoot, QFrame#cardPresenter, QScrollArea {
+QWidget#pageRoot, QWidget#pageScrollHost, QFrame#cardPresenter, QScrollArea {
     background: @window@;
 }
 QScrollArea {
@@ -1020,6 +1032,46 @@ QLabel[statusBadge="true"][statusKind="fail"] {
     background: rgba(239, 68, 68, 34);
     color: #F87171;
 }
+QFrame[metricTile="true"] {
+    background: @window@;
+    border: 1px solid @border@;
+    border-radius: @controlRadius@px;
+}
+QLabel[metricLabel="true"] {
+    color: @muted@;
+    font-size: @subSize@pt;
+    font-weight: 700;
+    letter-spacing: 0.7px;
+}
+QLabel[metricValue="true"] {
+    color: @value@;
+    font-family: @mono@;
+    font-size: 13pt;
+    font-weight: 700;
+}
+QLabel[metricDetail="true"] {
+    color: @muted@;
+    font-family: @mono@;
+    font-size: @subSize@pt;
+    font-weight: 400;
+}
+QToolButton[disclosureButton="true"] {
+    background: @btnBg@;
+    color: @text@;
+    border: 1px solid @btnBorder@;
+    border-radius: @controlRadius@px;
+    padding: 6px 10px;
+    font-weight: 600;
+    text-align: left;
+}
+QToolButton[disclosureButton="true"]:hover {
+    border-color: @accent@;
+    color: @accent@;
+}
+QToolButton[disclosureButton="true"]:checked {
+    border-color: @accent@;
+    background: @selection@;
+}
 QProgressBar {
     background: @window@;
     color: @text@;
@@ -1063,8 +1115,13 @@ QComboBox {
     padding-right: 28px;
 }
 QPlainTextEdit:focus, QLineEdit:focus, QComboBox:focus, QSpinBox:focus,
-QComboBox:hover, QSpinBox:hover {
+QComboBox:hover:!disabled, QSpinBox:hover:!disabled {
     border-color: @accent@;
+}
+QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled {
+    background-color: @window@;
+    color: @muted@;
+    border-color: @divider@;
 }
 QComboBox::drop-down {
     subcontrol-origin: padding;
@@ -1181,6 +1238,21 @@ QPushButton[popupAction="true"] {
     font-weight: 700;
 }
 QPushButton[popupAction="true"]:hover:!disabled {
+    border-color: @popupAccent@;
+    color: @text@;
+}
+QPushButton[liveStatsBadge="true"] {
+    min-height: 22px;
+    padding: 3px 10px;
+    background: @selection@;
+    color: @popupText@;
+    border: 1px solid @popupBorder@;
+    border-radius: @controlRadius@px;
+    font-size: @subSize@pt;
+    font-weight: 700;
+}
+QPushButton[liveStatsBadge="true"]:hover:!disabled {
+    background: @popupTop@;
     border-color: @popupAccent@;
     color: @text@;
 }
@@ -1403,6 +1475,8 @@ QMessageBox, QDialog {
                   palette.sidebarSelectedBg);
     style.replace(QStringLiteral("@sidebarSelectedBorder@"),
                   palette.sidebarSelectedBorder);
+    style.replace(QStringLiteral("@sidebarSelectedText@"),
+                  palette.isLight ? palette.accentDark : palette.accent);
     style.replace(QStringLiteral("@value@"), palette.value);
     style.replace(QStringLiteral("@btnBg@"), palette.btnBg);
     style.replace(QStringLiteral("@btnBorder@"), palette.btnBorder);

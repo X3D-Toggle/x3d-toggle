@@ -1,6 +1,8 @@
 #ifndef GTK_ZENITY_H
 #define GTK_ZENITY_H
 
+#include <stddef.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -38,6 +40,10 @@ typedef struct {
 
 gtkZenityResult gtk_zenity_run(const gtkZenityRequest *request);
 gtkZenityResult gtk_zenity_panel_run(void);
+int gtk_zenity_parse_ipc_reply(const char *wire, char *payload,
+                               size_t payload_size);
+const char *gtk_zenity_friendly_mode(const char *raw);
+const char *gtk_zenity_mode_tag(const char *raw);
 const char *gtk_zenity_result_string(gtkZenityResult result);
 int gtk_zenity_main(int argc, char **argv);
 

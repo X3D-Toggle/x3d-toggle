@@ -103,6 +103,15 @@ int main(int argc, char *argv[])
     assert(setenv("XDG_RUNTIME_DIR", tmpRuntime, 1) == 0);
     assert(sni_plasmoid_is_active() == 0);
 
+    const char *origCfg = getenv("XDG_CONFIG_HOME");
+    char savedCfg[512] = {0};
+    const bool hadCfg = origCfg != nullptr;
+    if (hadCfg)
+        snprintf(savedCfg, sizeof(savedCfg), "%s", origCfg);
+    char tmpCfg[] = "/tmp/x3d-plasmoid-cfg-XXXXXX";
+    assert(mkdtemp(tmpCfg) != nullptr);
+    assert(setenv("XDG_CONFIG_HOME", tmpCfg, 1) == 0);
+
     /* 1. Verify PlasmoidIpcBridge properties, mock IPC, and atomic flock */
     MockIpc mock;
     {
@@ -134,6 +143,17 @@ int main(int argc, char *argv[])
         bridge.setMasterEnabled(false);
         pumpEvents(150);
         assert(mock.commands.contains(QStringLiteral("SERVICE_DISABLE")));
+
+        /* Desktop login autostart active/passive toggle (local XDG entry, no IPC) */
+        assert(!bridge.autostartEnabled());
+        assert(sni_autostart_is_enabled(nullptr) == 0);
+        bridge.triggerLifecycle(static_cast<int>(SNI_LIFECYCLE_AUTOSTART), true);
+        assert(bridge.autostartEnabled());
+        assert(sni_autostart_is_enabled(nullptr) == 1);
+        assert(!mock.commands.contains(QStringLiteral("SET_RUNTIME auto")));
+        bridge.setAutostartEnabled(false);
+        assert(!bridge.autostartEnabled());
+        assert(sni_autostart_is_enabled(nullptr) == 0);
     }
 
     /* Lock must be cleanly released on bridge destruction */
@@ -166,5 +186,14 @@ int main(int argc, char *argv[])
     snprintf(lockDir, sizeof(lockDir), "%s/x3d-toggle", tmpRuntime);
     (void)rmdir(lockDir);
     (void)rmdir(tmpRuntime);
+
+    char autoDir[384];
+    snprintf(autoDir, sizeof(autoDir), "%s/autostart", tmpCfg);
+    (void)rmdir(autoDir);
+    (void)rmdir(tmpCfg);
+    if (hadCfg)
+        assert(setenv("XDG_CONFIG_HOME", savedCfg, 1) == 0);
+    else
+        assert(unsetenv("XDG_CONFIG_HOME") == 0);
     return 0;
 }

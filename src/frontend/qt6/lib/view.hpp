@@ -87,6 +87,7 @@ private:
     SniController *m_sni{nullptr};
     YcruncherPage *m_ycruncherPage{nullptr};
     QWidget *m_sidebarPane{nullptr};
+    QWidget *m_sidebarActionsBox{nullptr};
     QListWidget *m_sidebar{nullptr};
     QStackedWidget *m_stack{nullptr};
     QToolButton *m_menuButton{nullptr};

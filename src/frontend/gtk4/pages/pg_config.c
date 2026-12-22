@@ -740,7 +740,7 @@ static bool on_kern_apply(gtkWIDGET *w, void *d) {
 static gtkWIDGET *build(const pgCTX *ctx) {
   g_cfg.ctx = *ctx;
   gtkWIDGET *page =
-      view_add_page(ctx->view, "advanced", "Advanced Configuration");
+      view_add_page(ctx->view, "advanced", "Advanced Config");
   if (!page)
     return NULL;
   g_cfg.root = page;
@@ -1054,7 +1054,7 @@ static void default_all(void) { widgets_page_default_all(CARD_PAGE_ADVANCED); }
 const pgMODULE *pg_config_get_module(void) {
   static const pgMODULE module = {
       .id = "advanced",
-      .title = "Advanced Configuration",
+      .title = "Advanced Config",
       .is_subnav = true,
       .initially_hidden = true,
       .build = build,

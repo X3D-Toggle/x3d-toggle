@@ -401,8 +401,12 @@ void SniPopover::buildUi()
     m_btnWake->setProperty("sniFooterBtn", true);
     m_btnSleep = new QPushButton(QStringLiteral("Sleep"), footerWrap);
     m_btnSleep->setProperty("sniFooterBtn", true);
-    m_btnAutostart = new QPushButton(QStringLiteral("Autostart"), footerWrap);
+    m_btnAutostart = makeToggle(QStringLiteral("Autostart"), footerWrap);
+    m_btnAutostart->setObjectName(QStringLiteral("sniAutostartBtn"));
     m_btnAutostart->setProperty("sniFooterBtn", true);
+    m_btnAutostart->setToolTip(QStringLiteral(
+        "Enable / Disable Desktop Login Autostart for System Tray"));
+    m_btnAutostart->setChecked(sni_autostart_is_enabled(nullptr) != 0);
     m_tbSystemdUnit = makeToggle(QStringLiteral("Boot Unit"), footerWrap);
     m_tbSystemdUnit->setProperty("sniFooterBtn", true);
     m_tbSystemdUnit->setToolTip(QStringLiteral("Enable / Disable Systemd Boot Unit"));
@@ -415,9 +419,17 @@ void SniPopover::buildUi()
         dispatchCommand(QString::fromUtf8(
             sni_lifecycle_command(SNI_LIFECYCLE_SLEEP, 1)));
     });
-    connect(m_btnAutostart, &QPushButton::clicked, this, [this] {
-        dispatchCommand(QString::fromUtf8(
-            sni_lifecycle_command(SNI_LIFECYCLE_AUTOSTART, 1)));
+    connect(m_btnAutostart, &QPushButton::toggled, this, [this](bool on) {
+        if (m_syncing)
+            return;
+        if (sni_autostart_set_enabled(nullptr, on ? 1 : 0, "qt6") !=
+            ERR_SUCCESS) {
+            QSignalBlocker b(m_btnAutostart);
+            m_btnAutostart->setChecked(sni_autostart_is_enabled(nullptr) != 0);
+            return;
+        }
+        if (m_controller)
+            (void)m_controller->requestRefresh(CARD_PAGE_SERVICE);
     });
     connect(m_tbSystemdUnit, &QPushButton::toggled, this, [this](bool on) {
         if (m_syncing)
@@ -1164,6 +1176,10 @@ void SniPopover::showEvent(QShowEvent *event)
 {
     QFrame::showEvent(event);
     syncLayerDesiredSize();
+    if (m_btnAutostart) {
+        QSignalBlocker b(m_btnAutostart);
+        m_btnAutostart->setChecked(sni_autostart_is_enabled(nullptr) != 0);
+    }
     if (m_controller && !m_controller->busy()) {
         (void)m_controller->requestRefresh(CARD_PAGE_SERVICE);
         (void)m_controller->requestCommands(
@@ -1437,6 +1453,8 @@ void SniPopover::syncState(const ModelViewState &model,
         model.boost.compare(QStringLiteral("ON"), Qt::CaseInsensitive) == 0 ||
         model.boost == QStringLiteral("1"));
     setComboByData(m_ddState, model.runtimeState.toLower());
+    if (m_btnAutostart)
+        m_btnAutostart->setChecked(sni_autostart_is_enabled(nullptr) != 0);
     m_tbSystemdUnit->setChecked(model.bootEnabled);
 
     auto syncSlider = [&](sniSLIDER_ID id, int value) {

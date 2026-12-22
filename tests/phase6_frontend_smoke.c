@@ -13,6 +13,7 @@
 
 #include "cards.h"
 #include "error.h"
+#include "gtk_zenity.h"
 #include "sni_core.h"
 
 #include <assert.h>
@@ -522,6 +523,51 @@ int main(int argc, char **argv) {
     } else {
       g_clear_error(&bus_err);
     }
+  }
+
+  /* Verify Zenity X3D/2 IPC reply unwrapping, case-insensitive mode mapping,
+     and native GTK4 dialog execution with timeout. */
+  {
+    char parsed[512];
+    assert(gtk_zenity_parse_ipc_reply(
+               "OK SERVICE=ACTIVE|EBPF=HEALTHY|VCACHE=FREQUENCY|BOOST=ENABLED\n",
+               parsed, sizeof(parsed)) == 0);
+    assert(strncmp(parsed, "SERVICE=ACTIVE|", 15) == 0);
+    assert(gtk_zenity_parse_ipc_reply("OK 1\n", parsed, sizeof(parsed)) == 0);
+    assert(strcmp(parsed, "1") == 0);
+    assert(gtk_zenity_parse_ipc_reply("OK line1\\nline2\\\\end\r\n", parsed,
+                                      sizeof(parsed)) == 0);
+    assert(strcmp(parsed, "line1\nline2\\end") == 0);
+    assert(gtk_zenity_parse_ipc_reply("OK\n", parsed, sizeof(parsed)) == 0);
+    assert(strcmp(parsed, "OK") == 0);
+    assert(gtk_zenity_parse_ipc_reply("ERR -13\n", parsed, sizeof(parsed)) !=
+           0);
+    assert(gtk_zenity_parse_ipc_reply("ERR\n", parsed, sizeof(parsed)) != 0);
+    assert(gtk_zenity_parse_ipc_reply("ERR_VERSION 2\n", parsed,
+                                      sizeof(parsed)) != 0);
+    assert(gtk_zenity_parse_ipc_reply("POLKIT_DENIED\n", parsed,
+                                      sizeof(parsed)) != 0);
+    assert(gtk_zenity_parse_ipc_reply("", parsed, sizeof(parsed)) != 0);
+
+    assert(strcmp(gtk_zenity_friendly_mode("FREQUENCY"),
+                  "Cheetah (Frequency)") == 0);
+    assert(strcmp(gtk_zenity_friendly_mode("CACHE"), "Rabbit (Cache)") == 0);
+    assert(strcmp(gtk_zenity_friendly_mode("DUAL"), "Bear (Dual)") == 0);
+    assert(strcmp(gtk_zenity_friendly_mode("AUTO"), "Elk (Auto)") == 0);
+    assert(strcmp(gtk_zenity_friendly_mode("DEFAULT"), "Moose (Default)") == 0);
+
+    assert(strcmp(gtk_zenity_mode_tag("FREQUENCY"), "mode:frequency") == 0);
+    assert(strcmp(gtk_zenity_mode_tag("CACHE"), "mode:cache") == 0);
+    assert(strcmp(gtk_zenity_mode_tag("DUAL"), "mode:dual") == 0);
+    assert(strcmp(gtk_zenity_mode_tag("ACTIVE"), "mode:auto") == 0);
+    assert(strcmp(gtk_zenity_mode_tag("default"), "mode:default") == 0);
+    assert(gtk_zenity_mode_tag("N/A") == NULL);
+
+    gtkZenityRequest req = {.operation = GTK_ZENITY_MESSAGE,
+                            .title = "X3D Toggle",
+                            .payload = "Native Zenity smoke check",
+                            .timeout_ms = 120};
+    assert(gtk_zenity_run(&req) == GTK_ZENITY_RESULT_TIMEOUT);
   }
 
   detached_shutdown();

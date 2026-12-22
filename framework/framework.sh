@@ -67,12 +67,63 @@ else
     export X3D_LOGS="$X3D_TOGGLE/extras/dev/logging/logs"
 fi
 
+framework_is_service_identity() {
+    [ "$(id -u)" -eq 0 ] || [ "$(id -un 2>/dev/null)" = "x3d-toggle" ]
+}
+
+framework_user_state_dir() {
+    _l_sub="$1"
+    _l_base="${XDG_STATE_HOME:-}"
+    if [ -z "$_l_base" ] && [ -n "${HOME:-}" ]; then
+        _l_base="$HOME/.local/state"
+    fi
+    if [ -n "$_l_base" ]; then
+        _l_dir="$_l_base/x3d-toggle/$_l_sub"
+        if mkdir -p "$_l_dir" 2>/dev/null && [ -w "$_l_dir" ]; then
+            printf '%s\n' "$_l_dir"
+            return 0
+        fi
+    fi
+    _l_dir="${TMPDIR:-/tmp}/x3d-toggle-$_l_sub"
+    mkdir -p "$_l_dir" 2>/dev/null || true
+    printf '%s\n' "$_l_dir"
+}
+
+framework_normalize_service_owner() {
+    _l_path="$1"
+    [ -n "$_l_path" ] || return 0
+    [ "$(id -u)" -eq 0 ] || return 0
+    case "$_l_path" in
+        "$VAR_LOG"|"$VAR_LOG"/*)
+            if id -u x3d-toggle >/dev/null 2>&1 && getent group x3d-toggle >/dev/null 2>&1; then
+                chown -h x3d-toggle:x3d-toggle "$_l_path" 2>/dev/null || true
+            fi
+            if [ -d "$_l_path" ] && [ ! -L "$_l_path" ]; then
+                chmod 2775 "$_l_path" 2>/dev/null || true
+            elif [ -f "$_l_path" ] && [ ! -L "$_l_path" ]; then
+                chmod 0664 "$_l_path" 2>/dev/null || true
+            fi
+            ;;
+    esac
+}
+
 framework_init_dirs() {
     # 1. Build & Binary Infrastructure
     mkdir -p "$X3D_BIN" "$X3D_BUILD" 2>/dev/null
 
     # 2. Diagnostic Journals (Standard & Developer)
-    mkdir -p "$VAR_LOGS" "$VAR_AUDITS" "$VAR_DUMPS" "$X3D_LOGS" 2>/dev/null
+    if framework_is_service_identity; then
+        mkdir -p "$VAR_LOGS" "$VAR_AUDITS" "$VAR_DUMPS" "$X3D_LOGS" 2>/dev/null
+        framework_normalize_service_owner "$VAR_LOG"
+        framework_normalize_service_owner "$VAR_LOGS"
+        framework_normalize_service_owner "$VAR_AUDITS"
+        framework_normalize_service_owner "$VAR_DUMPS"
+    else
+        case "$X3D_LOGS" in
+            "$VAR_LOG"|"$VAR_LOG"/*) ;;
+            *) mkdir -p "$X3D_LOGS" 2>/dev/null ;;
+        esac
+    fi
 
     # 3. Configuration Root (Only if Root, standard install handles this)
     if [ "$(id -u)" -eq 0 ]; then
@@ -176,14 +227,23 @@ resolve_node() {
 
 journal_trace() {
     if [ "$DEBUG_ENABLE" != "1" ]; then return; fi
-    
-    
+
     if [ -z "$TRACE_FILE" ]; then
         _l_ts=$(date +%Y%m%d-%H%M%S)
-        export TRACE_FILE="$X3D_LOGS/trace-$_l_ts.log"
+        _l_trace_dir="$X3D_LOGS"
+        case "$_l_trace_dir" in
+            "$VAR_LOG"|"$VAR_LOG"/*)
+                if ! framework_is_service_identity; then
+                    _l_trace_dir="$(framework_user_state_dir logs)"
+                fi
+                ;;
+        esac
+        mkdir -p "$_l_trace_dir" 2>/dev/null || true
+        export TRACE_FILE="$_l_trace_dir/trace-$_l_ts.log"
         echo "--- X3D TRACE SESSION STARTED: $(date) ---" > "$TRACE_FILE"
+        framework_normalize_service_owner "$TRACE_FILE"
     fi
-    
+
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" >> "$TRACE_FILE"
 }
 

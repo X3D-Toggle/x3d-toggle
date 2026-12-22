@@ -544,7 +544,11 @@ PlasmaExtras.Representation {
             PlasmaComponents3.Button {
                 Layout.fillWidth: true
                 text: i18n("Autostart")
-                onClicked: fullRoot.bridge.triggerLifecycle(2, true)
+                checkable: true
+                checked: fullRoot.bridge.autostartEnabled
+                PlasmaComponents3.ToolTip.text: i18n("Enable / Disable Desktop Login Autostart for System Tray")
+                PlasmaComponents3.ToolTip.visible: hovered
+                onToggled: fullRoot.bridge.triggerLifecycle(2, checked)
             }
             PlasmaComponents3.Button {
                 Layout.fillWidth: true

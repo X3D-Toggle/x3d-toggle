@@ -382,6 +382,9 @@ void frame_sync_sidebar_gating(frameSTATE *frame) {
 void frame_sync_global_cta(frameSTATE *frame) {
   if (!frame || !frame->view)
     return;
+  bool hide_cta = frame->current_page[0] &&
+                  strcmp(frame->current_page, "ycruncher") == 0;
+  view_set_global_actions_visible(frame->view, !hide_cta);
   const pgMODULE *module = linker_find_page(frame->current_page);
   bool dirty = module && module->has_dirty && module->has_dirty();
   bool staged = module && module->has_staged && module->has_staged();

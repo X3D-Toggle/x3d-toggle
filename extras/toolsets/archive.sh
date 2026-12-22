@@ -34,6 +34,7 @@ archive_files() {
         
         printf_step "    - Compressing: $(basename "$_file")"
         if gzip -c -- "$_file" > "$_arc" 2>/dev/null; then
+            framework_normalize_service_owner "$_arc"
             if [ -w "$_file" ]; then
                 : > "$_file"
             else

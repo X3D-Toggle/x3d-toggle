@@ -184,6 +184,7 @@ private:
     QHash<QString, QLabel *> m_dashboardValues;
     QPushButton *m_devModeToggle{nullptr};
     QPushButton *m_serviceBootToggle{nullptr};
+    QPushButton *m_serviceAutostartToggle{nullptr};
     QPushButton *m_serviceAdvToggle{nullptr};
     QPushButton *m_devForceUnsupportedToggle{nullptr};
     QPushButton *m_devDebugLoggingToggle{nullptr};

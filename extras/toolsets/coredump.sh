@@ -32,18 +32,30 @@ fi
 
 printf_step "🔍 Analyzing system coredumps for 'x3d-toggle runtime'..."
 
-_DUMP_INFO="$JOURNAL_DUMPS/latest_coredump.txt"
-_DUMP_BIN="$JOURNAL_DUMPS/latest.core"
+_DUMP_DIR="$JOURNAL_DUMPS"
+case "$_DUMP_DIR" in
+    "$VAR_LOG"|"$VAR_LOG"/*)
+        if ! framework_is_service_identity; then
+            _DUMP_DIR="$(framework_user_state_dir coredumps)"
+        fi
+        ;;
+esac
+mkdir -p "$_DUMP_DIR" 2>/dev/null || true
+_DUMP_INFO="$_DUMP_DIR/latest_coredump.txt"
+_DUMP_BIN="$_DUMP_DIR/latest.core"
 
 
 if ! coredumpctl info /usr/bin/x3d-toggle-runtime > "$_DUMP_INFO" 2>/dev/null; then
+    rm -f "$_DUMP_INFO" 2>/dev/null || true
     printf_step "✅ No recent crashes detected for 'x3d-toggle runtime'."
     pause_if_gui_term
     exit 0
 fi
 coredumpctl dump /usr/bin/x3d-toggle-runtime -o "$_DUMP_BIN" >/dev/null 2>&1
+framework_normalize_service_owner "$_DUMP_INFO"
+framework_normalize_service_owner "$_DUMP_BIN"
 
-printf_step "💾 Coredump artifacts successfully saved to: $VAR_DUMPS"
+printf_step "💾 Coredump artifacts successfully saved to: $_DUMP_DIR"
 
 if [ -z "$EDITOR_CHOICE" ] || [ "$EDITOR_CHOICE" = "none" ] || [ "$EDITOR_CHOICE" = "terminal" ]; then
     printf_step "📜 Trace Output:"

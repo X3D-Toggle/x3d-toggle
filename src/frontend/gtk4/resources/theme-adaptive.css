@@ -33,11 +33,20 @@
   margin: 1px 6px;
   padding: 7px 12px;
   min-height: 26px;
+  border-left: 3px solid transparent;
+}
+
+.x3d-main-window .navigation-sidebar row:selected,
+.x3d-user-theme .navigation-sidebar row:selected {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 18%, transparent);
+  border-left: 3px solid var(--accent-bg-color);
+  color: var(--accent-color);
 }
 
 .x3d-main-window .navigation-sidebar row:selected label,
 .x3d-user-theme .navigation-sidebar row:selected label {
   font-weight: 700;
+  color: var(--accent-color);
 }
 
 .x3d-main-window .navigation-sidebar row.x3d-subnav-row,
@@ -180,12 +189,12 @@
 
 .x3d-main-window .x3d-dim,
 .x3d-user-theme .x3d-dim {
-  color: color-mix(in srgb, var(--window-fg-color) 60%, transparent);
+  color: color-mix(in srgb, var(--window-fg-color) 76%, transparent);
 }
 
 .x3d-main-window .x3d-gpu-subtitle,
 .x3d-user-theme .x3d-gpu-subtitle {
-  color: color-mix(in srgb, var(--card-fg-color) 65%, transparent);
+  color: color-mix(in srgb, var(--card-fg-color) 80%, transparent);
   font-size: 12px;
 }
 
@@ -356,25 +365,23 @@
 
 .x3d-main-window button.x3d-action-btn,
 .x3d-user-theme button.x3d-action-btn {
-  background-color: #0d7470;
-  background-image:
-    linear-gradient(115deg,
+  background-color: color-mix(in srgb, var(--accent-bg-color) 18%, transparent);
+  background-image: linear-gradient(115deg,
       rgba(255, 255, 255, 0) 32%,
-      rgba(255, 255, 255, 0.34) 50%,
-      rgba(255, 255, 255, 0) 68%),
-    linear-gradient(135deg, #0d7470 0%, #0f9690 100%);
-  background-size: 260% 100%, 100% 100%;
-  background-repeat: no-repeat, no-repeat;
-  background-position: 145% 0, 0 0;
-  color: #ffffff;
+      color-mix(in srgb, var(--accent-bg-color) 36%, transparent) 50%,
+      rgba(255, 255, 255, 0) 68%);
+  background-size: 260% 100%;
+  background-repeat: no-repeat;
+  background-position: 145% 0;
+  color: var(--accent-color);
   font-weight: 700;
   letter-spacing: 0.3px;
-  border: 1px solid #14b8a6;
-  border-left: 4px solid #5eead4;
+  border: 1px solid color-mix(in srgb, var(--accent-bg-color) 52%, transparent);
+  border-left: 4px solid var(--accent-bg-color);
   border-radius: 9px;
   padding: 10px 16px;
   min-height: 40px;
-  box-shadow: 0 2px 8px rgba(13, 116, 112, 0.30);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.10);
   transition:
     background-position 650ms cubic-bezier(0.19, 1, 0.22, 1),
     border-color 180ms ease,
@@ -385,10 +392,10 @@
 
 .x3d-main-window button.x3d-action-btn:hover:not(:disabled),
 .x3d-user-theme button.x3d-action-btn:hover:not(:disabled) {
-  background-position: -45% 0, 0 0;
-  border-color: #2dd4bf;
-  color: #ffffff;
-  box-shadow: 0 3px 12px rgba(20, 184, 166, 0.42);
+  background-position: -45% 0;
+  border-color: var(--accent-bg-color);
+  background-color: color-mix(in srgb, var(--accent-bg-color) 28%, transparent);
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--accent-bg-color) 28%, transparent);
 }
 
 .x3d-main-window button.x3d-action-btn:disabled,
@@ -641,4 +648,48 @@ window.x3d-user-theme.x3d-scheme-dark {
   --border-color: rgba(255, 255, 255, 0.14);
   background-color: #242424;
   color: #f2f2f4;
+}
+
+.x3d-main-window spinbutton:disabled,
+.x3d-user-theme spinbutton:disabled,
+.x3d-main-window entry:disabled,
+.x3d-user-theme entry:disabled {
+  opacity: 0.45;
+}
+
+.x3d-main-window .x3d-metric-tile,
+.x3d-user-theme .x3d-metric-tile {
+  background-color: var(--view-bg-color);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+
+.x3d-main-window .x3d-metric-label,
+.x3d-user-theme .x3d-metric-label {
+  opacity: 0.72;
+  font-size: 9pt;
+  font-weight: 700;
+  letter-spacing: 0.7px;
+}
+
+.x3d-main-window .x3d-metric-value,
+.x3d-user-theme .x3d-metric-value {
+  font-family: "Share Tech Mono", monospace;
+  font-size: 13pt;
+  font-weight: 700;
+}
+
+.x3d-main-window .x3d-metric-detail,
+.x3d-user-theme .x3d-metric-detail {
+  opacity: 0.72;
+  font-family: "Share Tech Mono", monospace;
+  font-size: 8.5pt;
+}
+
+.x3d-main-window button.x3d-live-stats-pill,
+.x3d-user-theme button.x3d-live-stats-pill {
+  padding: 4px 10px;
+  min-height: 26px;
+  font-size: 11px;
 }

@@ -45,6 +45,7 @@ rotate_logs() {
             ts=$(date +%Y%m%d%H%M%S)
             archive="$logfile.$ts.gz"
             gzip -c -- "$logfile" >"$archive"
+            framework_normalize_service_owner "$archive"
             : >"$logfile"
 
             base=$(basename -- "$logfile")
@@ -62,6 +63,7 @@ rotate_audits() {
             ts=$(date +%Y%m%d%H%M%S)
             archive="$auditfile.$ts.gz"
             gzip -c -- "$auditfile" >"$archive"
+            framework_normalize_service_owner "$archive"
             : >"$auditfile"
 
             base=$(basename -- "$auditfile")

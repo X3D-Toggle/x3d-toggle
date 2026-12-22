@@ -92,6 +92,8 @@ typedef struct {
   char *page_key;
   cardORDER_CALLBACK on_reordered;
   void *reordered_userdata;
+  bool expand_cards;
+  GtkWidget *priority_expand_card;
   bool relayouting;
 } cardGRID_STATE;
 
@@ -690,20 +692,44 @@ static void card_grid_relayout_internal(cardGRID_STATE *state) {
     gtk_box_append(GTK_BOX(col), banner);
   }
 
+  GtkWidget *expand_target[4] = {NULL, NULL, NULL, NULL};
+  if (state->expand_cards) {
+    unsigned scan_vis = 0;
+    for (guint i = 0; i < state->entries->len; i++) {
+      cardGRID_ENTRY *entry = g_ptr_array_index(state->entries, i);
+      if (!entry || !entry->card || !gtk_widget_get_visible(entry->card))
+        continue;
+      unsigned target_col =
+          (unsigned)card_grid_visual_col(state, entry, scan_vis);
+      scan_vis++;
+      if (target_col < 4) {
+        if (entry->card == state->priority_expand_card)
+          expand_target[target_col] = entry->card;
+        else if (expand_target[target_col] != state->priority_expand_card)
+          expand_target[target_col] = entry->card;
+      }
+    }
+  }
+
   unsigned visible_idx = 0;
   for (guint i = 0; i < state->entries->len; i++) {
     cardGRID_ENTRY *entry = g_ptr_array_index(state->entries, i);
     if (!entry || !entry->card)
       continue;
     unsigned target_col = 0;
-    if (gtk_widget_get_visible(entry->card)) {
+    bool vis = gtk_widget_get_visible(entry->card) != FALSE;
+    if (vis) {
       target_col = (unsigned)card_grid_visual_col(state, entry, visible_idx);
       visible_idx++;
     } else if (state->has_custom_layout && entry->col >= 0) {
       target_col = (unsigned)entry->col < eff_cols ? (unsigned)entry->col
                                                    : (eff_cols - 1);
     }
-    gtk_widget_set_valign(entry->card, GTK_ALIGN_START);
+    bool expand = state->expand_cards && vis && target_col < 4 &&
+                  entry->card == expand_target[target_col];
+    gtk_widget_set_valign(entry->card,
+                          expand ? GTK_ALIGN_FILL : GTK_ALIGN_START);
+    gtk_widget_set_vexpand(entry->card, expand ? TRUE : FALSE);
     GtkWidget *col = g_ptr_array_index(state->col_boxes, target_col);
     gtk_box_append(GTK_BOX(col), entry->card);
   }
@@ -712,9 +738,10 @@ static void card_grid_relayout_internal(cardGRID_STATE *state) {
   for (unsigned c = 0; c < eff_cols; c++) {
     GtkWidget *col = g_ptr_array_index(state->col_boxes, c);
     GtkWidget *zone = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    bool col_expands = state->expand_cards && c < 4 && expand_target[c] != NULL;
     gtk_widget_set_hexpand(zone, TRUE);
-    gtk_widget_set_vexpand(zone, TRUE);
-    gtk_widget_set_valign(zone, GTK_ALIGN_FILL);
+    gtk_widget_set_vexpand(zone, col_expands ? FALSE : TRUE);
+    gtk_widget_set_valign(zone, col_expands ? GTK_ALIGN_END : GTK_ALIGN_FILL);
     gtk_widget_add_css_class(zone, "x3d-card-drop-zone");
 
     cardCOL_DROP_CTX *cctx = g_new0(cardCOL_DROP_CTX, 1);
@@ -1090,6 +1117,23 @@ void control_card_grid_relayout(gtkWIDGET *card_grid) {
       g_object_get_data(G_OBJECT(native_grid), "x3d-card-grid");
   if (state)
     card_grid_relayout_internal(state);
+}
+
+void control_card_grid_set_expand_cards(gtkWIDGET *card_grid, bool expand,
+                                        gtkWIDGET *priority_card) {
+  GtkWidget *native_grid = UI_INTERNAL_WIDGET(card_grid);
+  if (!native_grid)
+    return;
+  cardGRID_STATE *state =
+      g_object_get_data(G_OBJECT(native_grid), "x3d-card-grid");
+  if (!state)
+    return;
+  GtkWidget *prio = UI_INTERNAL_WIDGET(priority_card);
+  if (state->expand_cards == expand && state->priority_expand_card == prio)
+    return;
+  state->expand_cards = expand;
+  state->priority_expand_card = prio;
+  card_grid_relayout_internal(state);
 }
 
 gtkWIDGET *control_box_new(bool vertical, unsigned spacing) {
@@ -2962,6 +3006,16 @@ gtkWIDGET *control_scrolled_new(gtkWIDGET *child) {
   return (gtkWIDGET *)scroll;
 }
 
+gtkWIDGET *control_expander_new(const char *label, gtkWIDGET *child) {
+  GtkWidget *exp = gtk_expander_new(label ? label : "");
+  gtk_widget_add_css_class(exp, "x3d-raw-log-expander");
+  gtk_widget_set_hexpand(exp, true);
+  gtk_expander_set_expanded(GTK_EXPANDER(exp), false);
+  if (child)
+    gtk_expander_set_child(GTK_EXPANDER(exp), UI_INTERNAL_WIDGET(child));
+  return (gtkWIDGET *)exp;
+}
+
 static int slider_clamp_snap(GtkRange *range, int raw) {
   GtkAdjustment *adjustment = gtk_range_get_adjustment(range);
   int minimum = (int)llround(gtk_adjustment_get_lower(adjustment));
@@ -3200,7 +3254,17 @@ gtkWIDGET *control_page_box_new(gtkWIDGET *stack, const char *page_name,
   gtk_widget_set_vexpand(box, TRUE);
   if (title)
     gtk_box_append(GTK_BOX(box), UI_INTERNAL_WIDGET(control_page_header_new(title)));
-  gtk_stack_add_named(GTK_STACK(stack), box, page_name);
+  if (strcmp(page_name, "ycruncher") == 0) {
+    gtk_stack_add_named(GTK_STACK(stack), box, page_name);
+  } else {
+    GtkWidget *clamp = adw_clamp_new();
+    adw_clamp_set_maximum_size(ADW_CLAMP(clamp), 1360);
+    adw_clamp_set_tightening_threshold(ADW_CLAMP(clamp), 1080);
+    gtk_widget_set_hexpand(clamp, TRUE);
+    gtk_widget_set_vexpand(clamp, TRUE);
+    adw_clamp_set_child(ADW_CLAMP(clamp), box);
+    gtk_stack_add_named(GTK_STACK(stack), clamp, page_name);
+  }
   return (gtkWIDGET *)box;
 }
 

@@ -234,12 +234,12 @@ window.x3d-user-theme.background,
 
 .x3d-main-window .x3d-dim,
 .x3d-user-theme .x3d-dim {
-  color: #9aa2aa;
+  color: #bac2ca;
 }
 
 .x3d-main-window .x3d-gpu-subtitle,
 .x3d-user-theme .x3d-gpu-subtitle {
-  color: #9aa2aa;
+  color: #bac2ca;
   font-size: 12px;
 }
 
@@ -742,4 +742,49 @@ window.x3d-user-theme.background,
   background-image: none;
   color: rgba(252, 252, 252, 0.58);
   opacity: 1;
+}
+
+.x3d-main-window spinbutton:disabled,
+.x3d-user-theme spinbutton:disabled,
+.x3d-main-window entry:disabled,
+.x3d-user-theme entry:disabled {
+  opacity: 0.45;
+}
+
+.x3d-main-window .x3d-metric-tile,
+.x3d-user-theme .x3d-metric-tile {
+  background-color: rgba(27, 30, 32, 0.72);
+  border: 1px solid rgba(61, 174, 233, 0.28);
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+
+.x3d-main-window .x3d-metric-label,
+.x3d-user-theme .x3d-metric-label {
+  color: #a1a9b1;
+  font-size: 9pt;
+  font-weight: 700;
+  letter-spacing: 0.7px;
+}
+
+.x3d-main-window .x3d-metric-value,
+.x3d-user-theme .x3d-metric-value {
+  color: #2ecc71;
+  font-family: "Share Tech Mono", monospace;
+  font-size: 13pt;
+  font-weight: 700;
+}
+
+.x3d-main-window .x3d-metric-detail,
+.x3d-user-theme .x3d-metric-detail {
+  color: #a1a9b1;
+  font-family: "Share Tech Mono", monospace;
+  font-size: 8.5pt;
+}
+
+.x3d-main-window button.x3d-live-stats-pill,
+.x3d-user-theme button.x3d-live-stats-pill {
+  padding: 4px 10px;
+  min-height: 26px;
+  font-size: 11px;
 }

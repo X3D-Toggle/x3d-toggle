@@ -110,8 +110,18 @@ LINT_TARGETS_SH="*.sh \
 lint_begin() {
     cd "$ROOT_REPO" || exit 1
     _lint_stamp="$(date -d "@${_lint_session:-$(date +%s)}" +"%Y-%m-%d_%H-%M-%S")"
-    JOURNAL_AUDIT="$VAR_AUDITS/linter_$_lint_stamp"
-    if ! mkdir -p "$JOURNAL_AUDIT" 2>/dev/null || [ ! -w "$JOURNAL_AUDIT" ]; then
+    if framework_is_service_identity; then
+        JOURNAL_AUDIT="$VAR_AUDITS/linter_$_lint_stamp"
+        if [ "$(id -u)" -eq 0 ] && id -u x3d-toggle >/dev/null 2>&1 && getent group x3d-toggle >/dev/null 2>&1; then
+            install -d -m 2775 -o x3d-toggle -g x3d-toggle "$JOURNAL_AUDIT" 2>/dev/null || true
+        else
+            mkdir -p "$JOURNAL_AUDIT" 2>/dev/null && chmod 2775 "$JOURNAL_AUDIT" 2>/dev/null || true
+        fi
+    else
+        JOURNAL_AUDIT="$(framework_user_state_dir audits)/linter_$_lint_stamp"
+        mkdir -p "$JOURNAL_AUDIT" 2>/dev/null || true
+    fi
+    if [ ! -d "$JOURNAL_AUDIT" ] || [ ! -w "$JOURNAL_AUDIT" ]; then
         JOURNAL_AUDIT="$ROOT_REPO/extras/dev/logging/audits/linter_$_lint_stamp"
         if ! mkdir -p "$JOURNAL_AUDIT" 2>/dev/null || [ ! -w "$JOURNAL_AUDIT" ]; then
             JOURNAL_AUDIT="${TMPDIR:-/tmp}/x3d-toggle-audits/linter_$_lint_stamp"
@@ -130,6 +140,17 @@ lint_require_source() {
 
 # Print where results went; single-tool runs also print the report
 lint_report() {
+    if [ "$(id -u)" -eq 0 ]; then
+        case "$JOURNAL_AUDIT" in
+            "$VAR_LOG"/*)
+                if id -u x3d-toggle >/dev/null 2>&1 && getent group x3d-toggle >/dev/null 2>&1; then
+                    chown -Rh x3d-toggle:x3d-toggle "$JOURNAL_AUDIT" 2>/dev/null || true
+                fi
+                find "$JOURNAL_AUDIT" -type d ! -type l -exec chmod 2775 {} + 2>/dev/null || true
+                find "$JOURNAL_AUDIT" -type f ! -type l -exec chmod 0664 {} + 2>/dev/null || true
+                ;;
+        esac
+    fi
     printf_step "${ALRIGHT} $1 results saved in $JOURNAL_AUDIT"
     [ "$_lint_report" = "1" ] || return 0
     printf_br

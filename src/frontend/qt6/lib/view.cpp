@@ -134,7 +134,10 @@ MainWindow::MainWindow(bool pinned, bool startInTray, QWidget *parent)
     m_sidebar->setFrameShape(QFrame::NoFrame);
     m_sidebar->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     sidebarLayout->addWidget(m_sidebar, 1);
-    auto *actions = new QVBoxLayout();
+    m_sidebarActionsBox = new QWidget(sidebarPane);
+    m_sidebarActionsBox->setObjectName(QStringLiteral("sidebarActionsBox"));
+    auto *actions = new QVBoxLayout(m_sidebarActionsBox);
+    actions->setContentsMargins(0, 0, 0, 0);
     actions->setSpacing(6);
     m_applyButton->setObjectName(QStringLiteral("sidebarApply"));
     m_cancelButton->setObjectName(QStringLiteral("sidebarCancel"));
@@ -142,7 +145,7 @@ MainWindow::MainWindow(bool pinned, bool startInTray, QWidget *parent)
     actions->addWidget(m_applyButton);
     actions->addWidget(m_cancelButton);
     actions->addWidget(m_defaultButton);
-    sidebarLayout->addLayout(actions);
+    sidebarLayout->addWidget(m_sidebarActionsBox);
     sidebarPane->setMinimumWidth(230);
     sidebarPane->setMaximumWidth(242);
 
@@ -160,6 +163,8 @@ MainWindow::MainWindow(bool pinned, bool startInTray, QWidget *parent)
 
     connect(m_sidebar, &QListWidget::currentRowChanged, this,
             &MainWindow::onSelectionRequested);
+    connect(m_stack, &QStackedWidget::currentChanged, this,
+            &MainWindow::updateActions);
     connect(m_applyButton, &QPushButton::clicked, this,
             &MainWindow::applyCurrent);
     connect(m_cancelButton, &QPushButton::clicked, this,
@@ -312,7 +317,7 @@ void MainWindow::buildPages()
         new GpuPage(m_controller, this));
     add(QStringLiteral("Service Settings"), CARD_PAGE_SERVICE,
         new ServicePage(m_controller, this));
-    add(QStringLiteral("Advanced Configuration"), CARD_PAGE_ADVANCED,
+    add(QStringLiteral("Advanced Config"), CARD_PAGE_ADVANCED,
         new ConfigPage(m_controller, this), true, false);
     add(QStringLiteral("Thread Settings"), CARD_PAGE_THREAD,
         new ThreadPage(m_controller, this), true, false);
@@ -322,7 +327,7 @@ void MainWindow::buildPages()
         new ProfilePage(m_controller, this));
 
     m_ycruncherPage = new YcruncherPage(this);
-    m_pages.push_back({QStringLiteral("y-cruncher"), CARD_PAGE_COUNT, nullptr,
+    m_pages.push_back({QStringLiteral("Y-Cruncher"), CARD_PAGE_COUNT, nullptr,
                        m_ycruncherPage, false, false, true});
     m_stack->addWidget(m_ycruncherPage);
 
@@ -751,6 +756,10 @@ void MainWindow::onDirtyChanged(int count)
 
 void MainWindow::updateActions()
 {
+    const bool hideGlobal =
+        m_ycruncherPage && m_stack && m_stack->currentWidget() == m_ycruncherPage;
+    if (m_sidebarActionsBox)
+        m_sidebarActionsBox->setVisible(!hideGlobal);
     PageWidget *page = currentPageWidget();
     const bool dirty = page && page->hasDirty();
     const bool enabled = !m_controller->busy();

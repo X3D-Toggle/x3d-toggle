@@ -126,6 +126,36 @@ int parseBoundedInt(const QString &text, int minimum, int maximum, bool *ok) {
 
 namespace kdialog_surface {
 
+QStringList dialogIconArguments() {
+  QStringList args;
+  static const QString kKDialogDesktop =
+      QStringLiteral("/usr/share/applications/x3d-toggle-kdialog.desktop");
+  static const QString kMainDesktop =
+      QStringLiteral("/usr/share/applications/x3d-toggle.desktop");
+  if (QFileInfo::exists(kKDialogDesktop))
+    args << QStringLiteral("--desktopfile")
+         << QStringLiteral("x3d-toggle-kdialog");
+  else if (QFileInfo::exists(kMainDesktop))
+    args << QStringLiteral("--desktopfile") << QStringLiteral("x3d-toggle");
+  else
+    args << QStringLiteral("--desktopfile")
+         << QStringLiteral("x3d-toggle-kdialog");
+
+  static const QString kThemeHeroIconPath = QStringLiteral(
+      "/usr/share/icons/hicolor/256x256/apps/x3d-toggle-hero.png");
+  static const QString kHeroIcon =
+      QStringLiteral("/usr/share/x3d-toggle/hero.png");
+  static const QString kFallbackIcon =
+      QStringLiteral("/usr/share/pixmaps/logo.png");
+  if (QFileInfo::exists(kThemeHeroIconPath))
+    args << QStringLiteral("--icon") << QStringLiteral("x3d-toggle-hero");
+  else if (QFileInfo::exists(kHeroIcon))
+    args << QStringLiteral("--icon") << kHeroIcon;
+  else if (QFileInfo::exists(kFallbackIcon))
+    args << QStringLiteral("--icon") << kFallbackIcon;
+  return args;
+}
+
 Controller::Controller(modelREQUEST request, void *context) {
   const modelREQUEST selected_request =
       request ? request : kdialogBoundedSocketRequest;
@@ -643,13 +673,7 @@ void Runner::startDialog(DialogStage stage, const QStringList &arguments) {
     return;
   }
 
-  QStringList launch_args;
-  static const QString kHeroIcon = QStringLiteral("/usr/share/x3d-toggle/hero.png");
-  static const QString kFallbackIcon = QStringLiteral("/usr/share/pixmaps/logo.png");
-  if (QFileInfo::exists(kHeroIcon))
-    launch_args << QStringLiteral("--icon") << kHeroIcon;
-  else if (QFileInfo::exists(kFallbackIcon))
-    launch_args << QStringLiteral("--icon") << kFallbackIcon;
+  QStringList launch_args = dialogIconArguments();
   launch_args.append(arguments);
 
   stage_ = stage;

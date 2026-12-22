@@ -10,6 +10,18 @@ migrate_runtime_config() {
     fi
 }
 
+repair_log_permissions() {
+    local log_root=/var/log/x3d-toggle
+    [ -d "$log_root" ] && [ ! -L "$log_root" ] || return 0
+    if id -u x3d-toggle >/dev/null 2>&1 && getent group x3d-toggle >/dev/null 2>&1; then
+        # Restore execute/setgid bits on subdirectories clobbered to 0664 by
+        # legacy 2.1.x tmpfiles wildcards and normalize ownership safely.
+        find "$log_root" -mindepth 1 -type d ! -type l -exec chmod 2775 {} + 2>/dev/null || true
+        find "$log_root" -mindepth 1 \( ! -user x3d-toggle -o ! -group x3d-toggle \) \
+            -exec chown -h x3d-toggle:x3d-toggle {} + 2>/dev/null || true
+    fi
+}
+
 probe_ycruncher_install() {
     if [ -x /usr/lib/x3d-toggle/framework/ycruncher.sh ]; then
         DIR_ETC=/etc/x3d-toggle.d /usr/lib/x3d-toggle/framework/ycruncher.sh --probe-install || true
@@ -18,6 +30,7 @@ probe_ycruncher_install() {
 
 post_install() {
     migrate_runtime_config || return 1
+    repair_log_permissions
     probe_ycruncher_install
     cat << 'EOF'
 ==> X3D Toggle has been installed.
@@ -31,6 +44,7 @@ EOF
 
 post_upgrade() {
     migrate_runtime_config || return 1
+    repair_log_permissions
     probe_ycruncher_install
     cat << 'EOF'
 ==> X3D Toggle has been upgraded.
