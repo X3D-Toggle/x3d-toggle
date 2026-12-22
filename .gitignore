@@ -1,29 +1,49 @@
+# Compiler & build artifacts
 *.o
 *.so
 *.a
 *.d
 *.gch
 *.out
+*.bpf.o
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+CTestTestfile.cmake
+Testing/
+*_autogen/
 
+# Build, runtime & local-only directories
 bin/
 build/
 pkg/
+preview/
+recycled/
+/etc/x3d-toggle.d/
+/tests/
+docs/DataCube/
 
+# Generated headers, skeletons, resources & binaries
 vmlinux.h
+bpf.skel.h
 x3d-xui.h
 x3d-xui.c
 topology.c
 topology.h
 config.h
-x3d-daemon
-x3d-run
-x3d-toggle
-x3d-gui
-x3d
+src/gtk4/x3d-gui-resources.c
+/x3d-daemon
+/x3d-run
+/x3d-toggle
+/x3d-gui
+/x3d
 
+# Logs & dumps
 *.log
 trace-*.log
 vgcore.*
+/core
+core.[0-9]*
 dev/logging/*
 !dev/logging/logs/
 !dev/logging/audits/
@@ -32,22 +52,35 @@ dev/logging/logs/*
 dev/logging/audits/*
 !dev/logging/audits/.gitkeep
 
+# Packaging & AUR staging artifacts
 *.pkg.tar.zst
 *.pkg.tar.xz
+/.PKGINFO
+.aur-stage/
+packaging/.SRCINFO
 packaging/src/
 packaging/pkg/
+packaging/tarballs/
 packaging/x3d-toggle-main/
-packaging/*.tar.gz
-src/gtk4/x3d-gui-resources.c
+packaging/*.tar.*
 
+# Scratchpads, agent metadata & IDE/editor files
 SCRATCHPAD.md
-
 compile_commands.json
+compile_flags.txt
+skills.json
 .cache/
+.clangd/
 .kdev4/
 .vscode/
 *.code-workspace
 *.kdev4
+*.swp
+*.swo
+*.kate-swp
+*.tmp.*
+*.bak
+*.orig
 *~
 .directory
-*.kate-swp
+.DS_Store
