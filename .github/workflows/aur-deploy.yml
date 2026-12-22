@@ -38,7 +38,7 @@ jobs:
     steps:
       - name: Acknowledge /aurgit command
         if: github.event_name == 'issue_comment'
-        uses: actions/github-script@v7
+        uses: actions/github-script@v8
         with:
           script: |
             await github.rest.reactions.createForIssueComment({
@@ -49,7 +49,7 @@ jobs:
             });
 
       - name: Checkout main branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: main
 
