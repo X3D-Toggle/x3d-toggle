@@ -1,0 +1,734 @@
+{
+  "version": "1.0.0",
+  "window": {
+    "id": "x3d_main_window",
+    "title": "X3D Toggle",
+    "default_width": 1040,
+    "default_height": 820
+  },
+  "root": {
+    "id": "root_shell",
+    "type": "stack",
+    "role": "surface_base",
+    "orientation": "vertical",
+    "gap": 3,
+    "padding": 4,
+    "expand": true,
+    "children": [
+      {
+        "id": "header_bar",
+        "type": "stack",
+        "role": "surface_elevated",
+        "orientation": "horizontal",
+        "gap": 3,
+        "padding": 3,
+        "children": [
+          {
+            "id": "app_title",
+            "type": "label",
+            "variant": "heading",
+            "expand": true,
+            "text": "X3D TOGGLE"
+          },
+          {
+            "id": "refresh_btn",
+            "type": "button",
+            "text": "Refresh Telemetry",
+            "action_id": "cmd.refresh"
+          }
+        ]
+      },
+      {
+        "id": "alert_banner",
+        "type": "label",
+        "role": "surface_elevated",
+        "variant": "critical",
+        "visible": false,
+        "text": "Service conflict or thermal threshold alert active"
+      },
+      {
+        "id": "main_tabs",
+        "type": "tab_view",
+        "active_tab_id": "tab_dashboard",
+        "action_id": "nav.tab_changed",
+        "expand": true,
+        "children": [
+          {
+            "id": "tab_dashboard",
+            "type": "tab_page",
+            "title": "Dashboard",
+            "gap": 4,
+            "padding": 3,
+            "children": [
+              {
+                "id": "dash_row_top",
+                "type": "stack",
+                "orientation": "horizontal",
+                "gap": 4,
+                "padding": 0,
+                "expand": true,
+                "children": [
+                  {
+                    "id": "card_service_status",
+                    "type": "stack",
+                    "role": "surface_elevated",
+                    "orientation": "vertical",
+                    "gap": 2,
+                    "padding": 4,
+                    "expand": true,
+                    "children": [
+                      {
+                        "id": "hdr_service_status",
+                        "type": "label",
+                        "variant": "heading",
+                        "text": "SERVICE STATUS"
+                      },
+                      {
+                        "id": "grid_service_status",
+                        "type": "telemetry_grid",
+                        "columns": 2,
+                        "gap": 2,
+                        "padding": 1,
+                        "children": [
+                          {
+                            "id": "metric_service_state",
+                            "type": "telemetry_item",
+                            "variant": "ok",
+                            "key": "Service Status",
+                            "value": "ACTIVE"
+                          },
+                          {
+                            "id": "metric_ipc_status",
+                            "type": "telemetry_item",
+                            "variant": "ok",
+                            "key": "IPC Status",
+                            "value": "SOCKET ONLINE"
+                          },
+                          {
+                            "id": "metric_ebpf_health",
+                            "type": "telemetry_item",
+                            "variant": "trend",
+                            "key": "eBPF Health",
+                            "value": "ATTACHED"
+                          },
+                          {
+                            "id": "metric_proc_tracked",
+                            "type": "telemetry_item",
+                            "variant": "mono",
+                            "key": "Process Tracked",
+                            "value": "0"
+                          },
+                          {
+                            "id": "metric_sched_mode",
+                            "type": "telemetry_item",
+                            "variant": "mono",
+                            "key": "Scheduler Mode",
+                            "value": "ACTIVE (eBPF)"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "card_hardware_status",
+                    "type": "stack",
+                    "role": "surface_elevated",
+                    "orientation": "vertical",
+                    "gap": 2,
+                    "padding": 4,
+                    "expand": true,
+                    "children": [
+                      {
+                        "id": "hdr_hardware_status",
+                        "type": "label",
+                        "variant": "heading",
+                        "text": "HARDWARE STATUS"
+                      },
+                      {
+                        "id": "grid_hardware_status",
+                        "type": "telemetry_grid",
+                        "columns": 2,
+                        "gap": 2,
+                        "padding": 1,
+                        "children": [
+                          {
+                            "id": "metric_vcache_mode",
+                            "type": "telemetry_item",
+                            "variant": "ok",
+                            "key": "v-Cache Mode",
+                            "value": "CACHE"
+                          },
+                          {
+                            "id": "metric_boost_mode",
+                            "type": "telemetry_item",
+                            "variant": "ok",
+                            "key": "Boost Mode",
+                            "value": "ENABLED"
+                          },
+                          {
+                            "id": "metric_ccd_state",
+                            "type": "telemetry_item",
+                            "variant": "mono",
+                            "key": "CCD State",
+                            "value": "CCD0 PREFERRED"
+                          },
+                          {
+                            "id": "metric_ccd0_state",
+                            "type": "telemetry_item",
+                            "variant": "mono",
+                            "key": "CCD0 State",
+                            "value": "ONLINE (V-Cache)"
+                          },
+                          {
+                            "id": "metric_ccd1_state",
+                            "type": "telemetry_item",
+                            "variant": "mono",
+                            "key": "CCD1 State",
+                            "value": "ONLINE (Freq)"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "dash_row_bottom",
+                "type": "stack",
+                "orientation": "horizontal",
+                "gap": 4,
+                "padding": 0,
+                "expand": true,
+                "children": [
+                  {
+                    "id": "card_system_profile",
+                    "type": "stack",
+                    "role": "surface_elevated",
+                    "orientation": "vertical",
+                    "gap": 2,
+                    "padding": 4,
+                    "expand": true,
+                    "children": [
+                      {
+                        "id": "hdr_system_profile",
+                        "type": "label",
+                        "variant": "heading",
+                        "text": "SYSTEM PROFILE"
+                      },
+                      {
+                        "id": "grid_system_profile",
+                        "type": "telemetry_grid",
+                        "columns": 2,
+                        "gap": 2,
+                        "padding": 1,
+                        "children": [
+                          {
+                            "id": "metric_driver_mode",
+                            "type": "telemetry_item",
+                            "variant": "mono",
+                            "key": "Driver Mode",
+                            "value": "amd-pstate-epp"
+                          },
+                          {
+                            "id": "metric_epp_profile",
+                            "type": "telemetry_item",
+                            "variant": "mono",
+                            "key": "EPP Profile",
+                            "value": "balance_performance"
+                          },
+                          {
+                            "id": "metric_governor",
+                            "type": "telemetry_item",
+                            "variant": "mono",
+                            "key": "Governor",
+                            "value": "powersave"
+                          },
+                          {
+                            "id": "metric_smt_status",
+                            "type": "telemetry_item",
+                            "variant": "ok",
+                            "key": "SMT Status",
+                            "value": "ON"
+                          },
+                          {
+                            "id": "metric_platform",
+                            "type": "telemetry_item",
+                            "variant": "mono",
+                            "key": "Platform",
+                            "value": "balanced"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "card_power_limits",
+                    "type": "stack",
+                    "role": "surface_elevated",
+                    "orientation": "vertical",
+                    "gap": 2,
+                    "padding": 4,
+                    "expand": true,
+                    "children": [
+                      {
+                        "id": "hdr_power_limits",
+                        "type": "label",
+                        "variant": "heading",
+                        "text": "POWER & CURRENT LIMITS STATUS"
+                      },
+                      {
+                        "id": "grid_power_limits",
+                        "type": "telemetry_grid",
+                        "columns": 2,
+                        "gap": 2,
+                        "padding": 1,
+                        "children": [
+                          {
+                            "id": "metric_power",
+                            "type": "telemetry_item",
+                            "variant": "trend",
+                            "key": "PPT",
+                            "value": "118.2",
+                            "unit": "W"
+                          },
+                          {
+                            "id": "metric_tdc",
+                            "type": "telemetry_item",
+                            "variant": "mono",
+                            "key": "TDC",
+                            "value": "74.0",
+                            "unit": "A"
+                          },
+                          {
+                            "id": "metric_edc",
+                            "type": "telemetry_item",
+                            "variant": "mono",
+                            "key": "EDC",
+                            "value": "122.5",
+                            "unit": "A"
+                          },
+                          {
+                            "id": "metric_dram",
+                            "type": "telemetry_item",
+                            "variant": "mono",
+                            "key": "DRAM Speed",
+                            "value": "6000",
+                            "unit": "MT/s"
+                          },
+                          {
+                            "id": "metric_throttled",
+                            "type": "telemetry_item",
+                            "variant": "ok",
+                            "key": "CPU Throttled",
+                            "value": "No"
+                          },
+                          {
+                            "id": "metric_aod_status",
+                            "type": "telemetry_item",
+                            "variant": "ok",
+                            "key": "AOD Status",
+                            "value": "ONLINE"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "tab_controls",
+            "type": "tab_page",
+            "title": "CPU & Controls",
+            "gap": 4,
+            "padding": 3,
+            "children": [
+              {
+                "id": "card_cpu_dashboard",
+                "type": "stack",
+                "role": "surface_elevated",
+                "orientation": "vertical",
+                "gap": 2,
+                "padding": 4,
+                "children": [
+                  {
+                    "id": "hdr_cpu_dashboard",
+                    "type": "label",
+                    "variant": "heading",
+                    "text": "CPU DASHBOARD"
+                  },
+                  {
+                    "id": "grid_cpu_telemetry",
+                    "type": "telemetry_grid",
+                    "columns": 2,
+                    "gap": 2,
+                    "padding": 1,
+                    "children": [
+                      {
+                        "id": "metric_cpu_load",
+                        "type": "telemetry_item",
+                        "variant": "trend",
+                        "key": "CPU Load",
+                        "value": "14.2",
+                        "unit": "%"
+                      },
+                      {
+                        "id": "metric_cpu_clocks",
+                        "type": "telemetry_item",
+                        "variant": "mono",
+                        "key": "Clocks",
+                        "value": "5250",
+                        "unit": "MHz"
+                      },
+                      {
+                        "id": "metric_cpu_temp",
+                        "type": "telemetry_item",
+                        "variant": "ok",
+                        "key": "Temperatures",
+                        "value": "58.4",
+                        "unit": "C"
+                      },
+                      {
+                        "id": "metric_active_profile",
+                        "type": "telemetry_item",
+                        "variant": "mono",
+                        "key": "Active Profile",
+                        "value": "Gaming"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "controls_columns",
+                "type": "stack",
+                "orientation": "horizontal",
+                "gap": 4,
+                "padding": 0,
+                "expand": true,
+                "children": [
+                  {
+                    "id": "controls_col_left",
+                    "type": "stack",
+                    "orientation": "vertical",
+                    "gap": 4,
+                    "padding": 0,
+                    "expand": true,
+                    "children": [
+                      {
+                        "id": "card_hardware_modes",
+                        "type": "stack",
+                        "role": "surface_elevated",
+                        "orientation": "vertical",
+                        "gap": 2,
+                        "padding": 4,
+                        "children": [
+                          {
+                            "id": "hdr_hardware_modes",
+                            "type": "label",
+                            "variant": "heading",
+                            "text": "HARDWARE MODES"
+                          },
+                          {
+                            "id": "hw_modes_row_1",
+                            "type": "stack",
+                            "orientation": "horizontal",
+                            "gap": 2,
+                            "padding": 0,
+                            "children": [
+                              {
+                                "id": "btn_mode_cache",
+                                "type": "button",
+                                "expand": true,
+                                "text": "Cache",
+                                "action_id": "cmd.mode.cache"
+                              },
+                              {
+                                "id": "btn_mode_freq",
+                                "type": "button",
+                                "expand": true,
+                                "text": "Frequency",
+                                "action_id": "cmd.mode.frequency"
+                              },
+                              {
+                                "id": "btn_mode_dual",
+                                "type": "button",
+                                "expand": true,
+                                "text": "Dual",
+                                "action_id": "cmd.mode.dual"
+                              }
+                            ]
+                          },
+                          {
+                            "id": "hw_modes_row_2",
+                            "type": "stack",
+                            "orientation": "horizontal",
+                            "gap": 2,
+                            "padding": 0,
+                            "children": [
+                              {
+                                "id": "btn_mode_cache_noirq",
+                                "type": "button",
+                                "expand": true,
+                                "text": "Cache (--no-irq)",
+                                "action_id": "cmd.mode.cache_noirq"
+                              },
+                              {
+                                "id": "btn_mode_default",
+                                "type": "button",
+                                "expand": true,
+                                "text": "Default",
+                                "action_id": "cmd.mode.default"
+                              },
+                              {
+                                "id": "btn_mode_auto",
+                                "type": "button",
+                                "expand": true,
+                                "text": "Auto/Reset",
+                                "action_id": "cmd.mode.auto"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "id": "card_affinity_toggles",
+                        "type": "stack",
+                        "role": "surface_elevated",
+                        "orientation": "vertical",
+                        "gap": 2,
+                        "padding": 4,
+                        "children": [
+                          {
+                            "id": "hdr_affinity_toggles",
+                            "type": "label",
+                            "variant": "heading",
+                            "text": "IRQ VECTORS & SYSTEM PROFILE"
+                          },
+                          {
+                            "id": "toggle_affinity",
+                            "type": "toggle",
+                            "text": "IRQ Subsystem / CCD Affinity",
+                            "checked": true,
+                            "action_id": "cfg.toggle_affinity"
+                          },
+                          {
+                            "id": "toggle_boost",
+                            "type": "toggle",
+                            "text": "Precision Boost",
+                            "checked": true,
+                            "action_id": "cfg.toggle_boost"
+                          },
+                          {
+                            "id": "toggle_ebpf",
+                            "type": "toggle",
+                            "text": "eBPF Scheduler",
+                            "checked": true,
+                            "action_id": "cfg.toggle_ebpf"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "controls_col_right",
+                    "type": "stack",
+                    "orientation": "vertical",
+                    "gap": 4,
+                    "padding": 0,
+                    "expand": true,
+                    "children": [
+                      {
+                        "id": "card_aod_controls",
+                        "type": "stack",
+                        "role": "surface_elevated",
+                        "orientation": "vertical",
+                        "gap": 3,
+                        "padding": 4,
+                        "children": [
+                          {
+                            "id": "hdr_aod_controls",
+                            "type": "label",
+                            "variant": "heading",
+                            "text": "AOD CONTROLS (AMD-WMI-AOD)"
+                          },
+                          {
+                            "id": "slider_power_cap",
+                            "type": "slider",
+                            "text": "PPT Power Cap",
+                            "min": 45.0,
+                            "max": 300.0,
+                            "step": 1.0,
+                            "value": 162.0,
+                            "unit": "W",
+                            "action_id": "cfg.set_power_cap"
+                          },
+                          {
+                            "id": "slider_polling_interval",
+                            "type": "slider",
+                            "text": "Polling Interval",
+                            "min": 1.0,
+                            "max": 10.0,
+                            "step": 1.0,
+                            "value": 3.0,
+                            "unit": "s",
+                            "action_id": "cfg.set_polling_interval"
+                          },
+                          {
+                            "id": "slider_load_threshold",
+                            "type": "slider",
+                            "text": "Load Threshold",
+                            "min": 10.0,
+                            "max": 90.0,
+                            "step": 1.0,
+                            "value": 50.0,
+                            "unit": "%",
+                            "action_id": "cfg.set_load_threshold"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "tab_extras",
+            "type": "tab_page",
+            "title": "Extras",
+            "gap": 4,
+            "padding": 3,
+            "children": [
+              {
+                "id": "extras_columns",
+                "type": "stack",
+                "orientation": "horizontal",
+                "gap": 4,
+                "padding": 0,
+                "expand": true,
+                "children": [
+                  {
+                    "id": "card_behavior_options",
+                    "type": "stack",
+                    "role": "surface_elevated",
+                    "orientation": "vertical",
+                    "gap": 2,
+                    "padding": 4,
+                    "expand": true,
+                    "children": [
+                      {
+                        "id": "hdr_card_behavior",
+                        "type": "label",
+                        "variant": "heading",
+                        "text": "CARD BEHAVIOR & OPTIONS"
+                      },
+                      {
+                        "id": "toggle_card_reposition",
+                        "type": "toggle",
+                        "text": "Card Repositioning",
+                        "checked": true,
+                        "action_id": "cfg.toggle_card_reposition"
+                      },
+                      {
+                        "id": "toggle_dev_options",
+                        "type": "toggle",
+                        "text": "Developer Options",
+                        "checked": false,
+                        "action_id": "cfg.toggle_dev_options"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "card_emergency_override",
+                    "type": "stack",
+                    "role": "surface_elevated",
+                    "orientation": "vertical",
+                    "gap": 2,
+                    "padding": 4,
+                    "expand": true,
+                    "children": [
+                      {
+                        "id": "hdr_emergency_override",
+                        "type": "label",
+                        "variant": "critical",
+                        "text": "EMERGENCY OVERRIDE"
+                      },
+                      {
+                        "id": "lbl_emergency_desc",
+                        "type": "label",
+                        "text": "Resets all hardware and runtime states to stock defaults and erases saved profiles."
+                      },
+                      {
+                        "id": "btn_emergency_override",
+                        "type": "button",
+                        "variant": "critical",
+                        "text": "Execute Emergency Override",
+                        "action_id": "cmd.emergency_override"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "card_about",
+                "type": "stack",
+                "role": "surface_elevated",
+                "orientation": "vertical",
+                "gap": 1,
+                "padding": 3,
+                "children": [
+                  {
+                    "id": "hdr_about",
+                    "type": "label",
+                    "variant": "heading",
+                    "text": "ABOUT"
+                  },
+                  {
+                    "id": "lbl_about_meta",
+                    "type": "label",
+                    "variant": "mono",
+                    "text": "X3D Toggle v2.2.0 • Author: Pyrotiger • Release Year: 2026 • License: GPLv3"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "cta_bar",
+        "type": "stack",
+        "role": "surface_elevated",
+        "orientation": "horizontal",
+        "gap": 2,
+        "padding": 2,
+        "children": [
+          {
+            "id": "btn_apply",
+            "type": "button",
+            "role": "surface_accent",
+            "expand": true,
+            "text": "Apply",
+            "action_id": "cmd.apply"
+          },
+          {
+            "id": "btn_cancel",
+            "type": "button",
+            "expand": true,
+            "text": "Cancel",
+            "action_id": "cmd.cancel"
+          },
+          {
+            "id": "btn_default",
+            "type": "button",
+            "expand": true,
+            "text": "Default",
+            "action_id": "cmd.default"
+          }
+        ]
+      }
+    ]
+  }
+}

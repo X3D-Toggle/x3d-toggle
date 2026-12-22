@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22" width="22" height="22">
+  <defs>
+    <style id="current-color-scheme" type="text/css">
+      .ColorScheme-Text { color: #232629; }
+    </style>
+  </defs>
+  <g class="ColorScheme-Text" fill="currentColor">
+    <!-- Warning triangle with exclamation cutout -->
+    <path d="M11 3.2c-.52 0-1 .28-1.26.74L2.6 16.76c-.55.97.15 2.16 1.26 2.16h14.28c1.11 0 1.81-1.19 1.26-2.16L12.26 3.94A1.44 1.44 0 0 0 11 3.2zm-1 5.3h2v5.2h-2V8.5zm0 6.6h2v1.8h-2v-1.8z"/>
+  </g>
+</svg>

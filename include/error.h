@@ -19,8 +19,8 @@ typedef int error_code;
 #define TOGGLE_GOV         8
 #define TOGGLE_PREFCORE    9
 #define TOGGLE_BOOST      10
-#define DAEMON_START      11
-#define DAEMON_TRANSIT    13
+#define SERVICE_START      11
+#define RUNTIME_TRANSIT    13
 #define TRANSIT           13
 #define BPF_HIT           12
 #define SOCKET_READY      14
@@ -35,10 +35,9 @@ typedef int error_code;
 #define ERR_HW            (-5)
 #define ERR_SYNTAX        (-6)
 #define ERR_POLKIT        (-7)
-#define ERR_DAEMON        (-8)
+#define ERR_RUNTIME       (-8)
 #define ERR_CMD           (-9)
 
-#define ERR_VIP          (-10)
 #define ERR_MISSING      (-11)
 #define ERR_PASSIVE      (-12)
 #define ERR_PROFILE      (-13)
@@ -78,6 +77,8 @@ typedef int error_code;
 #define ERR_IRQ_WATCH    (-47)
 #define ERR_UNSUPPORTED  (-48)
 #define ERR_IPC_VERSION  (-49)
+#define ERR_TIMEOUT      (-50)
+#define ERR_UNCERTAIN    (-51)
 void journal_error(error_code code, ...);
 void journal_warn(error_code code, ...);
 void journal_info(error_code code, ...);
@@ -86,7 +87,8 @@ void buffer_flush(void);
 
 void journal_write(int prio, const char *format, ...);
 void journal_log(error_code code, ...);
-void journal_exit(int exit_code, const char *format, ...);
+__attribute__((noreturn)) void journal_exit(int exit_code,
+                                            const char *format, ...);
 
 void journal_debug(const char *format, ...);
 void journal_diag(int level, const char *format, ...);

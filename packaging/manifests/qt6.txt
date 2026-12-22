@@ -1,0 +1,4 @@
+usr/bin/x3d-sni
+usr/bin/x3d-toggle-kdialog
+usr/bin/x3d-toggle-qt6
+usr/share/applications/x3d-toggle-kdialog.desktop

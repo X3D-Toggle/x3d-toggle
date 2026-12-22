@@ -1,0 +1,41 @@
+polkit.addRule(function(action, subject) {
+    if (subject.isInGroup("x3d-toggle")) {
+
+        if (action.id == "org.freedesktop.systemd1.manage-units") {
+            var unit = action.lookup("unit");
+            if (unit == "x3d-toggle.service" ||
+                    unit == "irqbalance.service") {
+                return polkit.Result.YES;
+            }
+        }
+
+        if (action.id == "org.freedesktop.systemd1.manage-unit-files") {
+            var managed = action.lookup("unit");
+            if (!managed) {
+                managed = action.lookup("units");
+            }
+            if (managed == "x3d-toggle.service") {
+                return polkit.Result.YES;
+            }
+        }
+
+        /* X3D Toggle IPC actions stay passwordless for members of the
+         * trusted x3d-toggle group; non-members use the auth_admin defaults
+         * from org.x3d_toggle.commands.policy. */
+        if (action.id == "org.x3d_toggle.command.hardware" ||
+                action.id == "org.x3d_toggle.command.kernel" ||
+                action.id == "org.x3d_toggle.command.irq" ||
+                action.id == "org.x3d_toggle.command.aod" ||
+                action.id == "org.x3d_toggle.command.service") {
+            return polkit.Result.YES;
+        }
+    }
+});
+
+/* Polkit rules for the X3D Toggle Project: `50-x3d-toggle-service.rules`
+ * Least Privilege: Grants passwordless runtime unit management only for the
+ * exact X3D Toggle units and irqbalance.service; unit-file enable/disable only
+ * for x3d-toggle.service; plus X3D Toggle IPC actions, to members of the
+ * 'x3d-toggle' group. All other operations use admin authorization.
+ */
+

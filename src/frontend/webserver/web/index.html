@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <title>X3D Toggle</title>
+    <link rel="stylesheet" href="/app.css">
+  </head>
+  <body>
+    <main class="shell">
+      <header class="hero">
+        <div>
+          <p class="eyebrow">Secure remote interface</p>
+          <h1>X3D Toggle</h1>
+          <p class="lede">Bounded HTTPS control for the embedded runtime.</p>
+        </div>
+        <span id="connection-status" class="status">Locked</span>
+      </header>
+
+      <section id="auth-panel" class="panel">
+        <h2>Authenticate</h2>
+        <p>Paste the capability token provisioned for this server. It remains in memory only.</p>
+        <form id="auth-form">
+          <label for="token">Bearer capability</label>
+          <input id="token" name="token" type="password" autocomplete="off"
+                 minlength="1" required>
+          <button type="submit">Connect</button>
+        </form>
+      </section>
+
+      <section id="dashboard" class="dashboard" hidden>
+        <article class="panel wide">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Runtime state</p>
+              <h2>Telemetry</h2>
+            </div>
+            <button id="refresh" class="secondary" type="button">Refresh</button>
+          </div>
+          <pre id="state" aria-live="polite">Waiting for state…</pre>
+        </article>
+
+        <article class="panel">
+          <p class="eyebrow">Immediate mutation</p>
+          <h2>Quick mode</h2>
+          <div id="mode-actions" class="button-grid">
+            <button type="button" data-card-id="quick-mode-switcher" data-item-id="cache">Cache</button>
+            <button type="button" data-card-id="quick-mode-switcher" data-item-id="frequency">Frequency</button>
+            <button type="button" data-card-id="quick-mode-switcher" data-item-id="dual">Dual</button>
+            <button type="button" data-card-id="quick-mode-switcher" data-item-id="default">Default</button>
+            <button type="button" data-card-id="quick-mode-switcher" data-item-id="auto">Auto</button>
+          </div>
+        </article>
+
+        <article class="panel">
+          <p class="eyebrow">Live event stream</p>
+          <h2>Events</h2>
+          <ol id="events" aria-live="polite"></ol>
+        </article>
+
+        <article class="panel danger">
+          <p class="eyebrow">Dangerous action</p>
+          <h2>Restore defaults</h2>
+          <p>This action is sent once and is never replayed automatically.</p>
+          <button id="reset" type="button">Restore defaults</button>
+        </article>
+      </section>
+    </main>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <script src="/app.js" defer></script>
+  </body>
+</html>

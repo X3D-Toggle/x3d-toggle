@@ -1,25 +1,30 @@
 #!/bin/sh
 ## `setup.sh`
 ## Interactive Post-Installation Setup Guide for X3D Toggle.
-## Configures user preferences, daemon state, and all settings.conf variables.
+## Configures user preferences, runtime state, and all settings.conf variables.
 ## Must be run as root after the package is installed.
 ## Usage: sudo make setup
 
 set -e
 export X3D_EXEC=1
 export X3D_SETUP=1
-GUI_INSTALLED=0
+GTK_INSTALLED="${X3D_GTK_BUILT:-0}"
+QT6_INSTALLED="${X3D_QT6_BUILT:-0}"
+ZENITY_INSTALLED="${X3D_ZENITY_BUILT:-0}"
 KDIALOG_INSTALLED="${X3D_KDIALOG_BUILT:-0}"
+GUI_INSTALLED="${X3D_GUI_BUILT:-0}"
+DEFAULT_UX_CHOICE="${X3D_DEFAULT_UX:-qt6}"
+DEFAULT_GUI_CHOICE="${X3D_DEFAULT_GUI:-kdialog}"
 : "${UP:=↑}"
 : "${RIGHT:=→}"
 : "${DOWN:=↓}"
 : "${LEFT:=←}"
 : "${MIN_REGULAR_UID:=1000}"
 
-if [ -f "./scripts/framework/framework.sh" ]; then
-    . "./scripts/framework/framework.sh"
-elif [ -f "/usr/lib/x3d-toggle/scripts/framework/framework.sh" ]; then
-    . "/usr/lib/x3d-toggle/scripts/framework/framework.sh"
+if [ -f "./framework/framework.sh" ]; then
+    . "./framework/framework.sh"
+elif [ -f "/usr/lib/x3d-toggle/framework/framework.sh" ]; then
+    . "/usr/lib/x3d-toggle/framework/framework.sh"
 else
     echo "⚠️  Warning: framework.sh not found. Proceeding with standard terminal I/O."
     XOUT="❌"; WARN="⚠️"; ALRIGHT="✔️"; QUERY="❓"; ROCKET="🚀"; GEAR="⚙️"; RELOAD="🔄"; INFO="🌐"
@@ -61,13 +66,15 @@ fi
 
 . "$CONF_FILE"
 
-printf_step "${RELOAD} Syncing system identity and hardware permissions..."
-systemd-sysusers
-systemd-tmpfiles --create "/usr/lib/tmpfiles.d/x3d_toggle-tmpfiles.conf"
-udevadm control --reload-rules
-udevadm trigger
-systemctl daemon-reload
-printf_step "2,${ALRIGHT} System synchronized."
+if [ "${X3D_SYSTEM_SYNCED:-0}" != "1" ]; then
+    printf_step "${RELOAD} Syncing system identity and hardware permissions..."
+    systemd-sysusers
+    systemd-tmpfiles --create "/usr/lib/tmpfiles.d/x3d-toggle-tmpfiles.conf"
+    udevadm control --reload-rules
+    udevadm trigger
+    systemctl daemon-reload
+    printf_step "2,${ALRIGHT} System synchronized."
+fi
 
 set_config() {
     _key="$1"
@@ -88,16 +95,23 @@ set_config() {
     fi
     if ! mv -f "$_temp_file" "$CONF_FILE"; then
         _err_msg="setup.sh failed to write configuration key: $_key"
-        x3d-toggle gui-log "$_err_msg" 2>/dev/null || true
+        x3d-toggle ux-log "$_err_msg" 2>/dev/null || true
         printf '%s\n' "$_err_msg" >&2
         command -v logger >/dev/null 2>&1 && logger -t x3d-toggle-setup "$_err_msg" || true
         printf_step "${XOUT} Error: Failed to write to $CONF_FILE"
     fi
 
-    # Keep /etc/x3d-toggle.d/daemon.conf synchronized with settings.conf
-    _daemon_conf="/etc/x3d-toggle.d/daemon.conf"
-    if [ -f "$_daemon_conf" ]; then
-        _d_tmp="${_daemon_conf}.tmp"
+    # Keep /etc/x3d-toggle.d/runtime.conf synchronized with settings.conf
+    _runtime_conf="/etc/x3d-toggle.d/runtime.conf"
+    _legacy_runtime_conf="/etc/x3d-toggle.d/daemon.conf"
+    if [ -f "$_legacy_runtime_conf" ]; then
+        if [ ! -f "$_runtime_conf" ]; then
+            install -m0600 "$_legacy_runtime_conf" "$_runtime_conf"
+        fi
+        rm -f "$_legacy_runtime_conf"
+    fi
+    if [ -f "$_runtime_conf" ]; then
+        _d_tmp="${_runtime_conf}.tmp"
         _d_found=0
         _d_in_sec=0
         while IFS= read -r _d_line || [ -n "$_d_line" ]; do
@@ -120,11 +134,15 @@ set_config() {
                     printf "%s\n" "${_d_line#    }"
                     ;;
             esac
-        done < "$_daemon_conf" > "$_d_tmp"
+        done < "$_runtime_conf" > "$_d_tmp"
         if [ "$_d_found" -eq 0 ]; then
             printf "%s=%s\n" "$_key" "$_val" >> "$_d_tmp"
         fi
-        mv -f "$_d_tmp" "$_daemon_conf"
+        chmod 0600 "$_d_tmp" 2>/dev/null || true
+        if id -u x3d-toggle >/dev/null 2>&1 && getent group x3d-toggle >/dev/null 2>&1; then
+            chown x3d-toggle:x3d-toggle "$_d_tmp" 2>/dev/null || true
+        fi
+        mv -f "$_d_tmp" "$_runtime_conf"
     fi
 }
 
@@ -147,13 +165,61 @@ resolve_actual_user() {
     fi
 }
 
+run_framework_script() {
+    _script_name="$1"
+    if [ -f "./framework/$_script_name" ]; then
+        X3D_EXEC=1 sh "./framework/$_script_name"
+        return $?
+    elif [ -f "/usr/lib/x3d-toggle/framework/$_script_name" ]; then
+        X3D_EXEC=1 sh "/usr/lib/x3d-toggle/framework/$_script_name"
+        return $?
+    fi
+    return 1
+}
+
+probe_host_ui() {
+    HOST_HAS_GTK4=0
+    if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists gtk4 libadwaita-1 gio-unix-2.0 2>/dev/null; then
+        HOST_HAS_GTK4=1
+    fi
+    HOST_HAS_QT6=0
+    if command -v cmake >/dev/null 2>&1 && command -v pkg-config >/dev/null 2>&1 &&
+       pkg-config --exists Qt6Core Qt6Widgets 2>/dev/null; then
+        HOST_HAS_QT6=1
+    fi
+    HOST_HAS_QML=0
+    if command -v cmake >/dev/null 2>&1 && command -v pkg-config >/dev/null 2>&1 &&
+       pkg-config --exists Qt6Core Qt6Qml 2>/dev/null; then
+        HOST_HAS_QML=1
+    fi
+    HOST_HAS_WEB=0
+    if command -v go >/dev/null 2>&1 && command -v openssl >/dev/null 2>&1; then
+        HOST_HAS_WEB=1
+    fi
+    _de="${XDG_CURRENT_DESKTOP:-${DESKTOP_SESSION:-}}"
+    if [ -z "$_de" ] && [ -n "$ACTUAL_USER" ]; then
+        if pgrep -u "$ACTUAL_USER" -x plasmashell >/dev/null 2>&1; then
+            _de="KDE"
+        elif pgrep -u "$ACTUAL_USER" -x gnome-shell >/dev/null 2>&1; then
+            _de="GNOME"
+        fi
+    fi
+    HOST_PREFER_KDE=0
+    case "$_de" in
+        *KDE*|*kde*|*Plasma*|*plasma*|*LXQt*|*lxqt*) HOST_PREFER_KDE=1 ;;
+    esac
+    if [ "$HOST_PREFER_KDE" -eq 0 ] && [ "$HOST_HAS_GTK4" -eq 0 ] && [ "$HOST_HAS_QT6" -eq 1 ]; then
+        HOST_PREFER_KDE=1
+    fi
+}
+
 quick_setup() {
     _mode="$1"
     case "$_mode" in
-        "y") _m_text="FULL (Everything + Dev)"; _dev=1; _int=1 ;;
-        "n") _m_text="MINIMAL (Basic Config)"; _dev=0; _int=0 ;;
-        "s") _m_text="STANDARD (Suite - No Dev)"; _dev=0; _int=1 ;;
-        "l") _m_text="DEV-MINIMAL (Minimal + Dev)"; _dev=1; _int=0 ;;
+        "y") _m_text="FULL (All Packages + Dev)"; _dev=1; _int=1; _full=1 ;;
+        "n") _m_text="MINIMAL (Basic Config - No UX/GUI)"; _dev=0; _int=0; _full=0 ;;
+        "s") _m_text="STANDARD (Host-Probed Suite - No Dev)"; _dev=0; _int=1; _full=0 ;;
+        "l") _m_text="DEV-MINIMAL (Developer Tools Only - No UX/GUI)"; _dev=1; _int=0; _full=0 ;;
     esac
     printf_step "${GEAR} Running Quick Setup: $_m_text"
 
@@ -166,13 +232,19 @@ quick_setup() {
     set_config "ADVANCED_CONFIG_ENABLE" "$_dev"
     set_config "DEV_ENABLE" "$_dev"
     set_config "DEBUG_ENABLE" "$_dev"
+    set_config "DEFAULT_LAUNCH" "ux"
+    if [ "$_dev" = "1" ] && [ ! -f "/usr/lib/x3d-toggle/extras/dev/dev-toolsets/debug.sh" ] && [ -f "./Makefile" ]; then
+        make install-dev DESTDIR="" >/dev/null 2>&1 || printf_step "2,${WARN} Optional developer environment install skipped."
+    fi
 
     resolve_actual_user
     if [ "$_int" = "1" ]; then
         # Desktop Integration
         if [ -n "$ACTUAL_USER" ]; then
-            _d_dir="/home/$ACTUAL_USER/Desktop"
-            if [ -d "$_d_dir" ] && [ -f "/usr/share/applications/x3d-toggle.desktop" ]; then
+            _u_home="$(getent passwd "$ACTUAL_USER" 2>/dev/null | cut -d: -f6)"
+            [ -n "$_u_home" ] || _u_home="$(awk -F: -v u="$ACTUAL_USER" '$1 == u { print $6; exit }' /etc/passwd 2>/dev/null)"
+            _d_dir="${_u_home:+$_u_home/Desktop}"
+            if [ -n "$_d_dir" ] && [ -d "$_d_dir" ] && [ -f "/usr/share/applications/x3d-toggle.desktop" ]; then
                 cp "/usr/share/applications/x3d-toggle.desktop" "$_d_dir/"
                 chown "$ACTUAL_USER:$ACTUAL_GROUP" "$_d_dir/x3d-toggle.desktop"
                 chmod 755 "$_d_dir/x3d-toggle.desktop"
@@ -183,49 +255,87 @@ quick_setup() {
             fi
         fi
 
-        # GTK4 GUI
-        if [ "${X3D_GUI_BUILT:-0}" = "1" ] && [ -x "/usr/bin/x3d-gui" ]; then
-            GUI_INSTALLED=1
-            printf_step "2,${ALRIGHT} GTK4 GUI already compiled and installed."
-        elif [ -f "./scripts/framework/gui.sh" ]; then
-            if X3D_EXEC=1 sh ./scripts/framework/gui.sh; then
-                GUI_INSTALLED=1
-            else
-                printf_step "${WARN} GUI installer failed at ./scripts/framework/gui.sh"
+        probe_host_ui
+        if [ "${X3D_GUI_HANDLED:-0}" = "1" ]; then
+            [ -x "/usr/bin/x3d-toggle-gtk4" ] && GTK_INSTALLED=1
+            [ -x "/usr/bin/x3d-toggle-qt6" ] && QT6_INSTALLED=1
+            [ -x "/usr/bin/x3d-toggle-zenity" ] && ZENITY_INSTALLED=1
+            [ -x "/usr/bin/x3d-toggle-kdialog" ] && KDIALOG_INSTALLED=1
+        elif [ "$_full" = "1" ]; then
+            # Full suite: install all available UX/GUI packages; default qt6 + kdialog
+            if [ "$HOST_HAS_GTK4" -eq 1 ]; then
+                if run_framework_script "gtk.sh"; then
+                    GTK_INSTALLED=1
+                    ZENITY_INSTALLED=1
+                else
+                    printf_step "${WARN} GTK4 UX installer failed."
+                fi
             fi
-        elif [ -f "/usr/lib/x3d-toggle/scripts/framework/gui.sh" ]; then
-            if X3D_EXEC=1 sh /usr/lib/x3d-toggle/scripts/framework/gui.sh; then
-                GUI_INSTALLED=1
-            else
-                printf_step "${WARN} GUI installer failed at /usr/lib/x3d-toggle/scripts/framework/gui.sh"
+            if [ "$HOST_HAS_QT6" -eq 1 ]; then
+                if run_framework_script "qt6.sh"; then
+                    QT6_INSTALLED=1
+                else
+                    printf_step "${WARN} Qt6 UX installer failed."
+                fi
+                if run_framework_script "kdialog.sh"; then
+                    KDIALOG_INSTALLED=1
+                else
+                    printf_step "${WARN} KDialog/SNI installer failed."
+                fi
             fi
+            if [ "$HOST_PREFER_KDE" -eq 1 ] && [ "$HOST_HAS_QML" -eq 1 ]; then
+                run_framework_script "plasmoid.sh" || printf_step "${WARN} Plasma 6 Plasmoid installer failed."
+            fi
+            [ "$QT6_INSTALLED" -eq 1 ] && DEFAULT_UX_CHOICE="qt6" || { [ "$GTK_INSTALLED" -eq 1 ] && DEFAULT_UX_CHOICE="gtk4"; }
+            [ "$KDIALOG_INSTALLED" -eq 1 ] && DEFAULT_GUI_CHOICE="kdialog" || { [ "$ZENITY_INSTALLED" -eq 1 ] && DEFAULT_GUI_CHOICE="zenity"; }
         else
-            printf_step "${WARN} GUI installer script not found in expected locations."
+            # Standard suite: probe host environment to pick matching UX (gtk4/qt6) and Simple GUI (kdialog/zenity)
+            if [ "$HOST_PREFER_KDE" -eq 1 ] && [ "$HOST_HAS_QT6" -eq 1 ]; then
+                printf_step "2,${INFO} Host KDE/Plasma environment detected — installing Qt6 UX and KDialog GUI."
+                if run_framework_script "qt6.sh"; then
+                    QT6_INSTALLED=1
+                    DEFAULT_UX_CHOICE="qt6"
+                fi
+                if run_framework_script "kdialog.sh"; then
+                    KDIALOG_INSTALLED=1
+                    DEFAULT_GUI_CHOICE="kdialog"
+                fi
+                if [ "$HOST_HAS_QML" -eq 1 ]; then
+                    run_framework_script "plasmoid.sh" || true
+                fi
+            elif [ "$HOST_HAS_GTK4" -eq 1 ]; then
+                printf_step "2,${INFO} Host GTK environment detected — installing GTK4 UX and Zenity GUI."
+                if run_framework_script "gtk.sh"; then
+                    GTK_INSTALLED=1
+                    ZENITY_INSTALLED=1
+                    DEFAULT_UX_CHOICE="gtk4"
+                    DEFAULT_GUI_CHOICE="zenity"
+                fi
+            elif [ "$HOST_HAS_QT6" -eq 1 ]; then
+                printf_step "2,${INFO} Qt6 framework detected — installing Qt6 UX and KDialog GUI."
+                if run_framework_script "qt6.sh"; then
+                    QT6_INSTALLED=1
+                    DEFAULT_UX_CHOICE="qt6"
+                fi
+                if run_framework_script "kdialog.sh"; then
+                    KDIALOG_INSTALLED=1
+                    DEFAULT_GUI_CHOICE="kdialog"
+                fi
+            else
+                printf_step "2,${NOTICE} No GTK4/Qt6 development headers found — CLI XUI dashboard (-status) will be used."
+            fi
         fi
 
-        # KDialog Lightweight GUI (when kdialog is present on system)
-        if [ "${X3D_KDIALOG_BUILT:-0}" = "1" ] && [ -x "/usr/bin/x3d-toggle-kdialog" ]; then
-            KDIALOG_INSTALLED=1
-            printf_step "2,${ALRIGHT} KDialog GUI already installed."
-        elif [ "${X3D_KDIALOG_PROMPTED:-0}" = "1" ]; then
-            : # User already chose during install.sh
-        elif command -v kdialog >/dev/null 2>&1; then
-            if [ -f "./scripts/framework/kdialog.sh" ]; then
-                if X3D_EXEC=1 sh ./scripts/framework/kdialog.sh; then
-                    KDIALOG_INSTALLED=1
-                else
-                    printf_step "${WARN} KDialog installer failed at ./scripts/framework/kdialog.sh"
-                fi
-            elif [ -f "/usr/lib/x3d-toggle/scripts/framework/kdialog.sh" ]; then
-                if X3D_EXEC=1 sh /usr/lib/x3d-toggle/scripts/framework/kdialog.sh; then
-                    KDIALOG_INSTALLED=1
-                else
-                    printf_step "${WARN} KDialog installer failed at /usr/lib/x3d-toggle/scripts/framework/kdialog.sh"
-                fi
-            fi
-        else
-            printf_step "2,${NOTICE} KDialog not detected on system — skipping optional KDialog GUI."
+        [ "$GTK_INSTALLED" -eq 1 ] || [ "$QT6_INSTALLED" -eq 1 ] && GUI_INSTALLED=1
+        if command -v update-desktop-database >/dev/null 2>&1; then
+            update-desktop-database -q /usr/share/applications 2>/dev/null || true
         fi
+        if command -v gtk-update-icon-cache >/dev/null 2>&1 && [ -d /usr/share/icons/hicolor ]; then
+            gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor 2>/dev/null || true
+        fi
+        set_config "DEFAULT_UX" "$DEFAULT_UX_CHOICE"
+        set_config "DEFAULT_GUI" "$DEFAULT_GUI_CHOICE"
+        set_config "DEFAULT_LAUNCH" "ux"
 
         # Group Configuration
         if [ -n "$ACTUAL_USER" ] && [ "$ACTUAL_USER" != "root" ]; then
@@ -233,47 +343,39 @@ quick_setup() {
             printf_step "2,${ALRIGHT} User '$ACTUAL_USER' added to 'x3d-toggle' group."
         fi
 
-        # Daemon Autostart (restart so freshly written daemon.conf is loaded)
-        set_config "DAEMON_STATE" "default"
+        # Runtime Service Autostart (restart so freshly written runtime.conf is loaded)
+        set_config "RUNTIME_STATE" "default"
         systemctl enable x3d-toggle.service || :
         systemctl restart x3d-toggle.service || :
         sleep 2
         if systemctl is-active --quiet x3d-toggle.service; then
-            printf_step "2,${ALRIGHT} Daemon activated and autostart enabled."
+            printf_step "2,${ALRIGHT} Runtime service activated and autostart enabled."
         else
-            printf_step "2,${WARN} Warning: Daemon failed to start. Check 'journalctl -u x3d-toggle'."
-            set_config "DAEMON_STATE" "manual"
+            printf_step "2,${WARN} Warning: Runtime service failed to start. Check 'journalctl -u x3d-toggle'."
+            set_config "RUNTIME_STATE" "manual"
         fi
+    else
+        set_config "DEFAULT_UX" "$DEFAULT_UX_CHOICE"
+        set_config "DEFAULT_GUI" "$DEFAULT_GUI_CHOICE"
     fi
 
-    printf_br
-    printf_divider
-    printf_center "${GEAR} Setup Complete! ${GEAR}"
-    printf_center "Settings saved to $CONF_FILE"
-    if [ "$GUI_INSTALLED" -eq 1 ]; then
+    if [ "${X3D_DEPLOY:-0}" != "1" ]; then
         printf_br
-        printf_center "${GEAR} You can now launch the GUI by running 'x3d-gui' or"
-        printf_center "from your application menu."
+        printf_divider
+        printf_center "${GEAR} Setup Complete! ${GEAR}"
+        printf_center "Settings saved to $CONF_FILE"
+        if [ "$GUI_INSTALLED" -eq 1 ]; then
+            printf_br
+            printf_center "${GEAR} Launch Advanced UX via 'x3d-toggle ux' (or 'x3d-toggle')."
+        fi
+        if [ "$KDIALOG_INSTALLED" -eq 1 ] || [ "$ZENITY_INSTALLED" -eq 1 ]; then
+            printf_br
+            printf_center "${GEAR} Launch Simple GUI via 'x3d-toggle gui' ('kdialog' / 'zenity')."
+        fi
+        printf_signature
     fi
-    if [ "$KDIALOG_INSTALLED" -eq 1 ]; then
-        printf_br
-        printf_center "${GEAR} You can launch the KDialog GUI via 'x3d-toggle kdialog' or"
-        printf_center "from your application menu."
-    fi
-    printf_signature
     exit 0
 }
-
-printf_br
-printf_center "${ROCKET} X3D Toggle Interactive Setup Guide ${ROCKET}"
-printf_divider
-
-printf_step "Press ${UP}    for FULL SUITE CONFIGURATION (Defaults + YES to all + DEV)"
-printf_step "Press ${RIGHT} for STANDARD SUITE CONFIGURATION (Defaults + YES to all - NO DEV)"
-printf_step "Press ${DOWN}  for MINIMAL SUITE CONFIGURATION (Defaults + NO to all - NO DEV)"
-printf_step "Press ${LEFT}  for DEV-MINIMAL SUITE CONFIGURATION (Minimal Defaults + DEVELOPER MODE)"
-printf_step "Press ${COLOR_RED}[ENTER]${COLOR_RESET} for INTERACTIVE SETUP AND CONFIGURATION"
-printf_br
 
 if [ -n "$X3D_SETUP_MODE" ]; then
     _key="CI_AUTO"
@@ -284,6 +386,17 @@ if [ -n "$X3D_SETUP_MODE" ]; then
         dev) _key="$SEQ_LEFT" ;;
     esac
 else
+    printf_br
+    printf_center "${ROCKET} X3D Toggle Interactive Setup Guide ${ROCKET}"
+    printf_divider
+
+    printf_step "Press ${UP}    for FULL SUITE CONFIGURATION (Defaults + YES to all + DEV)"
+    printf_step "Press ${RIGHT} for STANDARD SUITE CONFIGURATION (Defaults + YES to all - NO DEV)"
+    printf_step "Press ${DOWN}  for MINIMAL SUITE CONFIGURATION (Defaults + NO to all - NO DEV)"
+    printf_step "Press ${LEFT}  for DEV-MINIMAL SUITE CONFIGURATION (Minimal Defaults + DEVELOPER MODE)"
+    printf_step "Press ${COLOR_RED}[ENTER]${COLOR_RESET} for INTERACTIVE SETUP AND CONFIGURATION"
+    printf_br
+
     _old_stty=$(stty -g)
     trap 'stty "$_old_stty"' EXIT INT TERM HUP
     stty -icanon -echo min 1 time 30
@@ -298,7 +411,7 @@ elif [ "$_key" = "$SEQ_RIGHT" ]; then quick_setup "s"
 elif [ "$_key" = "$SEQ_LEFT" ]; then quick_setup "l"
 fi
 
-printf_step "This wizard will configure your daemon preferences."
+printf_step "This wizard will configure your runtime service preferences."
 printf_step "Target Configuration: $CONF_FILE"
 printf_br
 
@@ -325,7 +438,7 @@ esac
 printf_br
 
 printf_step "[3] Performance Thresholds"
-printf_step "2,Polling Interval (1-10s): How often the daemon checks activity."
+printf_step "2,Polling Interval (1-10s): How often the runtime service checks activity."
 printf_step_no_nl "${QUERY} Set Polling Interval [Default: 3]: "
 read -r opt_poll
 [ -z "$opt_poll" ] && opt_poll="${POLLING_INTERVAL:-3}"
@@ -374,6 +487,13 @@ case "$opt_dev" in
     [Yy]*)
         set_config "ADVANCED_CONFIG_ENABLE" "1"
         set_config "DEV_ENABLE" "1"
+        if [ ! -f "/usr/lib/x3d-toggle/extras/dev/dev-toolsets/debug.sh" ] && [ -f "./Makefile" ]; then
+            if make install-dev DESTDIR="" >/dev/null 2>&1; then
+                printf_step "2,${ALRIGHT} Optional developer environment installed."
+            else
+                printf_step "2,${WARN} Optional developer environment install failed."
+            fi
+        fi
         ;;
     *)
         set_config "DEV_ENABLE" "0"
@@ -407,11 +527,13 @@ if [ -z "$ACTUAL_USER" ] || ! id "$ACTUAL_USER" >/dev/null 2>&1; then
     exit 1
 fi
 
-# Dynamically fetch the primary group for the user (prevents group mismatch errors)
+# Dynamically fetch the primary group and home directory for the user
 ACTUAL_GROUP=$(id -gn "$ACTUAL_USER")
-DESKTOP_DIR="/home/$ACTUAL_USER/Desktop"
+ACTUAL_HOME="$(getent passwd "$ACTUAL_USER" 2>/dev/null | cut -d: -f6)"
+[ -n "$ACTUAL_HOME" ] || ACTUAL_HOME="$(awk -F: -v u="$ACTUAL_USER" '$1 == u { print $6; exit }' /etc/passwd 2>/dev/null)"
+DESKTOP_DIR="${ACTUAL_HOME:+$ACTUAL_HOME/Desktop}"
 
-if [ -d "$DESKTOP_DIR" ] && [ -f "/usr/share/applications/x3d-toggle.desktop" ]; then
+if [ -n "$DESKTOP_DIR" ] && [ -d "$DESKTOP_DIR" ] && [ -f "/usr/share/applications/x3d-toggle.desktop" ]; then
     printf_step "[7] Desktop Integration"
     printf_step_no_nl "${QUERY} Add X3D Toggle to your Desktop? [y/N] "
     read -r opt_desktop
@@ -428,43 +550,134 @@ if [ -d "$DESKTOP_DIR" ] && [ -f "/usr/share/applications/x3d-toggle.desktop" ];
 fi
 
 if [ -n "$ACTUAL_USER" ] && [ "$ACTUAL_USER" != "root" ]; then
-    printf_step "[8] GTK4 Graphical Dashboard/Management Tool (Optional)"
-    printf_step_no_nl "${QUERY} Install the GTK4 GUI? [y/N] "
-    read -r opt_gui
-    case "$opt_gui" in
-        [Yy]*)
-            if [ -f "./scripts/framework/gui.sh" ]; then
-                X3D_EXEC=1 sh ./scripts/framework/gui.sh && GUI_INSTALLED=1
-            elif [ -f "/usr/lib/x3d-toggle/scripts/framework/gui.sh" ]; then
-                X3D_EXEC=1 sh /usr/lib/x3d-toggle/scripts/framework/gui.sh && GUI_INSTALLED=1
-            else
-                printf_step "2,${WARN} Cannot locate gui.sh framework script. Skipping."
-            fi
-            ;;
-    esac
-
-    printf_br
-    printf_step "[9] KDialog Lightweight GUI Frontend (Optional)"
-    if [ "${X3D_KDIALOG_BUILT:-0}" = "1" ] && [ -x "/usr/bin/x3d-toggle-kdialog" ]; then
-        KDIALOG_INSTALLED=1
-        printf_step "2,${ALRIGHT} KDialog GUI already installed."
-    elif [ "${X3D_KDIALOG_PROMPTED:-0}" = "1" ]; then
-        printf_step "2,${NOTICE} KDialog GUI selection already handled during install."
-    else
-        printf_step_no_nl "${QUERY} Install the KDialog GUI? [y/N] "
-        read -r opt_kdialog
-        case "$opt_kdialog" in
+    probe_host_ui
+    printf_step "[8] Advanced UX & Simple GUI Frontends (Optional)"
+    if [ "${X3D_GTK_BUILT:-0}" = "1" ] && [ -x "/usr/bin/x3d-toggle-gtk4" ]; then
+        GTK_INSTALLED=1
+        ZENITY_INSTALLED=1
+        printf_step "2,${ALRIGHT} GTK4 UX & Zenity GUI already compiled and installed."
+    elif [ "$HOST_HAS_GTK4" -eq 1 ]; then
+        printf_step_no_nl "${QUERY} Install GTK4 UX & Zenity Simple GUI? [y/N] "
+        read -r opt_gtk
+        case "$opt_gtk" in
             [Yy]*)
-                if [ -f "./scripts/framework/kdialog.sh" ]; then
-                    X3D_EXEC=1 sh ./scripts/framework/kdialog.sh && KDIALOG_INSTALLED=1
-                elif [ -f "/usr/lib/x3d-toggle/scripts/framework/kdialog.sh" ]; then
-                    X3D_EXEC=1 sh /usr/lib/x3d-toggle/scripts/framework/kdialog.sh && KDIALOG_INSTALLED=1
+                if run_framework_script "gtk.sh"; then
+                    GTK_INSTALLED=1
+                    ZENITY_INSTALLED=1
                 else
-                    printf_step "2,${WARN} Cannot locate kdialog.sh framework script. Skipping."
+                    printf_step "2,${WARN} GTK4 UX install failed. Skipping."
+                fi
+                ;;
+        esac
+    else
+        printf_step "2,${NOTICE} GTK4/libadwaita headers not detected — skipping GTK4 UX."
+    fi
+
+    if [ "${X3D_QT6_BUILT:-0}" = "1" ] && [ -x "/usr/bin/x3d-toggle-qt6" ]; then
+        QT6_INSTALLED=1
+        printf_step "2,${ALRIGHT} Qt6 UX already compiled and installed."
+    elif [ "$HOST_HAS_QT6" -eq 1 ]; then
+        printf_step_no_nl "${QUERY} Install Qt6/Plasma Advanced UX? [y/N] "
+        read -r opt_qt6
+        case "$opt_qt6" in
+            [Yy]*)
+                if run_framework_script "qt6.sh"; then
+                    QT6_INSTALLED=1
+                else
+                    printf_step "2,${WARN} Qt6 UX install failed. Skipping."
                 fi
                 ;;
         esac
     fi
+
+    printf_br
+    printf_step "[9] KDialog Simple GUI, SNI & Plasma Widgets (Optional — Requires Qt6)"
+    if [ "${X3D_KDIALOG_BUILT:-0}" = "1" ] && [ -x "/usr/bin/x3d-toggle-kdialog" ]; then
+        KDIALOG_INSTALLED=1
+        printf_step "2,${ALRIGHT} KDialog/SNI helpers already installed."
+    elif [ "${X3D_KDIALOG_PROMPTED:-0}" = "1" ]; then
+        printf_step "2,${NOTICE} KDialog/SNI selection already handled during install."
+    elif [ "$HOST_HAS_QT6" -ne 1 ]; then
+        printf_step "2,${NOTICE} Qt6 framework not detected — skipping KDialog, SNI, and Plasma widgets."
+    else
+        printf_step_no_nl "${QUERY} Install KDialog Simple GUI & SNI tray launcher? [y/N] "
+        read -r opt_kdialog
+        case "$opt_kdialog" in
+            [Yy]*)
+                if run_framework_script "kdialog.sh"; then
+                    KDIALOG_INSTALLED=1
+                else
+                    printf_step "2,${WARN} KDialog/SNI install failed. Skipping."
+                fi
+                ;;
+        esac
+    fi
+
+    if [ "${X3D_PLASMOID_BUILT:-0}" = "1" ]; then
+        printf_step "2,${ALRIGHT} Native KDE Plasma 6 Plasmoid already installed."
+    elif [ "$HOST_PREFER_KDE" -eq 1 ] && [ "$HOST_HAS_QML" -eq 1 ]; then
+        printf_step_no_nl "${QUERY} Install optional native KDE Plasma 6 Plasmoid? [y/N] "
+        read -r opt_plasmoid
+        case "$opt_plasmoid" in
+            [Yy]*)
+                run_framework_script "plasmoid.sh" || printf_step "2,${WARN} Plasma 6 Plasmoid install failed. Skipping."
+                ;;
+        esac
+    fi
+
+    if [ "${X3D_WEB_BUILT:-0}" = "1" ] && [ -x "/usr/bin/x3d-toggle-web" ]; then
+        printf_step "2,${ALRIGHT} HTTPS Remote Web UI already installed."
+    elif [ "$HOST_HAS_WEB" -eq 1 ]; then
+        printf_step_no_nl "${QUERY} Install optional HTTPS Remote Web UI? [y/N] "
+        read -r opt_web
+        case "$opt_web" in
+            [Yy]*)
+                if run_framework_script "webserver.sh"; then
+                    systemctl daemon-reload 2>/dev/null || true
+                else
+                    printf_step "2,${WARN} HTTPS Web UI install failed. Skipping."
+                fi
+                ;;
+        esac
+    fi
+
+    if command -v update-desktop-database >/dev/null 2>&1; then
+        update-desktop-database -q /usr/share/applications 2>/dev/null || true
+    fi
+    if command -v gtk-update-icon-cache >/dev/null 2>&1 && [ -d /usr/share/icons/hicolor ]; then
+        gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor 2>/dev/null || true
+    fi
+
+    [ "$GTK_INSTALLED" -eq 1 ] || [ "$QT6_INSTALLED" -eq 1 ] && GUI_INSTALLED=1
+    if [ "$GTK_INSTALLED" -eq 1 ] && [ "$QT6_INSTALLED" -eq 1 ]; then
+        printf_step_no_nl "${QUERY} Choose default Advanced UX [qt6/gtk4] (Default: qt6): "
+        read -r opt_def_ux
+        case "$opt_def_ux" in
+            gtk4|gtk) DEFAULT_UX_CHOICE="gtk4" ;;
+            *)        DEFAULT_UX_CHOICE="qt6" ;;
+        esac
+    elif [ "$QT6_INSTALLED" -eq 1 ]; then
+        DEFAULT_UX_CHOICE="qt6"
+    elif [ "$GTK_INSTALLED" -eq 1 ]; then
+        DEFAULT_UX_CHOICE="gtk4"
+    fi
+
+    if [ "$KDIALOG_INSTALLED" -eq 1 ] && [ "$ZENITY_INSTALLED" -eq 1 ]; then
+        printf_step_no_nl "${QUERY} Choose default Simple GUI [kdialog/zenity] (Default: kdialog): "
+        read -r opt_def_gui
+        case "$opt_def_gui" in
+            zenity) DEFAULT_GUI_CHOICE="zenity" ;;
+            *)      DEFAULT_GUI_CHOICE="kdialog" ;;
+        esac
+    elif [ "$ZENITY_INSTALLED" -eq 1 ]; then
+        DEFAULT_GUI_CHOICE="zenity"
+    elif [ "$KDIALOG_INSTALLED" -eq 1 ]; then
+        DEFAULT_GUI_CHOICE="kdialog"
+    fi
+
+    set_config "DEFAULT_UX" "$DEFAULT_UX_CHOICE"
+    set_config "DEFAULT_GUI" "$DEFAULT_GUI_CHOICE"
+    set_config "DEFAULT_LAUNCH" "ux"
 
     printf_br
     printf_step "[10] User Group Configuration"
@@ -488,24 +701,24 @@ if [ -n "$ACTUAL_USER" ] && [ "$ACTUAL_USER" != "root" ]; then
     esac
 fi
 
-printf_step "2,${INFO} Enabling daemon allows autonomous workload detection."
+printf_step "2,${INFO} Enabling the runtime service allows autonomous workload detection."
 printf_step_no_nl "2,${QUERY} Enable and start x3d-toggle.service now? [Y/n] "
-read -r opt_daemon
-case "$opt_daemon" in
+read -r opt_service
+case "$opt_service" in
     [Nn]*)
-        printf_step "2,${ALRIGHT} Skipping daemon activation. You can run 'x3d auto' manually."
-        set_config "DAEMON_STATE" "manual"
+        printf_step "2,${ALRIGHT} Skipping runtime service activation. You can run 'x3d auto' manually."
+        set_config "RUNTIME_STATE" "manual"
         ;;
     *)
-        set_config "DAEMON_STATE" "default"
+        set_config "RUNTIME_STATE" "default"
         systemctl enable --now x3d-toggle.service || :
         sleep 2
         if systemctl is-active --quiet x3d-toggle.service; then
             x3d-toggle default
-            printf_step "2,${ALRIGHT} Daemon activated successfully."
+            printf_step "2,${ALRIGHT} Runtime service activated successfully."
         else
-            printf_step "2,${XOUT} Warning: Daemon failed to start. Check 'journalctl -u x3d-toggle'."
-            set_config "DAEMON_STATE" "manual"
+            printf_step "2,${XOUT} Warning: Runtime service failed to start. Check 'journalctl -u x3d-toggle'."
+            set_config "RUNTIME_STATE" "manual"
         fi
         ;;
 esac
@@ -516,13 +729,11 @@ printf_center "You can change these settings later via the UI"
 printf_center "or by editing $CONF_FILE."
 if [ "$GUI_INSTALLED" -eq 1 ]; then
     printf_br
-    printf_center "${GEAR} You can now launch the GUI by running 'x3d-gui' or"
-    printf_center "from your application menu."
+    printf_center "${GEAR} Launch Advanced UX via 'x3d-toggle ux' (or 'x3d-toggle')."
 fi
-if [ "$KDIALOG_INSTALLED" -eq 1 ]; then
+if [ "$KDIALOG_INSTALLED" -eq 1 ] || [ "$ZENITY_INSTALLED" -eq 1 ]; then
     printf_br
-    printf_center "${GEAR} You can launch the KDialog GUI via 'x3d-toggle kdialog' or"
-    printf_center "from your application menu."
+    printf_center "${GEAR} Launch Simple GUI via 'x3d-toggle gui' ('kdialog' / 'zenity')."
 fi
 printf_signature
 

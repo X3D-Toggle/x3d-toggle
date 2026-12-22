@@ -3,6 +3,7 @@
 *.so
 *.a
 *.d
+!config/cards.d/
 *.gch
 *.out
 *.bpf.o
@@ -21,36 +22,44 @@ preview/
 recycled/
 /etc/x3d-toggle.d/
 /tests/
+extras/dev/dev-toolsets/tests/
 docs/DataCube/
 
 # Generated headers, skeletons, resources & binaries
 vmlinux.h
 bpf.skel.h
-x3d-xui.h
-x3d-xui.c
+gtk-resources.c
+x3d-toggle-xui.h
+x3d-toggle-xui.c
 topology.c
 topology.h
 config.h
-src/gtk4/x3d-gui-resources.c
-/x3d-daemon
-/x3d-run
+/x3d-toggle-runtime
+/x3d-toggle-run
 /x3d-toggle
-/x3d-gui
+/x3d-toggle-gui
+/x3d-toggle-gtk4
+/x3d-toggle-qt6
+/x3d-toggle-kdialog
+/x3d-toggle-zenity
+/x3d-toggle-web
+/x3d-sni
 /x3d
+/x3d-run
 
-# Logs & dumps
+# Logs, dumps & personal dev tools
 *.log
-trace-*.log
 vgcore.*
 /core
 core.[0-9]*
-dev/logging/*
-!dev/logging/logs/
-!dev/logging/audits/
-dev/logging/logs/*
-!dev/logging/logs/.gitkeep
-dev/logging/audits/*
-!dev/logging/audits/.gitkeep
+extras/dev/logging/audits/*
+!extras/dev/logging/audits/.gitkeep
+extras/dev/logging/coredumps/*
+!extras/dev/logging/coredumps/.gitkeep
+extras/dev/logging/logs/*
+!extras/dev/logging/logs/.gitkeep
+# Personal lint runner; not shipped to host installs
+extras/dev/dev-toolsets/linter.sh
 
 # Packaging & AUR staging artifacts
 *.pkg.tar.zst

@@ -1,0 +1,18 @@
+/*
+ * x3d-toggle-zenity launcher.
+ *
+ * This extensionless file is the only main translation unit.  Compile the
+ * helper as:
+ *
+ * cc -std=c11 -D_POSIX_C_SOURCE=200809L -x c \
+ *   src/frontend/zenity/gtk_zenity.c \
+ *   src/frontend/zenity/x3d-toggle-zenity \
+ *   -o bin/x3d-toggle-zenity
+ *
+ * Keep gtk_zenity.c main-free so callers can link the bounded library API.
+ */
+#include "gtk_zenity.h"
+
+int main(int argc, char **argv) {
+  return gtk_zenity_main(argc, argv);
+}

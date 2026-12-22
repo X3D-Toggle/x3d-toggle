@@ -1,0 +1,695 @@
+/* X3D Toggle — Adaptive Light / Dark / System GTK4 & Libadwaita Theme
+ * Binds X3D custom widget nodes strictly to standard GTK 4.16+ / Libadwaita 1.6+
+ * CSS custom properties (var(--window-fg-color), var(--card-bg-color),
+ * var(--sidebar-bg-color), var(--accent-bg-color), var(--border-color)) and
+ * W3C color-mix(in srgb, ...) without overriding base GTK controls, so Light,
+ * Dark, and System modes render natively with zero CSS linter errors.
+ */
+
+.x3d-main-window windowcontrols button,
+.x3d-user-theme windowcontrols button,
+.x3d-main-window windowcontrols button:hover,
+.x3d-user-theme windowcontrols button:hover,
+.x3d-main-window headerbar button.flat,
+.x3d-user-theme headerbar button.flat {
+  box-shadow: none;
+}
+
+.x3d-main-window .x3d-sidebar-pane,
+.x3d-user-theme .x3d-sidebar-pane {
+  background-color: var(--sidebar-bg-color);
+  color: var(--sidebar-fg-color);
+  border-right: 1px solid var(--border-color, rgba(127, 127, 127, 0.28));
+}
+
+.x3d-main-window .navigation-sidebar,
+.x3d-user-theme .navigation-sidebar {
+  background-color: transparent;
+}
+
+.x3d-main-window .navigation-sidebar row,
+.x3d-user-theme .navigation-sidebar row {
+  border-radius: 8px;
+  margin: 1px 6px;
+  padding: 7px 12px;
+  min-height: 26px;
+  border-left: 3px solid transparent;
+}
+
+.x3d-main-window .navigation-sidebar row:selected,
+.x3d-user-theme .navigation-sidebar row:selected {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 18%, transparent);
+  border-left: 3px solid var(--accent-bg-color);
+  color: var(--accent-color);
+}
+
+.x3d-main-window .navigation-sidebar row:selected label,
+.x3d-user-theme .navigation-sidebar row:selected label {
+  font-weight: 700;
+  color: var(--accent-color);
+}
+
+.x3d-main-window .navigation-sidebar row.x3d-subnav-row,
+.x3d-user-theme .navigation-sidebar row.x3d-subnav-row {
+  padding-left: 26px;
+  font-size: 0.94em;
+}
+
+.x3d-main-window .navigation-sidebar row.x3d-sidebar-sep-row,
+.x3d-user-theme .navigation-sidebar row.x3d-sidebar-sep-row,
+.x3d-main-window .navigation-sidebar row.x3d-sidebar-sep-row:hover,
+.x3d-user-theme .navigation-sidebar row.x3d-sidebar-sep-row:hover {
+  background: none;
+  padding: 2px 10px;
+  margin: 4px 6px;
+  min-height: 1px;
+}
+
+.x3d-main-window .x3d-sidebar-divider,
+.x3d-user-theme .x3d-sidebar-divider {
+  background-color: color-mix(in srgb, var(--border-color, rgba(127, 127, 127, 0.35)) 65%, transparent);
+  min-height: 1px;
+  margin: 0 10px;
+}
+
+/* Keep hero backdrop dark slate so the white embedded logo text stays crisp in Light mode */
+.x3d-main-window .x3d-hero,
+.x3d-user-theme .x3d-hero {
+  background-image: url('resource:///org/x3d-toggle/gui/hero.png'), linear-gradient(180deg, #0d1014 0%, #171c24 65%, #232a36 100%);
+  background-size: auto 82%, cover;
+  background-position: center, center;
+  background-repeat: no-repeat, no-repeat;
+  border: 1px solid var(--border-color, rgba(127, 127, 127, 0.28));
+  border-bottom: 3px solid var(--accent-bg-color);
+  border-radius: 12px;
+  padding: 0;
+  margin: 0;
+  min-height: 160px;
+}
+
+.x3d-main-window .x3d-page-title,
+.x3d-user-theme .x3d-page-title,
+.x3d-main-window .x3d-hero-title,
+.x3d-user-theme .x3d-hero-title {
+  font-size: 21px;
+  font-weight: 800;
+  color: var(--window-fg-color);
+  padding: 0 0 6px 0;
+}
+
+/* ── Native GObject Widget Subclasses ───────────────────────────── */
+
+.x3d-main-window .current-widget,
+.x3d-user-theme .current-widget,
+.x3d-main-window .staged-widget,
+.x3d-user-theme .staged-widget,
+.x3d-main-window .immediate-widget,
+.x3d-user-theme .immediate-widget,
+.x3d-main-window .x3d-card,
+.x3d-user-theme .x3d-card {
+  background-color: var(--card-bg-color);
+  color: var(--card-fg-color);
+  border: 1px solid var(--border-color, rgba(127, 127, 127, 0.28));
+  border-radius: 12px;
+  padding: 16px;
+  margin: 0;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+
+.x3d-main-window .staged-widget.is-dirty,
+.x3d-user-theme .staged-widget.is-dirty {
+  border-color: var(--accent-bg-color);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-bg-color) 35%, transparent);
+}
+
+.x3d-main-window .current-widget.clickable,
+.x3d-user-theme .current-widget.clickable,
+.x3d-main-window button.x3d-card-clickable,
+.x3d-user-theme button.x3d-card-clickable {
+  transition: border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
+}
+
+.x3d-main-window .current-widget.clickable:hover,
+.x3d-user-theme .current-widget.clickable:hover,
+.x3d-main-window button.x3d-card-clickable:hover,
+.x3d-user-theme button.x3d-card-clickable:hover {
+  border-color: var(--accent-bg-color);
+  background-color: color-mix(in srgb, var(--card-bg-color) 94%, var(--accent-bg-color) 6%);
+}
+
+.x3d-main-window .danger-widget,
+.x3d-user-theme .danger-widget {
+  background-color: color-mix(in srgb, var(--card-bg-color) 90%, var(--error-bg-color) 10%);
+  border: 2px solid var(--error-color);
+  border-radius: 12px;
+  padding: 18px;
+}
+
+.x3d-main-window .danger-widget .x3d-widget-title,
+.x3d-user-theme .danger-widget .x3d-widget-title {
+  color: var(--error-color);
+  font-size: 12px;
+  letter-spacing: 1.3px;
+}
+
+.x3d-main-window .x3d-banner-widget,
+.x3d-user-theme .x3d-banner-widget {
+  background-color: color-mix(in srgb, var(--card-bg-color) 93%, var(--accent-bg-color) 7%);
+  border: 1px solid color-mix(in srgb, var(--accent-bg-color) 35%, transparent);
+  border-left: 3px solid var(--accent-bg-color);
+  border-radius: 10px;
+  padding: 10px 14px;
+}
+
+.x3d-main-window .x3d-widget-title,
+.x3d-user-theme .x3d-widget-title,
+.x3d-main-window .x3d-card-title,
+.x3d-user-theme .x3d-card-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: color-mix(in srgb, var(--card-fg-color) 62%, transparent);
+  letter-spacing: 1px;
+}
+
+.x3d-main-window .x3d-subsection-title,
+.x3d-user-theme .x3d-subsection-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent-color);
+  letter-spacing: 0.8px;
+  margin-top: 6px;
+  margin-bottom: 2px;
+}
+
+.x3d-main-window .x3d-accent,
+.x3d-user-theme .x3d-accent {
+  color: var(--accent-color);
+  font-weight: 700;
+}
+
+.x3d-main-window .x3d-dim,
+.x3d-user-theme .x3d-dim {
+  color: color-mix(in srgb, var(--window-fg-color) 76%, transparent);
+}
+
+.x3d-main-window .x3d-gpu-subtitle,
+.x3d-user-theme .x3d-gpu-subtitle {
+  color: color-mix(in srgb, var(--card-fg-color) 80%, transparent);
+  font-size: 12px;
+}
+
+.x3d-main-window .x3d-value,
+.x3d-user-theme .x3d-value {
+  color: var(--accent-color);
+  font-weight: 600;
+  font-family: monospace;
+}
+
+.x3d-main-window .x3d-status-online,
+.x3d-user-theme .x3d-status-online {
+  color: var(--success-color);
+  font-weight: 700;
+}
+
+.x3d-main-window .x3d-status-offline,
+.x3d-user-theme .x3d-status-offline {
+  color: var(--error-color);
+  font-weight: 700;
+}
+
+.x3d-main-window .x3d-status-warning,
+.x3d-user-theme .x3d-status-warning {
+  color: var(--warning-color);
+  font-weight: 700;
+}
+
+/* ── Control Primitives (w/ Hover Gloss Sweep) ─────────────────── */
+
+.x3d-main-window button,
+.x3d-user-theme button {
+  background-image: linear-gradient(115deg,
+      rgba(255, 255, 255, 0) 32%,
+      color-mix(in srgb, var(--accent-bg-color) 28%, transparent) 50%,
+      rgba(255, 255, 255, 0) 68%);
+  background-size: 260% 100%;
+  background-repeat: no-repeat;
+  background-position: 145% 0;
+  transition:
+    background-position 650ms cubic-bezier(0.19, 1, 0.22, 1),
+    border-color 180ms ease,
+    background-color 180ms ease,
+    color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.x3d-main-window button:hover:not(:disabled),
+.x3d-user-theme button:hover:not(:disabled) {
+  background-position: -45% 0;
+}
+
+.x3d-main-window button:disabled,
+.x3d-user-theme button:disabled {
+  background-image: none;
+}
+
+.x3d-main-window button.x3d-toggle-pill,
+.x3d-user-theme button.x3d-toggle-pill {
+  background-color: color-mix(in srgb, var(--card-fg-color) 6%, transparent);
+  background-image: linear-gradient(115deg,
+      rgba(255, 255, 255, 0) 32%,
+      color-mix(in srgb, var(--accent-bg-color) 28%, transparent) 50%,
+      rgba(255, 255, 255, 0) 68%);
+  background-size: 260% 100%;
+  background-repeat: no-repeat;
+  background-position: 145% 0;
+  color: var(--card-fg-color);
+  font-weight: 600;
+  border: 1px solid var(--border-color, rgba(127, 127, 127, 0.28));
+  border-radius: 8px;
+  padding: 9px 14px;
+  min-height: 36px;
+  box-shadow: none;
+  transition:
+    background-position 650ms cubic-bezier(0.19, 1, 0.22, 1),
+    border-color 180ms ease,
+    background-color 180ms ease,
+    color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.x3d-main-window button.x3d-toggle-pill:hover:not(:disabled),
+.x3d-user-theme button.x3d-toggle-pill:hover:not(:disabled) {
+  background-position: -45% 0;
+  background-color: color-mix(in srgb, var(--accent-bg-color) 10%, transparent);
+  border-color: var(--accent-bg-color);
+  color: var(--card-fg-color);
+}
+
+.x3d-main-window button.x3d-toggle-pill:checked,
+.x3d-user-theme button.x3d-toggle-pill:checked,
+.x3d-main-window button.x3d-toggle-pill.active,
+.x3d-user-theme button.x3d-toggle-pill.active {
+  background-color: var(--accent-bg-color);
+  background-image:
+    linear-gradient(115deg,
+      rgba(255, 255, 255, 0) 34%,
+      rgba(255, 255, 255, 0.36) 50%,
+      rgba(255, 255, 255, 0) 66%);
+  background-size: 260% 100%;
+  background-repeat: no-repeat;
+  background-position: 145% 0;
+  color: var(--accent-fg-color);
+  font-weight: 700;
+  border-color: var(--accent-bg-color);
+}
+
+.x3d-main-window button.x3d-toggle-pill:checked:hover:not(:disabled),
+.x3d-user-theme button.x3d-toggle-pill:checked:hover:not(:disabled),
+.x3d-main-window button.x3d-toggle-pill.active:hover:not(:disabled),
+.x3d-user-theme button.x3d-toggle-pill.active:hover:not(:disabled) {
+  background-position: -45% 0;
+  color: var(--accent-fg-color);
+}
+
+.x3d-main-window button.x3d-toggle-pill:disabled,
+.x3d-user-theme button.x3d-toggle-pill:disabled {
+  opacity: 0.45;
+}
+
+.x3d-main-window .x3d-action-bar,
+.x3d-user-theme .x3d-action-bar {
+  margin-top: 2px;
+}
+
+.x3d-main-window .x3d-action-bar-divided,
+.x3d-user-theme .x3d-action-bar-divided {
+  border-top: 1px solid var(--border-color, rgba(127, 127, 127, 0.22));
+  padding-top: 10px;
+  margin-top: 4px;
+}
+
+.x3d-main-window button.x3d-popup-btn,
+.x3d-user-theme button.x3d-popup-btn {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 13%, transparent);
+  background-image: linear-gradient(115deg,
+      rgba(255, 255, 255, 0) 32%,
+      color-mix(in srgb, var(--accent-bg-color) 34%, transparent) 50%,
+      rgba(255, 255, 255, 0) 68%);
+  background-size: 260% 100%;
+  background-repeat: no-repeat;
+  background-position: 145% 0;
+  color: var(--accent-color);
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  border: 1px solid color-mix(in srgb, var(--accent-bg-color) 48%, transparent);
+  border-left: 3px solid var(--accent-bg-color);
+  border-radius: 8px;
+  padding: 9px 15px;
+  min-height: 38px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
+  transition:
+    background-position 650ms cubic-bezier(0.19, 1, 0.22, 1),
+    border-color 180ms ease,
+    background-color 180ms ease,
+    color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.x3d-main-window button.x3d-popup-btn:hover:not(:disabled),
+.x3d-user-theme button.x3d-popup-btn:hover:not(:disabled) {
+  background-position: -45% 0;
+  border-color: var(--accent-bg-color);
+  background-color: color-mix(in srgb, var(--accent-bg-color) 22%, transparent);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent-bg-color) 26%, transparent);
+}
+
+.x3d-main-window button.x3d-action-btn,
+.x3d-user-theme button.x3d-action-btn {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 18%, transparent);
+  background-image: linear-gradient(115deg,
+      rgba(255, 255, 255, 0) 32%,
+      color-mix(in srgb, var(--accent-bg-color) 36%, transparent) 50%,
+      rgba(255, 255, 255, 0) 68%);
+  background-size: 260% 100%;
+  background-repeat: no-repeat;
+  background-position: 145% 0;
+  color: var(--accent-color);
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  border: 1px solid color-mix(in srgb, var(--accent-bg-color) 52%, transparent);
+  border-left: 4px solid var(--accent-bg-color);
+  border-radius: 9px;
+  padding: 10px 16px;
+  min-height: 40px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.10);
+  transition:
+    background-position 650ms cubic-bezier(0.19, 1, 0.22, 1),
+    border-color 180ms ease,
+    background-color 180ms ease,
+    color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.x3d-main-window button.x3d-action-btn:hover:not(:disabled),
+.x3d-user-theme button.x3d-action-btn:hover:not(:disabled) {
+  background-position: -45% 0;
+  border-color: var(--accent-bg-color);
+  background-color: color-mix(in srgb, var(--accent-bg-color) 28%, transparent);
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--accent-bg-color) 28%, transparent);
+}
+
+.x3d-main-window button.x3d-action-btn:disabled,
+.x3d-user-theme button.x3d-action-btn:disabled,
+.x3d-main-window button.x3d-popup-btn:disabled,
+.x3d-user-theme button.x3d-popup-btn:disabled {
+  opacity: 0.45;
+  box-shadow: none;
+}
+
+.x3d-main-window button.x3d-cta-btn,
+.x3d-user-theme button.x3d-cta-btn {
+  border-radius: 7px;
+  padding: 6px 14px;
+  min-height: 32px;
+  font-weight: 600;
+}
+
+.x3d-main-window button.x3d-primary,
+.x3d-user-theme button.x3d-primary {
+  background-color: var(--accent-bg-color);
+  background-image: linear-gradient(115deg,
+      rgba(255, 255, 255, 0) 34%,
+      rgba(255, 255, 255, 0.38) 50%,
+      rgba(255, 255, 255, 0) 66%);
+  background-size: 260% 100%;
+  background-repeat: no-repeat;
+  background-position: 145% 0;
+  color: var(--accent-fg-color);
+  font-weight: 700;
+  border: 1px solid var(--accent-bg-color);
+  border-radius: 8px;
+  padding: 6px 16px;
+  min-height: 32px;
+  transition:
+    background-position 650ms cubic-bezier(0.19, 1, 0.22, 1),
+    border-color 180ms ease,
+    background-color 180ms ease,
+    color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.x3d-main-window button.x3d-primary:hover:not(:disabled),
+.x3d-user-theme button.x3d-primary:hover:not(:disabled) {
+  background-position: -45% 0;
+  background-color: color-mix(in srgb, var(--accent-bg-color) 90%, var(--accent-fg-color) 10%);
+}
+
+.x3d-main-window button.x3d-primary:disabled,
+.x3d-user-theme button.x3d-primary:disabled {
+  background-image: none;
+  opacity: 0.42;
+}
+
+.x3d-main-window button.x3d-destructive,
+.x3d-user-theme button.x3d-destructive {
+  background-color: var(--destructive-bg-color);
+  background-image: linear-gradient(115deg,
+      rgba(255, 255, 255, 0) 34%,
+      rgba(255, 255, 255, 0.32) 50%,
+      rgba(255, 255, 255, 0) 66%);
+  background-size: 260% 100%;
+  background-repeat: no-repeat;
+  background-position: 145% 0;
+  color: var(--destructive-fg-color);
+  font-weight: 800;
+  border: 1px solid var(--error-color);
+  border-radius: 8px;
+  padding: 8px 18px;
+  min-height: 36px;
+  transition:
+    background-position 650ms cubic-bezier(0.19, 1, 0.22, 1),
+    border-color 180ms ease,
+    background-color 180ms ease,
+    color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.x3d-main-window button.x3d-destructive:hover:not(:disabled),
+.x3d-user-theme button.x3d-destructive:hover:not(:disabled) {
+  background-position: -45% 0;
+}
+
+.x3d-main-window windowcontrols button,
+.x3d-user-theme windowcontrols button,
+.x3d-main-window windowcontrols button:hover,
+.x3d-user-theme windowcontrols button:hover,
+.x3d-main-window headerbar button.flat,
+.x3d-user-theme headerbar button.flat,
+.x3d-main-window spinbutton button,
+.x3d-user-theme spinbutton button,
+.x3d-main-window spinbutton button:hover,
+.x3d-user-theme spinbutton button:hover,
+.x3d-main-window button.x3d-card-clickable,
+.x3d-user-theme button.x3d-card-clickable,
+.x3d-main-window button.x3d-card-clickable:hover,
+.x3d-user-theme button.x3d-card-clickable:hover {
+  background-image: none;
+}
+
+.x3d-main-window .x3d-reboot-badge,
+.x3d-user-theme .x3d-reboot-badge {
+  background-color: color-mix(in srgb, var(--warning-color) 16%, transparent);
+  color: var(--warning-color);
+  border: 1px solid color-mix(in srgb, var(--warning-color) 55%, transparent);
+  border-radius: 6px;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.x3d-main-window .x3d-form-row,
+.x3d-user-theme .x3d-form-row {
+  padding: 5px 2px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border-color, rgba(127, 127, 127, 0.28)) 55%, transparent);
+}
+
+.x3d-main-window .x3d-form-row:last-child,
+.x3d-user-theme .x3d-form-row:last-child {
+  border-bottom: none;
+}
+
+.x3d-main-window .x3d-live-row,
+.x3d-user-theme .x3d-live-row {
+  background-color: var(--card-bg-color);
+  color: var(--card-fg-color);
+  border: 1px solid var(--border-color, rgba(127, 127, 127, 0.28));
+  border-left: 3px solid var(--accent-bg-color);
+  border-radius: 10px;
+  padding: 10px 16px;
+}
+
+.x3d-main-window .x3d-extras-frame,
+.x3d-user-theme .x3d-extras-frame {
+  background-color: var(--view-bg-color);
+  border: 1px solid var(--border-color, rgba(127, 127, 127, 0.28));
+  border-radius: 8px;
+}
+
+.x3d-main-window .x3d-pinned-desktop,
+.x3d-user-theme .x3d-pinned-desktop {
+  background-color: color-mix(in srgb, var(--card-bg-color) 96%, transparent);
+  color: var(--card-fg-color);
+  border: 1px solid var(--accent-bg-color);
+  border-radius: 10px;
+  padding: 12px;
+}
+
+/* ── Compact, Quiet Sidebar CallToAction Bars (LACT-style) ─────── */
+
+.x3d-main-window button.x3d-sidebar-cta-apply,
+.x3d-user-theme button.x3d-sidebar-cta-apply,
+.x3d-main-window button.x3d-sidebar-cta-secondary,
+.x3d-user-theme button.x3d-sidebar-cta-secondary {
+  min-height: 22px;
+  padding: 3px 10px;
+  border-radius: 7px;
+  border: none;
+  box-shadow: none;
+  background-size: 260% 100%;
+  background-repeat: no-repeat;
+  background-position: 145% 0;
+  font-size: 0.90em;
+  font-weight: 600;
+  transition:
+    background-position 650ms cubic-bezier(0.19, 1, 0.22, 1),
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.x3d-main-window button.x3d-sidebar-cta-apply,
+.x3d-user-theme button.x3d-sidebar-cta-apply {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 88%, transparent);
+  background-image: linear-gradient(115deg,
+      rgba(255, 255, 255, 0) 34%,
+      rgba(255, 255, 255, 0.38) 50%,
+      rgba(255, 255, 255, 0) 66%);
+  color: var(--accent-fg-color);
+}
+
+.x3d-main-window button.x3d-sidebar-cta-apply:hover:not(:disabled),
+.x3d-user-theme button.x3d-sidebar-cta-apply:hover:not(:disabled) {
+  background-position: -45% 0;
+  background-color: var(--accent-bg-color);
+  color: var(--accent-fg-color);
+}
+
+.x3d-main-window button.x3d-sidebar-cta-apply:disabled,
+.x3d-user-theme button.x3d-sidebar-cta-apply:disabled {
+  background-color: color-mix(in srgb, var(--accent-bg-color) 32%, transparent);
+  background-image: none;
+  color: color-mix(in srgb, var(--sidebar-fg-color) 66%, transparent);
+  opacity: 1;
+}
+
+.x3d-main-window button.x3d-sidebar-cta-secondary,
+.x3d-user-theme button.x3d-sidebar-cta-secondary {
+  background-color: color-mix(in srgb, var(--sidebar-fg-color) 8%, transparent);
+  background-image: linear-gradient(115deg,
+      rgba(255, 255, 255, 0) 32%,
+      color-mix(in srgb, var(--accent-bg-color) 28%, transparent) 50%,
+      rgba(255, 255, 255, 0) 68%);
+  color: color-mix(in srgb, var(--sidebar-fg-color) 82%, transparent);
+}
+
+.x3d-main-window button.x3d-sidebar-cta-secondary:hover:not(:disabled),
+.x3d-user-theme button.x3d-sidebar-cta-secondary:hover:not(:disabled) {
+  background-position: -45% 0;
+  background-color: color-mix(in srgb, var(--sidebar-fg-color) 14%, transparent);
+  color: var(--sidebar-fg-color);
+}
+
+.x3d-main-window button.x3d-sidebar-cta-secondary:disabled,
+.x3d-user-theme button.x3d-sidebar-cta-secondary:disabled {
+  background-color: color-mix(in srgb, var(--sidebar-fg-color) 6.5%, transparent);
+  background-image: none;
+  color: color-mix(in srgb, var(--sidebar-fg-color) 56%, transparent);
+  opacity: 1;
+}
+
+window.x3d-main-window.x3d-scheme-light,
+window.x3d-user-theme.x3d-scheme-light {
+  --window-bg-color: #fafafa;
+  --window-fg-color: #1e1e1e;
+  --view-bg-color: #ffffff;
+  --view-fg-color: #1e1e1e;
+  --card-bg-color: #ffffff;
+  --card-fg-color: #1e1e1e;
+  --sidebar-bg-color: #ebebeb;
+  --sidebar-fg-color: #1e1e1e;
+  --headerbar-bg-color: #f3f3f3;
+  --headerbar-fg-color: #1e1e1e;
+  --border-color: rgba(0, 0, 0, 0.14);
+  background-color: #fafafa;
+  color: #1e1e1e;
+}
+
+window.x3d-main-window.x3d-scheme-dark,
+window.x3d-user-theme.x3d-scheme-dark {
+  --window-bg-color: #242424;
+  --window-fg-color: #f2f2f4;
+  --view-bg-color: #1e1e1e;
+  --view-fg-color: #f2f2f4;
+  --card-bg-color: #2e2e30;
+  --card-fg-color: #f2f2f4;
+  --sidebar-bg-color: #303030;
+  --sidebar-fg-color: #f2f2f4;
+  --headerbar-bg-color: #303030;
+  --headerbar-fg-color: #ffffff;
+  --border-color: rgba(255, 255, 255, 0.14);
+  background-color: #242424;
+  color: #f2f2f4;
+}
+
+.x3d-main-window spinbutton:disabled,
+.x3d-user-theme spinbutton:disabled,
+.x3d-main-window entry:disabled,
+.x3d-user-theme entry:disabled {
+  opacity: 0.45;
+}
+
+.x3d-main-window .x3d-metric-tile,
+.x3d-user-theme .x3d-metric-tile {
+  background-color: var(--view-bg-color);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+
+.x3d-main-window .x3d-metric-label,
+.x3d-user-theme .x3d-metric-label {
+  opacity: 0.72;
+  font-size: 9pt;
+  font-weight: 700;
+  letter-spacing: 0.7px;
+}
+
+.x3d-main-window .x3d-metric-value,
+.x3d-user-theme .x3d-metric-value {
+  font-family: "Share Tech Mono", monospace;
+  font-size: 13pt;
+  font-weight: 700;
+}
+
+.x3d-main-window .x3d-metric-detail,
+.x3d-user-theme .x3d-metric-detail {
+  opacity: 0.72;
+  font-family: "Share Tech Mono", monospace;
+  font-size: 8.5pt;
+}
+
+.x3d-main-window button.x3d-live-stats-pill,
+.x3d-user-theme button.x3d-live-stats-pill {
+  padding: 4px 10px;
+  min-height: 26px;
+  font-size: 11px;
+}

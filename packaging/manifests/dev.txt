@@ -1,0 +1,11 @@
+usr/lib/systemd/system/x3d-toggle-debug.service
+usr/lib/x3d-toggle/extras/dev/dev-README.md
+usr/lib/x3d-toggle/extras/dev/dev-toolsets/clang.sh
+usr/lib/x3d-toggle/extras/dev/dev-toolsets/codeql/codeql-config.yml
+usr/lib/x3d-toggle/extras/dev/dev-toolsets/codeql/install-deps.sh
+usr/lib/x3d-toggle/extras/dev/dev-toolsets/cppcheck.sh
+usr/lib/x3d-toggle/extras/dev/dev-toolsets/debug.sh
+usr/lib/x3d-toggle/extras/dev/dev-toolsets/lint-common.sh
+usr/lib/x3d-toggle/extras/dev/dev-toolsets/shellcheck.sh
+usr/lib/x3d-toggle/extras/dev/dev-toolsets/valgrind.sh
+usr/share/polkit-1/rules.d/50-x3d-toggle-dev.rules

@@ -1,0 +1,20 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "X3D Toggle Project"
+            }
+        ],
+        "Category": "System Information",
+        "Description": "Native KDE Plasma 6 control applet for AMD Ryzen X3D V-Cache orchestration",
+        "Icon": "x3d-toggle-symbolic",
+        "Id": "org.x3dtoggle.plasmoid",
+        "License": "GPL-3.0-or-later",
+        "Name": "X3D Toggle",
+        "Version": "2.2.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "X-Plasma-NotificationArea": "true",
+    "X-Plasma-NotificationAreaCategory": "Hardware"
+}

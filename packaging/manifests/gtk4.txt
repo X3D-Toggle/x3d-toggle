@@ -1,0 +1,3 @@
+usr/bin/x3d-toggle-gtk4
+usr/bin/x3d-toggle-zenity
+usr/share/applications/x3d-toggle-zenity.desktop

@@ -71,9 +71,11 @@ typedef struct {
   int has_mem;
   int mem_mhz;
 
+  int cpu_throttled;
   int wmi_online;
 } AodLiveStats;
 
+void aod_init_sysfs(void);
 int aod_resolve_dir(char *out, size_t out_sz);
 int aod_is_supported(void);
 int aod_has_smt(void);

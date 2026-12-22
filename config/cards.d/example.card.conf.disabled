@@ -1,0 +1,37 @@
+# Copy to /etc/x3d-toggle.d/cards.d/example.card.conf or
+# ~/.config/x3d-toggle/cards.d/example.card.conf and remove ".disabled".
+# See /usr/share/doc/x3d-toggle/CUSTOM_CARDS.md for the exact parser contract.
+
+[card]
+id=custom-host-example
+title=Custom Host Example
+page=dashboard
+mode=staged
+detached=1
+clickable=0
+cap_mask=none
+
+[item.package-temperature]
+label=Package Temperature
+type=telemetry
+binding=path
+read_path=/sys/class/hwmon/hwmon0/temp1_input
+unit=C
+backend_ready=1
+
+[item.cache-action]
+label=Prioritize Cache
+type=action
+binding=static
+apply_command=SET_MODE cache
+backend_ready=1
+
+[item.debug-logging]
+label=Debug Logging
+type=toggle
+binding=config
+config_key=DEBUG_ENABLE
+default=0
+on=1
+off=0
+backend_ready=1

@@ -1,6 +1,6 @@
 [Unit]
-Description=AMD x3D V-Cache Optimizer Daemon
-Documentation=https://github.com/pyrotiger/x3d-toggle-main
+Description=AMD x3D V-Cache Optimizer Runtime Service
+Documentation=https://github.com/pyrotiger/x3d-toggle
 After=multi-user.target
 Wants=systemd-modules-load.service
 StartLimitIntervalSec=0
@@ -11,14 +11,16 @@ ExecStartPre=+/usr/bin/mkdir -p /sys/fs/cgroup/x3d-toggle
 ExecStartPre=+/usr/bin/chown x3d-toggle:x3d-toggle /sys/fs/cgroup/x3d-toggle
 ExecStartPre=+/bin/sh -c "echo +cpuset > /sys/fs/cgroup/cgroup.subtree_control || true"
 ExecStartPre=+/bin/sh -c "echo +cpuset > /sys/fs/cgroup/x3d-toggle/cgroup.subtree_control || true"
-ExecStart=/usr/bin/x3d-daemon
+ExecStart=/usr/bin/x3d-toggle-runtime
 Restart=on-failure
 RestartSec=10
 MemoryAccounting=yes
 Delegate=yes
 
 RuntimeDirectory=x3d-toggle
-RuntimeDirectoryMode=2770
+RuntimeDirectoryMode=0750
+TimeoutStartSec=20
+TimeoutStopSec=15
 LogsDirectory=x3d-toggle x3d-toggle/logs x3d-toggle/audits x3d-toggle/coredumps
 LogsDirectoryMode=2775
 UMask=0002
@@ -27,8 +29,8 @@ User=x3d-toggle
 LimitMEMLOCK=infinity
 LimitCORE=infinity
 
-AmbientCapabilities=CAP_SYS_ADMIN CAP_PERFMON CAP_BPF CAP_SYS_NICE CAP_SYS_RESOURCE CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE
-CapabilityBoundingSet=CAP_SYS_ADMIN CAP_PERFMON CAP_BPF CAP_SYS_NICE CAP_SYS_RESOURCE CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE
+AmbientCapabilities=CAP_SYS_ADMIN CAP_PERFMON CAP_BPF CAP_SYS_NICE CAP_SYS_RESOURCE CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE CAP_NET_ADMIN
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_PERFMON CAP_BPF CAP_SYS_NICE CAP_SYS_RESOURCE CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE CAP_NET_ADMIN
 
 ProtectSystem=strict
 ProtectHome=yes
@@ -43,8 +45,9 @@ ProtectKernelTunables=no
 RestrictNamespaces=yes
 LockPersonality=yes
 MemoryDenyWriteExecute=yes
-RestrictAddressFamilies=AF_UNIX AF_NETLINK
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6
 IPAddressDeny=any
+IPAddressAllow=localhost
 RestrictRealtime=no
 
 SystemCallArchitectures=native
@@ -55,16 +58,20 @@ SystemCallFilter=perf_event_open
 RestrictSUIDSGID=yes
 
 ReadWritePaths=-/sys/devices/system/cpu
-ReadWritePaths=-/sys/fs/bpf
+ReadWritePaths=-/sys/kernel/mm/transparent_hugepage
+ReadWritePaths=-/sys/module/pcie_aspm/parameters/policy
 ReadWritePaths=-/sys/fs/cgroup
 ReadWritePaths=-/sys/devices/platform
 ReadWritePaths=-/sys/bus/platform/drivers/amd_x3d_vcache
 ReadWritePaths=-/sys/bus/wmi/devices
 ReadWritePaths=-/run/x3d-toggle
 ReadWritePaths=-/etc/x3d-toggle.d
+ReadWritePaths=-/etc/udev/rules.d
+ReadWritePaths=-/var/lib/x3d-toggle
 ReadWritePaths=-/var/log/x3d-toggle
 ReadWritePaths=-/proc/sys/kernel
 ReadWritePaths=-/proc/sys/net
+ReadWritePaths=-/proc/sys/vm
 ReadWritePaths=-/proc/irq
 
 ExecStopPost=-/usr/bin/x3d-toggle journal-dump
@@ -73,7 +80,7 @@ ExecStopPost=-/usr/bin/x3d-toggle journal-archive
 [Install]
 WantedBy=multi-user.target
 
-## Daemon Permissions Elevation for the X3D Toggle Project: `x3d-toggle.service`
+## Runtime Service Permissions Elevation for the X3D Toggle Project: `x3d-toggle.service`
 ## Least Privilege: Ambient capabilities granted at exec, NoNewPrivileges enforced.
 ## All paths pre-provisioned by tmpfiles.conf with correct group ownership.
 ## end of file

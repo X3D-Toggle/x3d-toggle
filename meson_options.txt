@@ -1,0 +1,6 @@
+option('with_dev', type: 'boolean', value: false)
+option('gtk4', type: 'feature', value: 'auto')
+option('qt6', type: 'feature', value: 'auto')
+option('kdialog', type: 'feature', value: 'auto')
+option('plasmoid', type: 'feature', value: 'auto')
+option('web', type: 'feature', value: 'auto')

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gresources>
+  <gresource prefix="/org/x3d-toggle/gui">
+    <file>theme.css</file>
+    <file>theme-imperial.css</file>
+    <file>theme-lact.css</file>
+    <file>theme-adaptive.css</file>
+    <file>x3d-toggle.ui</file>
+    <file alias="logo.jpg">../../../../assets/logo.jpg</file>
+    <file alias="hero.png">../../../../assets/hero.png</file>
+    <file alias="emergency-warning.svg">../../../../assets/emergency-warning.svg</file>
+    <file alias="README.md">../../../../README.md</file>
+    <file alias="ARCHITECTURE.md">../../../../docs/ARCHITECTURE.md</file>
+    <file alias="x3d-toggle.1.md">../../../../docs/x3d-toggle.1.md</file>
+    <file alias="CUSTOM_CARDS.md">../../../../docs/CUSTOM_CARDS.md</file>
+    <file alias="DISCLAIMER">../../../../docs/DISCLAIMER</file>
+    <file alias="LICENSE">../../../../LICENSE</file>
+    <file alias="misc.c">../../../cli/misc.c</file>
+  </gresource>
+</gresources>

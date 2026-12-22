@@ -1,0 +1,9 @@
+usr/lib/qt6/qml/org/x3dtoggle/ipc/libx3dtoggle_ipc_plugin.so
+usr/lib/qt6/qml/org/x3dtoggle/ipc/qmldir
+usr/share/plasma/plasmoids/org.x3dtoggle.plasmoid/contents/config/config.qml
+usr/share/plasma/plasmoids/org.x3dtoggle.plasmoid/contents/config/main.xml
+usr/share/plasma/plasmoids/org.x3dtoggle.plasmoid/contents/ui/CompactRepresentation.qml
+usr/share/plasma/plasmoids/org.x3dtoggle.plasmoid/contents/ui/FullRepresentation.qml
+usr/share/plasma/plasmoids/org.x3dtoggle.plasmoid/contents/ui/configGeneral.qml
+usr/share/plasma/plasmoids/org.x3dtoggle.plasmoid/contents/ui/main.qml
+usr/share/plasma/plasmoids/org.x3dtoggle.plasmoid/metadata.json
