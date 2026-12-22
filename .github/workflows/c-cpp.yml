@@ -18,9 +18,18 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
 
     - name: Install dependencies
+      env:
+        DEBIAN_FRONTEND: noninteractive
       run: |
         sudo apt-get update
-        sudo apt-get install -y \
+        opt_pkgs=""
+        for pkg in libgtk4-layer-shell-dev liblayershellqtinterface-dev; do
+          if apt-cache show "$pkg" >/dev/null 2>&1; then
+            opt_pkgs="$opt_pkgs $pkg"
+          fi
+        done
+        # shellcheck disable=SC2086
+        sudo apt-get install -y --no-install-recommends \
           libbpf-dev \
           libssl-dev \
           libsystemd-dev \
@@ -28,21 +37,19 @@ jobs:
           libadwaita-1-dev \
           qt6-base-dev \
           qt6-svg-dev \
-          qt6-wayland-dev \
-          cmake \
           ninja-build \
-          golang-go \
-          clang \
-          make \
-          pkg-config \
-          linux-tools-generic \
-          bpftool
-        # Wayland layer-shell dev packages (available natively on Ubuntu 26.04+;
-        # guarded so Ubuntu 24.04 runners fall back cleanly to non-layer-shell builds)
-        sudo apt-get install -y libgtk4-layer-shell-dev liblayershellqtinterface-dev || true
+          bpftool \
+          $opt_pkgs
+        if ! command -v bpftool >/dev/null 2>&1; then
+          sudo apt-get install -y --no-install-recommends linux-tools-generic
+        fi
+
     - name: Build and Install
-      run: sudo make purge install
+      run: |
+        make framework
+        make -j"$(nproc)" build SKIP_FRAMEWORK=1
+        sudo make install SKIP_FRAMEWORK=1
 
     - name: Automated Setup (Full)
       run: |
-        sudo env X3D_SETUP_MODE=full ./setup.sh
+        sudo env X3D_SETUP_MODE=full X3D_SYSTEM_SYNCED=1 CMAKE_GENERATOR=Ninja ./setup.sh
