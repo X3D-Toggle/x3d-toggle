@@ -6,7 +6,7 @@
 ## automatically without interactive prompts.
 ##
 ## Usage:
-##   sudo ./deploy.sh               # Full automated install (All UX/GUI + Dev; defaults: gtk4 + kdialog)
+##   sudo ./deploy.sh               # Full automated install (All UX/GUI + Dev; defaults: qt6 + kdialog)
 ##   sudo ./deploy.sh --standard    # Automated install without Dev (host-probed UX + GUI)
 ##   sudo ./deploy.sh --minimal     # Minimal backend install only (no UX/GUI)
 ##   sudo ./deploy.sh --dev-minimal # Minimal backend + Developer tools only (no UX/GUI)
@@ -137,7 +137,7 @@ if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists gtk4 libadwaita-
 fi
 _host_has_qt6=0
 if command -v cmake >/dev/null 2>&1 && command -v pkg-config >/dev/null 2>&1 &&
-   pkg-config --exists Qt6Core Qt6Widgets Qt6DBus 2>/dev/null; then
+   pkg-config --exists Qt6Core Qt6Widgets 2>/dev/null; then
     _host_has_qt6=1
 fi
 
@@ -289,9 +289,9 @@ fi
 printf_step "⚙️  Phase 5: Configuring system settings, permissions, and service..."
 if [ -f "$_l_dir_root/setup.sh" ]; then
     if [ "$INTERACTIVE" -eq 1 ]; then
-        X3D_SYSTEM_SYNCED=1 X3D_GUI_BUILT="$X3D_GUI_BUILT" X3D_GTK_BUILT="$X3D_GTK_BUILT" X3D_QT6_BUILT="$X3D_QT6_BUILT" X3D_ZENITY_BUILT="$X3D_ZENITY_BUILT" X3D_GUI_HANDLED="$X3D_GUI_HANDLED" X3D_KDIALOG_BUILT="$X3D_KDIALOG_BUILT" X3D_KDIALOG_PROMPTED="$X3D_KDIALOG_PROMPTED" X3D_DEFAULT_UX="$X3D_DEFAULT_UX" X3D_DEFAULT_GUI="$X3D_DEFAULT_GUI" SUDO_USER="$ACTUAL_USER" sh "$_l_dir_root/setup.sh"
+        X3D_SYSTEM_SYNCED=1 X3D_GUI_BUILT="$X3D_GUI_BUILT" X3D_GTK_BUILT="$X3D_GTK_BUILT" X3D_QT6_BUILT="$X3D_QT6_BUILT" X3D_ZENITY_BUILT="$X3D_ZENITY_BUILT" X3D_GUI_HANDLED="$X3D_GUI_HANDLED" X3D_KDIALOG_BUILT="$X3D_KDIALOG_BUILT" X3D_KDIALOG_PROMPTED="$X3D_KDIALOG_PROMPTED" X3D_PLASMOID_BUILT="$X3D_PLASMOID_BUILT" X3D_WEB_BUILT="$X3D_WEB_BUILT" X3D_DEFAULT_UX="$X3D_DEFAULT_UX" X3D_DEFAULT_GUI="$X3D_DEFAULT_GUI" SUDO_USER="$ACTUAL_USER" sh "$_l_dir_root/setup.sh"
     else
-        X3D_DEPLOY=1 X3D_SYSTEM_SYNCED=1 X3D_SETUP_MODE="$DEPLOY_MODE" X3D_GUI_BUILT="$X3D_GUI_BUILT" X3D_GTK_BUILT="$X3D_GTK_BUILT" X3D_QT6_BUILT="$X3D_QT6_BUILT" X3D_ZENITY_BUILT="$X3D_ZENITY_BUILT" X3D_GUI_HANDLED="$X3D_GUI_HANDLED" X3D_KDIALOG_BUILT="$X3D_KDIALOG_BUILT" X3D_KDIALOG_PROMPTED="$X3D_KDIALOG_PROMPTED" X3D_DEFAULT_UX="$X3D_DEFAULT_UX" X3D_DEFAULT_GUI="$X3D_DEFAULT_GUI" SUDO_USER="$ACTUAL_USER" \
+        X3D_DEPLOY=1 X3D_SYSTEM_SYNCED=1 X3D_SETUP_MODE="$DEPLOY_MODE" X3D_GUI_BUILT="$X3D_GUI_BUILT" X3D_GTK_BUILT="$X3D_GTK_BUILT" X3D_QT6_BUILT="$X3D_QT6_BUILT" X3D_ZENITY_BUILT="$X3D_ZENITY_BUILT" X3D_GUI_HANDLED="$X3D_GUI_HANDLED" X3D_KDIALOG_BUILT="$X3D_KDIALOG_BUILT" X3D_KDIALOG_PROMPTED="$X3D_KDIALOG_PROMPTED" X3D_PLASMOID_BUILT="$X3D_PLASMOID_BUILT" X3D_WEB_BUILT="$X3D_WEB_BUILT" X3D_DEFAULT_UX="$X3D_DEFAULT_UX" X3D_DEFAULT_GUI="$X3D_DEFAULT_GUI" SUDO_USER="$ACTUAL_USER" \
             sh "$_l_dir_root/setup.sh" </dev/null
     fi
 else

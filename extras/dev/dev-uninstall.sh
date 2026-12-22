@@ -19,16 +19,16 @@ if [ "$_l_abs_cwd" = "$_l_abs_dev" ]; then
     journal_write -33 "$_l_dev_root"
 fi
 
-if confirm "Wipe Active Developer Toolsets (debug.sh and lint tools)?"; then
-    printf_step "${WIPE} Removing compiled toolsets..."
-    for _l_tool in debug clang cppcheck shellcheck valgrind lint-common; do
-        rm -f "$DESTDIR$USR_LIBS/extras/dev/dev-toolsets/$_l_tool.sh" 2>/dev/null
-    done
+if confirm "Wipe Active Developer Toolsets (debug.sh, lint tools, and debug service)?"; then
+    printf_step "${WIPE} Removing installed developer toolsets..."
+    systemctl stop x3d-toggle-debug.service 2>/dev/null || true
+    rm -f "$DESTDIR${SYS_SYSTEMD:-/usr/lib/systemd/system}/x3d-toggle-debug.service" 2>/dev/null || true
+    rm -f "$DESTDIR${SYS_POLKIT:-/usr/share/polkit-1/rules.d}/50-x3d-toggle-dev.rules" 2>/dev/null || true
+    rm -rf "$DESTDIR${USR_LIBS:-/usr/lib/x3d-toggle}/extras/dev" 2>/dev/null || true
 fi
 
-printf_step "${GEAR} Resetting Sandbox Environment..."
-rm -rf "$_l_dev_root/sandbox"/* 2>/dev/null
-rm -rf "$_l_dev_root/tools"/* 2>/dev/null
+printf_step "${GEAR} Resetting Sandbox Build Artifacts (preserving source files)..."
+rm -rf "$_l_dev_root/sandbox/build" 2>/dev/null || true
 if confirm "Wipe Developer Audit History (clang-tidy, valgrind, etc)?"; then
     printf_step "${WIPE} Wiping audit archives (contents only)..."
     rm -rf "$_l_dev_root/logging/audits"/* 2>/dev/null

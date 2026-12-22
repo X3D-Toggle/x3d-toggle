@@ -138,6 +138,10 @@ set_config() {
         if [ "$_d_found" -eq 0 ]; then
             printf "%s=%s\n" "$_key" "$_val" >> "$_d_tmp"
         fi
+        chmod 0600 "$_d_tmp" 2>/dev/null || true
+        if id -u x3d-toggle >/dev/null 2>&1 && getent group x3d-toggle >/dev/null 2>&1; then
+            chown x3d-toggle:x3d-toggle "$_d_tmp" 2>/dev/null || true
+        fi
         mv -f "$_d_tmp" "$_runtime_conf"
     fi
 }
@@ -180,8 +184,17 @@ probe_host_ui() {
     fi
     HOST_HAS_QT6=0
     if command -v cmake >/dev/null 2>&1 && command -v pkg-config >/dev/null 2>&1 &&
-       pkg-config --exists Qt6Core Qt6Widgets Qt6DBus 2>/dev/null; then
+       pkg-config --exists Qt6Core Qt6Widgets 2>/dev/null; then
         HOST_HAS_QT6=1
+    fi
+    HOST_HAS_QML=0
+    if command -v cmake >/dev/null 2>&1 && command -v pkg-config >/dev/null 2>&1 &&
+       pkg-config --exists Qt6Core Qt6Qml 2>/dev/null; then
+        HOST_HAS_QML=1
+    fi
+    HOST_HAS_WEB=0
+    if command -v go >/dev/null 2>&1 && command -v openssl >/dev/null 2>&1; then
+        HOST_HAS_WEB=1
     fi
     _de="${XDG_CURRENT_DESKTOP:-${DESKTOP_SESSION:-}}"
     if [ -z "$_de" ] && [ -n "$ACTUAL_USER" ]; then
@@ -270,6 +283,9 @@ quick_setup() {
                     printf_step "${WARN} KDialog/SNI installer failed."
                 fi
             fi
+            if [ "$HOST_PREFER_KDE" -eq 1 ] && [ "$HOST_HAS_QML" -eq 1 ]; then
+                run_framework_script "plasmoid.sh" || printf_step "${WARN} Plasma 6 Plasmoid installer failed."
+            fi
             [ "$QT6_INSTALLED" -eq 1 ] && DEFAULT_UX_CHOICE="qt6" || { [ "$GTK_INSTALLED" -eq 1 ] && DEFAULT_UX_CHOICE="gtk4"; }
             [ "$KDIALOG_INSTALLED" -eq 1 ] && DEFAULT_GUI_CHOICE="kdialog" || { [ "$ZENITY_INSTALLED" -eq 1 ] && DEFAULT_GUI_CHOICE="zenity"; }
         else
@@ -283,6 +299,9 @@ quick_setup() {
                 if run_framework_script "kdialog.sh"; then
                     KDIALOG_INSTALLED=1
                     DEFAULT_GUI_CHOICE="kdialog"
+                fi
+                if [ "$HOST_HAS_QML" -eq 1 ]; then
+                    run_framework_script "plasmoid.sh" || true
                 fi
             elif [ "$HOST_HAS_GTK4" -eq 1 ]; then
                 printf_step "2,${INFO} Host GTK environment detected — installing GTK4 UX and Zenity GUI."
@@ -308,6 +327,12 @@ quick_setup() {
         fi
 
         [ "$GTK_INSTALLED" -eq 1 ] || [ "$QT6_INSTALLED" -eq 1 ] && GUI_INSTALLED=1
+        if command -v update-desktop-database >/dev/null 2>&1; then
+            update-desktop-database -q /usr/share/applications 2>/dev/null || true
+        fi
+        if command -v gtk-update-icon-cache >/dev/null 2>&1 && [ -d /usr/share/icons/hicolor ]; then
+            gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor 2>/dev/null || true
+        fi
         set_config "DEFAULT_UX" "$DEFAULT_UX_CHOICE"
         set_config "DEFAULT_GUI" "$DEFAULT_GUI_CHOICE"
         set_config "DEFAULT_LAUNCH" "ux"
@@ -575,7 +600,7 @@ if [ -n "$ACTUAL_USER" ] && [ "$ACTUAL_USER" != "root" ]; then
     elif [ "$HOST_HAS_QT6" -ne 1 ]; then
         printf_step "2,${NOTICE} Qt6 framework not detected — skipping KDialog, SNI, and Plasma widgets."
     else
-        printf_step_no_nl "${QUERY} Install KDialog Simple GUI, SNI & Plasma widgets? [y/N] "
+        printf_step_no_nl "${QUERY} Install KDialog Simple GUI & SNI tray launcher? [y/N] "
         read -r opt_kdialog
         case "$opt_kdialog" in
             [Yy]*)
@@ -586,6 +611,41 @@ if [ -n "$ACTUAL_USER" ] && [ "$ACTUAL_USER" != "root" ]; then
                 fi
                 ;;
         esac
+    fi
+
+    if [ "${X3D_PLASMOID_BUILT:-0}" = "1" ]; then
+        printf_step "2,${ALRIGHT} Native KDE Plasma 6 Plasmoid already installed."
+    elif [ "$HOST_PREFER_KDE" -eq 1 ] && [ "$HOST_HAS_QML" -eq 1 ]; then
+        printf_step_no_nl "${QUERY} Install optional native KDE Plasma 6 Plasmoid? [y/N] "
+        read -r opt_plasmoid
+        case "$opt_plasmoid" in
+            [Yy]*)
+                run_framework_script "plasmoid.sh" || printf_step "2,${WARN} Plasma 6 Plasmoid install failed. Skipping."
+                ;;
+        esac
+    fi
+
+    if [ "${X3D_WEB_BUILT:-0}" = "1" ] && [ -x "/usr/bin/x3d-toggle-web" ]; then
+        printf_step "2,${ALRIGHT} HTTPS Remote Web UI already installed."
+    elif [ "$HOST_HAS_WEB" -eq 1 ]; then
+        printf_step_no_nl "${QUERY} Install optional HTTPS Remote Web UI? [y/N] "
+        read -r opt_web
+        case "$opt_web" in
+            [Yy]*)
+                if run_framework_script "webserver.sh"; then
+                    systemctl daemon-reload 2>/dev/null || true
+                else
+                    printf_step "2,${WARN} HTTPS Web UI install failed. Skipping."
+                fi
+                ;;
+        esac
+    fi
+
+    if command -v update-desktop-database >/dev/null 2>&1; then
+        update-desktop-database -q /usr/share/applications 2>/dev/null || true
+    fi
+    if command -v gtk-update-icon-cache >/dev/null 2>&1 && [ -d /usr/share/icons/hicolor ]; then
+        gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor 2>/dev/null || true
     fi
 
     [ "$GTK_INSTALLED" -eq 1 ] || [ "$QT6_INSTALLED" -eq 1 ] && GUI_INSTALLED=1

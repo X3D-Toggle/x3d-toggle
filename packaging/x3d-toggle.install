@@ -54,5 +54,6 @@ EOF
 }
 
 pre_remove() {
+    systemctl stop x3d-toggle-debug.service 2>/dev/null || true
     systemctl disable --now x3d-toggle.service 2>/dev/null || true
 }

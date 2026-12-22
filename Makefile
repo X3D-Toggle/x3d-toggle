@@ -808,7 +808,6 @@ uninstall-dev:
 uninstall-gtk4:
 	rm -f $(DEST_BIN)/$(NAME_GTK)
 	rm -f $(DEST_BIN)/x3d-toggle-gtk4
-	rm -f $(DEST_BIN)/x3d-toggle-qt6
 	rm -f $(DEST_BIN)/x3d-toggle-gui
 	rm -f $(DEST_BIN)/$(NAME_ZENITY)
 	rm -f $(DEST_APPS)/x3d-toggle-zenity.desktop
@@ -846,7 +845,6 @@ uninstall-base:
 	rm -f $(DEST_SYSTEMD)/x3d-toggle.service
 	rm -f $(DEST_UDEV)/99-x3d-toggle-sysfs.rules
 	rm -f $(DEST_POLKIT)/50-x3d-toggle-service.rules
-	rm -f $(DEST_POLKIT)/50-x3d-toggle-dev.rules
 	rm -f $(DEST_POLKIT_ACTIONS)/org.x3d_toggle.commands.policy
 	rm -f $(DEST_SYSUSERS)/x3d-toggle-sysusers.conf
 	rm -f $(DEST_TMPFILES)/x3d-toggle-tmpfiles.conf
@@ -878,6 +876,8 @@ uninstall:
 		killall -q -9 x3d-toggle-gtk4 2>/dev/null || true; \
 		killall -q -9 x3d-toggle-qt6 2>/dev/null || true; \
 		killall -q -9 x3d-toggle-gui 2>/dev/null || true; \
+		killall -q -9 x3d-toggle-kdialog 2>/dev/null || true; \
+		killall -q -9 x3d-toggle-zenity 2>/dev/null || true; \
 		killall -q -9 x3d-sni 2>/dev/null || true; \
 		killall -q -9 x3d-toggle-web 2>/dev/null || true; \
 		killall -q -9 x3d-gui 2>/dev/null || true; \
@@ -912,7 +912,6 @@ uninstall:
 	rm -f $(DEST_BIN)/x3d-gui
 	rm -f $(DEST_BIN)/x3d-gtk
 	rm -f $(DEST_BIN)/x3d-toggle-kdialog
-	rm -f $(DEST_BIN)/x3d
 	rm -f $(DEST_SYSUSERS)/x3d-toggle-sysusers.conf
 	rm -f $(DEST_TMPFILES)/x3d-toggle-tmpfiles.conf
 	rm -f $(DEST_TMPFILES)/x3d-toggle.conf
@@ -920,6 +919,7 @@ uninstall:
 	rm -f $(DEST_SYSTEMD)/x3d-toggle-web.service
 	rm -f $(DEST_UDEV)/99-x3d-toggle-sysfs.rules
 	rm -f $(DEST_POLKIT)/50-x3d-toggle-service.rules
+	rm -f $(DEST_POLKIT)/50-x3d-toggle-dev.rules
 	rm -f $(DEST_POLKIT_ACTIONS)/org.x3d_toggle.debug.policy
 	rm -f $(DEST_POLKIT_ACTIONS)/org.x3d_toggle.commands.policy
 	rm -f $(DEST_SYSTEMD)/x3d-toggle-debug.service
@@ -969,7 +969,10 @@ uninstall:
 		rm -f "$$USER_HOME/.local/share/applications/x3d-toggle.desktop"; \
 		rm -f "$$USER_HOME/.local/share/applications/x3d-toggle-zenity.desktop"; \
 		rm -f "$$USER_HOME/.local/share/applications/x3d-toggle-kdialog.desktop"; \
+		rm -f "$$USER_HOME/.config/autostart/x3d-toggle-sni.desktop"; \
+		rm -f "$$USER_HOME/.config/autostart/x3d-toggle-pinned.desktop"; \
 		rm -rf "$$USER_HOME/.local/share/plasma/plasmoids/org.x3d_toggle.plasmoid"; \
+		rm -rf "$$USER_HOME/.local/share/plasma/plasmoids/org.x3dtoggle.plasmoid"; \
 		rm -f "$$USER_HOME/.local/share/pixmaps/logo.jpg"; \
 		rm -f "$$USER_HOME/Desktop/x3d-toggle.desktop"; \
 		rm -f "$$USER_HOME/Desktop/x3d-toggle-kdialog.desktop"; \
@@ -987,6 +990,8 @@ uninstall:
 		if [ "$(SKIP_CLEAN)" != "1" ]; then $(MAKE) clean; fi; \
 		rm -rf etc/x3d-toggle.d; \
 		fc-cache -f 2>/dev/null || true; \
+		command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database -q /usr/share/applications 2>/dev/null || true; \
+		command -v gtk-update-icon-cache >/dev/null 2>&1 && [ -d /usr/share/icons/hicolor ] && gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor 2>/dev/null || true; \
 		udevadm control --reload-rules && udevadm trigger 2>/dev/null || true; \
 		systemctl daemon-reload 2>/dev/null || true; \
 		userdel -f x3d-toggle 2>/dev/null || true; \
