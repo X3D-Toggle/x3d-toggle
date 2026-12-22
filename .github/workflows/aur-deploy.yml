@@ -59,6 +59,7 @@ jobs:
           mkdir -p .aur-stage
           cp packaging/PKGBUILD .aur-stage/PKGBUILD
           cp packaging/x3d-toggle.install .aur-stage/x3d-toggle.install
+          cp packaging/x3d-toggle-web.install .aur-stage/x3d-toggle-web.install
 
           PKGVER=$(grep -E '^pkgver=' packaging/PKGBUILD | head -n1 | cut -d= -f2)
           PKGREL=$(grep -E '^pkgrel=' packaging/PKGBUILD | head -n1 | cut -d= -f2)
