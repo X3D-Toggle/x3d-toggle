@@ -22,10 +22,12 @@ jobs:
         sudo apt-get update
         sudo apt-get install -y \
           libbpf-dev \
+          libssl-dev \
           libsystemd-dev \
           libgtk-4-dev \
           libadwaita-1-dev \
           qt6-base-dev \
+          qt6-svg-dev \
           qt6-wayland-dev \
           cmake \
           ninja-build \
