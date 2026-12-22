@@ -17,10 +17,21 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
 
     - name: Install dependencies
+      env:
+        DEBIAN_FRONTEND: noninteractive
       run: |
         sudo apt-get update
-        sudo apt-get install -y libbpf-dev libssl-dev libsystemd-dev libgtk-4-dev libadwaita-1-dev clang make pkg-config linux-tools-generic bpftool
+        sudo apt-get install -y --no-install-recommends \
+          libbpf-dev \
+          libssl-dev \
+          libsystemd-dev \
+          bpftool
+        if ! command -v bpftool >/dev/null 2>&1; then
+          sudo apt-get install -y --no-install-recommends linux-tools-generic
+        fi
 
     - name: Build project
       # Standard compilation target only. Sudo is omitted.
-      run: make
+      run: |
+        make framework
+        make -j"$(nproc)" build SKIP_FRAMEWORK=1
