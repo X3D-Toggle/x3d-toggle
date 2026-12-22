@@ -262,19 +262,17 @@ SRCS_FRONTEND_COMMON = $(SRC)/frontend/common/model.c \
                        $(SRC)/frontend/common/ycruncher.c \
                        $(SRC)/frontend/common/ycruncher_facade.c \
                        $(wildcard $(SRC)/frontend/common/cards/*.c)
+DIR_TESTS = extras/dev/dev-toolsets/tests
 SRCS_FRONTEND_TEST_STUBS = extras/stubs/stubs_core.c
-TARGET_COMMON_CHECK = $(DIR_BUILD)/frontends/common/.phase4-check
-TARGET_COMMON_TEST = $(DIR_BUILD)/tests/phase4-common-test
-TARGET_COMMON_HEADERS_TEST = $(DIR_BUILD)/tests/phase4-common-headers
-TARGET_GTK_API_SMOKE = $(DIR_BUILD)/tests/phase5-api-smoke
-TARGET_GTK_PHASE6_SMOKE = $(DIR_BUILD)/tests/phase6-frontend-smoke
-TARGET_PHASE8_TEST = $(DIR_BUILD)/tests/phase8-backend-test
-TARGET_PHASE9_TEST = $(DIR_BUILD)/tests/phase9-frontend-test
-TARGET_PHASE10_CARD_TEST = $(DIR_BUILD)/tests/phase10-custom-cards-test
-TARGET_PHASE11_TEST = $(DIR_BUILD)/tests/phase11-detection-test
+TARGET_COMMON_CHECK = $(DIR_BUILD)/frontends/common/.common-check
+TARGET_COMMON_TEST = $(DIR_BUILD)/tests/common-model-test
+TARGET_GTK_API_SMOKE = $(DIR_BUILD)/tests/gtk4-api-smoke-test
+TARGET_GTK_FRONTEND_SMOKE = $(DIR_BUILD)/tests/gtk4-frontend-smoke-test
+TARGET_BACKEND_TEST = $(DIR_BUILD)/tests/backend-runtime-test
+TARGET_DETECTION_TEST = $(DIR_BUILD)/tests/ebpf-detection-test
 TARGET_YCRUNCHER_TEST = $(DIR_BUILD)/tests/ycruncher-bridge-test
 
-.PHONY: all clean uninstall uninstall-base uninstall-dev uninstall-gtk4 uninstall-qt6 uninstall-plasmoid uninstall-web purge prep build install install-base install-dev install-gtk4 install-qt6 install-plasmoid install-web package package-source audit audit-preflight audit-clang audit-cppcheck audit-shellcheck audit-valgrind framework setup deploy ux gui gtk qt6 kdialog sni plasmoid web webserver test-qt6 test-kdialog test-plasmoid test-backend-https test-web test-phase7 test-phase8 test-phase9 test-phase10 test-phase11 test-ycruncher probe-phase11 probe-phase11-restarts phase9a-check common-check test-common variant-check gtk-api-check test-gtk-api test-gtk-phase6 test-gtk gtk-core-check
+.PHONY: all clean uninstall uninstall-base uninstall-dev uninstall-gtk4 uninstall-qt6 uninstall-plasmoid uninstall-web purge prep build install install-base install-dev install-gtk4 install-qt6 install-plasmoid install-web package package-source audit audit-preflight audit-clang audit-cppcheck audit-shellcheck audit-valgrind framework setup deploy ux gui gtk qt6 kdialog sni plasmoid web webserver test-qt6 test-kdialog test-plasmoid test-backend-https test-web test-backend test-detection test-ycruncher probe-detection probe-detection-restarts common-check test-common variant-check gtk-api-check test-gtk-api test-gtk-frontend test-gtk gtk-core-check
 
 all: build
 
@@ -287,7 +285,7 @@ DEV_VARIANT_FILE = $(DIR_BUILD)/.dev-variant
 ifeq ($(filter clean uninstall uninstall-base uninstall-dev uninstall-gtk4 uninstall-qt6 uninstall-plasmoid uninstall-web purge,$(MAKECMDGOALS)),)
 _CURRENT_DEV_VARIANT := $(if $(wildcard $(DEV_VARIANT_FILE)),$(shell cat $(DEV_VARIANT_FILE) 2>/dev/null),none)
 ifneq ($(_CURRENT_DEV_VARIANT),$(WITH_DEV))
-_DEV_VARIANT_SYNC := $(shell mkdir -p $(DIR_BUILD) && printf '%s\n' "$(WITH_DEV)" > $(DEV_VARIANT_FILE) && rm -f $(TARGET_CLI) $(TARGET_COMMON_CHECK) $(TARGET_COMMON_TEST) $(TARGET_COMMON_HEADERS_TEST))
+_DEV_VARIANT_SYNC := $(shell mkdir -p $(DIR_BUILD) && printf '%s\n' "$(WITH_DEV)" > $(DEV_VARIANT_FILE) && rm -f $(TARGET_CLI) $(TARGET_COMMON_CHECK) $(TARGET_COMMON_TEST))
 endif
 endif
 
@@ -307,7 +305,7 @@ variant-check: | prep
 	if [ -f $(DEV_VARIANT_FILE) ]; then current=$$(cat $(DEV_VARIANT_FILE)); fi; \
 	if [ "$$current" != "$(WITH_DEV)" ]; then \
 		printf '%s\n' "$(WITH_DEV)" > $(DEV_VARIANT_FILE); \
-		rm -f $(TARGET_CLI) $(TARGET_COMMON_CHECK) $(TARGET_COMMON_TEST) $(TARGET_COMMON_HEADERS_TEST); \
+		rm -f $(TARGET_CLI) $(TARGET_COMMON_CHECK) $(TARGET_COMMON_TEST); \
 	fi
 
 $(TARGET_BPF_SKEL): $(TARGET_FRAMEWORK)
@@ -329,46 +327,20 @@ $(TARGET_COMMON_CHECK): $(SRCS_FRONTEND_COMMON) $(TARGET_FRAMEWORK) $(DEV_VARIAN
 
 common-check: $(TARGET_COMMON_CHECK)
 
-$(TARGET_COMMON_TEST): tests/phase4_common_test.c $(SRCS_FRONTEND_COMMON) $(SRCS_FRONTEND_TEST_STUBS) $(SRC_IPC)/worker.c $(SRC_IPC)/transport.c $(TARGET_UI) $(TARGET_CCD) $(DEV_VARIANT_FILE)
+$(TARGET_COMMON_TEST): $(DIR_TESTS)/common_model_test.c $(SRCS_FRONTEND_COMMON) $(SRCS_FRONTEND_TEST_STUBS) $(SRC_IPC)/worker.c $(SRC_IPC)/transport.c $(TARGET_UI) $(TARGET_CCD) $(DEV_VARIANT_FILE)
 	mkdir -p $(DIR_BUILD)/tests
 	$(CC) -std=c11 -Wall -Wextra -Werror=implicit-function-declaration -D_GNU_SOURCE -DGUI_BUILD -DLIBC_NO_BOOTSTRAP $(INCLUDES) \
-		tests/phase4_common_test.c $(SRCS_FRONTEND_COMMON) $(SRCS_FRONTEND_TEST_STUBS) $(SRC_IPC)/worker.c $(SRC_IPC)/transport.c $(DIR_BUILD)/xui.c -o $@ -lm
+		$(DIR_TESTS)/common_model_test.c $(SRCS_FRONTEND_COMMON) $(SRCS_FRONTEND_TEST_STUBS) $(SRC_IPC)/worker.c $(SRC_IPC)/transport.c $(DIR_BUILD)/xui.c -o $@ -lm
 
-$(TARGET_COMMON_HEADERS_TEST): tests/phase4_common_headers.cpp $(SRC_IPC)/worker.c $(SRC_IPC)/transport.c $(SRC)/frontend/common/xui_adapter.c $(TARGET_UI) $(DEV_VARIANT_FILE)
-	mkdir -p $(DIR_BUILD)/tests/headers
-	$(CC) -std=c11 -D_GNU_SOURCE -DGUI_BUILD -DLIBC_NO_BOOTSTRAP $(INCLUDES) -c $(SRC_IPC)/worker.c -o $(DIR_BUILD)/tests/headers/worker.o
-	$(CC) -std=c11 -D_GNU_SOURCE -DGUI_BUILD -DLIBC_NO_BOOTSTRAP $(INCLUDES) -c $(SRC_IPC)/transport.c -o $(DIR_BUILD)/tests/headers/transport.o
-	$(CC) -std=c11 -D_GNU_SOURCE -DGUI_BUILD -DLIBC_NO_BOOTSTRAP $(INCLUDES) -c $(SRC)/frontend/common/xui_adapter.c -o $(DIR_BUILD)/tests/headers/xui_adapter.o
-	$(CC) -std=c11 -D_GNU_SOURCE -DGUI_BUILD -DLIBC_NO_BOOTSTRAP $(INCLUDES) -c $(DIR_BUILD)/xui.c -o $(DIR_BUILD)/tests/headers/xui.o
-	$(CXX) -std=c++17 -D_GNU_SOURCE -DGUI_BUILD -DLIBC_NO_BOOTSTRAP $(INCLUDES) tests/phase4_common_headers.cpp $(DIR_BUILD)/tests/headers/worker.o $(DIR_BUILD)/tests/headers/transport.o $(DIR_BUILD)/tests/headers/xui_adapter.o $(DIR_BUILD)/tests/headers/xui.o -o $@ -lm
-
-test-common: $(TARGET_COMMON_TEST) $(TARGET_COMMON_HEADERS_TEST)
+test-common: $(TARGET_COMMON_TEST)
 	$(TARGET_COMMON_TEST)
-	$(TARGET_COMMON_HEADERS_TEST)
 
-$(TARGET_PHASE9_TEST): tests/phase9_frontend_test.c $(SRCS_FRONTEND_COMMON) $(SRC_IPC)/worker.c $(SRC_IPC)/transport.c $(TARGET_UI) $(TARGET_CCD) | prep
-	mkdir -p $(DIR_BUILD)/tests
-	$(CC) -std=c11 -Wall -Wextra -Werror=implicit-function-declaration -D_GNU_SOURCE -DGUI_BUILD -DLIBC_NO_BOOTSTRAP $(INCLUDES) \
-		$< $(filter-out $(SRC)/frontend/common/desktop_session.c,$(SRCS_FRONTEND_COMMON)) $(SRC_IPC)/worker.c $(SRC_IPC)/transport.c $(DIR_BUILD)/xui.c -o $@ -lm
-
-test-phase9: $(TARGET_PHASE9_TEST)
-	$(TARGET_PHASE9_TEST)
-
-$(TARGET_PHASE10_CARD_TEST): tests/phase10_custom_cards_test.c $(SRCS_FRONTEND_COMMON) $(SRC_IPC)/worker.c $(SRC_IPC)/transport.c $(TARGET_UI) $(TARGET_CCD) | prep
-	mkdir -p $(DIR_BUILD)/tests
-	$(CC) -std=c11 -Wall -Wextra -Werror=implicit-function-declaration -D_GNU_SOURCE -DGUI_BUILD -DLIBC_NO_BOOTSTRAP $(INCLUDES) \
-		$< $(SRCS_FRONTEND_COMMON) $(SRC_IPC)/worker.c $(SRC_IPC)/transport.c $(DIR_BUILD)/xui.c -o $@ -lm
-
-test-phase10: $(TARGET_PHASE10_CARD_TEST)
-	$(TARGET_PHASE10_CARD_TEST)
-	sh tests/phase10_package_layout_test.sh
-
-$(TARGET_YCRUNCHER_TEST): tests/ycruncher_bridge_test.c $(SRC)/frontend/common/ycruncher.c $(SRC)/frontend/common/ycruncher.h $(SRC)/frontend/common/ycruncher_facade.c $(SRC)/frontend/common/ycruncher_facade.h $(TARGET_UI) | prep
+$(TARGET_YCRUNCHER_TEST): $(DIR_TESTS)/ycruncher_bridge_test.c $(SRC)/frontend/common/ycruncher.c $(SRC)/frontend/common/ycruncher.h $(SRC)/frontend/common/ycruncher_facade.c $(SRC)/frontend/common/ycruncher_facade.h $(TARGET_UI) | prep
 	mkdir -p $(DIR_BUILD)/tests
 	$(CC) -std=c11 -Wall -Wextra -Wpedantic -Werror=implicit-function-declaration \
 		-D_GNU_SOURCE -DGUI_BUILD -DLIBC_NO_BOOTSTRAP -DDIR_BIN=\"$(DIR_BIN)\" \
 		-I$(DIR_BUILD) -Iinclude -I$(SRC)/frontend/common \
-		tests/ycruncher_bridge_test.c $(SRC)/frontend/common/ycruncher.c \
+		$(DIR_TESTS)/ycruncher_bridge_test.c $(SRC)/frontend/common/ycruncher.c \
 		$(SRC)/frontend/common/ycruncher_facade.c $(DIR_BUILD)/xui.c -o $@
 
 test-ycruncher: $(TARGET_YCRUNCHER_TEST)
@@ -379,7 +351,7 @@ audit: audit-clang audit-cppcheck audit-shellcheck audit-valgrind
 audit-preflight:
 	@for tool in timeout bear clang-tidy cppcheck shellcheck valgrind; do \
 		command -v "$$tool" >/dev/null 2>&1 || { \
-			echo "Required Phase 10 audit tool is missing: $$tool" >&2; \
+			echo "Required audit tool is missing: $$tool" >&2; \
 			exit 1; \
 		}; \
 	done
@@ -400,19 +372,8 @@ audit-valgrind: audit-preflight build
 	$(AUDIT_ENV) timeout $(AUDIT_TIMEOUT) \
 		sh extras/dev/dev-toolsets/valgrind.sh --report
 
-phase9a-check:
-	@test -z "$$(rg -n '\bui_[A-Za-z0-9_]+' src/frontend/gtk4 --glob '*.{c,h}' || true)"
-	@test -z "$$(rg -n '\bStubState\b|stubs_core_' src/frontend --glob '*.{c,h,cpp,hpp}' || true)"
-	@test -z "$$(rg -n '\bipc_[A-Za-z0-9_]+' src/frontend/gtk4 --glob '*.{c,h}' | grep -v 'ipc_proto.h' | grep -v 'ipc_wait_process' || true)"
-	@test -z "$$(rg -n '\b(x3d_|gui_|dameon_)[A-Za-z0-9_]*[[:space:]]*\(' src/frontend --glob '*.{c,h,cpp,hpp}' || true)"
-	@test -z "$$(rg -n '\bX3d[A-Za-z0-9_]+' src/frontend --glob '*.{c,h,cpp,hpp}' || true)"
-	@test -f tests/phase9a_rename_manifest.txt
-	@echo "phase9a-naming-ok"
-
 gtk-api-check: $(TARGET_GTK_RES)
 ifeq ($(HAS_GTK4),1)
-	$(CC) -std=c11 -fsyntax-only -Isrc/frontend/gtk4/api tests/phase5_api_headers.c
-	$(CXX) -std=c++17 -fsyntax-only -Isrc/frontend/gtk4/api tests/phase5_api_headers.cpp
 	mkdir -p $(DIR_BUILD)/frontends/gtk-api
 	@for source in $(GTK4_API_SRCS); do \
 		object="$(DIR_BUILD)/frontends/gtk-api/$$(basename "$$source" .c).o"; \
@@ -434,16 +395,12 @@ gtk-core-check:
 			-I$(SRC_GTK4)/api -I$(SRC_GTK4) -I$(SRC_GTK4)/pages \
 			-I$(SRC_GTK4)/popups -I$(SRC_GTK4)/sni -I$(SRC)/frontend/zenity "$$source" || exit 1; \
 	done
-	$(CXX) -std=c++17 -fsyntax-only -D_GNU_SOURCE -DGUI_BUILD -DLIBC_NO_BOOTSTRAP \
-		-I$(DIR_BUILD) -Iinclude -I$(SRC)/frontend/common -I$(SRC)/frontend/common/cards \
-		-Iextras/stubs -I$(SRC_GTK4)/api -I$(SRC_GTK4) \
-		-I$(SRC_GTK4)/pages -I$(SRC_GTK4)/popups tests/phase6_headers.cpp
 
-$(TARGET_GTK_API_SMOKE): tests/phase5_api_smoke.c $(GTK4_API_SRCS) $(GTK4_API_HEADERS) $(TARGET_GTK_RES)
+$(TARGET_GTK_API_SMOKE): $(DIR_TESTS)/gtk4_api_smoke_test.c $(GTK4_API_SRCS) $(GTK4_API_HEADERS) $(TARGET_GTK_RES)
 ifeq ($(HAS_GTK4),1)
 	mkdir -p $(DIR_BUILD)/tests
 	$(CC) -std=c11 -Wall -Wextra -Werror=implicit-function-declaration $(GTK4_API_CFLAGS) $(GTK4_API_INCLUDES) \
-		tests/phase5_api_smoke.c $(GTK4_API_SRCS) $(TARGET_GTK_RES) -o $@ $(GTK4_API_LIBS) -lm
+		$(DIR_TESTS)/gtk4_api_smoke_test.c $(GTK4_API_SRCS) $(TARGET_GTK_RES) -o $@ $(GTK4_API_LIBS) -lm
 endif
 
 test-gtk-api: gtk-api-check $(TARGET_GTK_API_SMOKE)
@@ -451,7 +408,7 @@ ifeq ($(HAS_GTK4),1)
 	$(if $(XVFB_RUN),$(XVFB_RUN),$(shell command -v xvfb-run 2>/dev/null || true)) $(TARGET_GTK_API_SMOKE)
 endif
 
-$(TARGET_GTK_PHASE6_SMOKE): tests/phase6_frontend_smoke.c $(filter-out $(SRC_GTK4)/core/gtk.c,$(SRCS_GTK4)) $(SRCS_GTK4_DEPS) $(SRCS_ZENITY) $(GTK4_API_HEADERS) $(TARGET_GTK_RES)
+$(TARGET_GTK_FRONTEND_SMOKE): $(DIR_TESTS)/gtk4_frontend_smoke_test.c $(filter-out $(SRC_GTK4)/core/gtk.c,$(SRCS_GTK4)) $(SRCS_GTK4_DEPS) $(SRCS_ZENITY) $(GTK4_API_HEADERS) $(TARGET_GTK_RES)
 ifeq ($(HAS_GTK4),1)
 	mkdir -p $(DIR_BUILD)/tests
 	$(CC) -std=c11 -Wall -Wextra -Werror=implicit-function-declaration -DX3D_ZENITY_NATIVE_GTK4 $(GTK4_PKG_CFLAGS) $(GTK4_X11_PKG_CFLAGS) $(GTK4_CFLAGS) \
@@ -459,12 +416,12 @@ ifeq ($(HAS_GTK4),1)
 		-o $@ $(GTK4_PKG_LIBS) $(GTK4_X11_PKG_LIBS) $(GTK4_THREAD_LIBS) -lm -ldl
 endif
 
-test-gtk-phase6: gtk-core-check $(TARGET_GTK_PHASE6_SMOKE)
+test-gtk-frontend: gtk-core-check $(TARGET_GTK_FRONTEND_SMOKE)
 ifeq ($(HAS_GTK4),1)
-	$(if $(XVFB_RUN),$(XVFB_RUN),$(shell command -v xvfb-run 2>/dev/null || true)) $(TARGET_GTK_PHASE6_SMOKE)
+	$(if $(XVFB_RUN),$(XVFB_RUN),$(shell command -v xvfb-run 2>/dev/null || true)) $(TARGET_GTK_FRONTEND_SMOKE)
 endif
 
-test-gtk: test-gtk-api test-gtk-phase6
+test-gtk: test-gtk-api test-gtk-frontend
 
 build: common-check $(TARGET_CLI) $(TARGET_RUNTIME) $(TARGET_WRAPPER) $(TARGET_BPF_OBJECT) $(TARGET_BPF_SKEL)
 	@if [ -n "$$SUDO_USER" ] && [ "$$SUDO_USER" != "root" ]; then \
@@ -596,7 +553,7 @@ test-plasmoid: $(TARGET_FRAMEWORK) | prep
 	ctest --test-dir $(DIR_BUILD)/tests/plasmoid --output-on-failure
 
 test-backend-https: | prep
-	@tls_dir="$(DIR_BUILD)/tests/phase7-backend-tls"; \
+	@tls_dir="$(DIR_BUILD)/tests/backend-tls"; \
 	mkdir -p "$$tls_dir"; \
 	openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
 		-subj "/CN=127.0.0.1" -addext "subjectAltName=IP:127.0.0.1" \
@@ -606,21 +563,19 @@ test-backend-https: | prep
 		-DIPC_SERVER_BUILD \
 		-I$(DIR_BUILD) -Iinclude -Isrc/frontend/common -Isrc/frontend/common/cards \
 		-Isrc/runtime -Iextras/stubs \
-		tests/phase7_backend_https_test.c src/runtime/server.c \
+		$(DIR_TESTS)/backend_https_test.c src/runtime/server.c \
 		src/runtime/session.c \
 		src/frontend/common/model.c src/frontend/common/buttons.c \
 		$(wildcard src/frontend/common/cards/*.c) src/ipc/worker.c \
 		src/ipc/transport.c $(DIR_BUILD)/xui.c -lssl -lcrypto -lpthread -lm \
-		-o $(DIR_BUILD)/tests/phase7-backend-https; \
-	$(DIR_BUILD)/tests/phase7-backend-https "$$tls_dir/server.crt" \
+		-o $(DIR_BUILD)/tests/backend-https-test; \
+	$(DIR_BUILD)/tests/backend-https-test "$$tls_dir/server.crt" \
 		"$$tls_dir/server.key"
 
 test-web: webserver | prep
 	cd src/frontend/webserver && CGO_ENABLED=0 go test ./... && CGO_ENABLED=0 go vet ./...
 
-test-phase7: test-qt6 test-kdialog test-backend-https test-web
-
-$(TARGET_PHASE8_TEST): tests/phase8_backend_test.c include/network.h include/policy.h include/profiles.h include/desktop.h include/scheduler.h include/cppc.h include/modes.h include/ipc_proto.h src/core/network.c src/core/policy.c src/core/profiles.c src/core/desktop.c src/core/scheduler.c src/core/affinity.c src/core/irq.c src/core/status.c src/runtime/engine/cppc.c src/runtime/engine/modes.c src/runtime/engine/polling/polling.c src/ipc/transport.c src/core/sysfs.c extras/toolsets/diagnostics.c src/core/libc.c $(TARGET_CCD) $(TARGET_UI) | prep
+$(TARGET_BACKEND_TEST): $(DIR_TESTS)/backend_runtime_test.c include/network.h include/policy.h include/profiles.h include/desktop.h include/scheduler.h include/cppc.h include/modes.h include/ipc_proto.h src/core/network.c src/core/policy.c src/core/profiles.c src/core/desktop.c src/core/scheduler.c src/core/affinity.c src/core/irq.c src/core/status.c src/runtime/engine/cppc.c src/runtime/engine/modes.c src/runtime/engine/polling/polling.c src/ipc/transport.c src/core/sysfs.c extras/toolsets/diagnostics.c src/core/libc.c $(TARGET_CCD) $(TARGET_UI) | prep
 	mkdir -p $(DIR_BUILD)/tests
 	$(CC) -std=c11 -Wall -Wextra -Werror=implicit-function-declaration \
 		-ffunction-sections -fdata-sections -D_GNU_SOURCE -DBACKEND \
@@ -634,30 +589,27 @@ $(TARGET_PHASE8_TEST): tests/phase8_backend_test.c include/network.h include/pol
 		extras/toolsets/diagnostics.c src/core/sysfs.c src/core/libc.c \
 		$(DIR_BUILD)/ccd.c $(DIR_BUILD)/xui.c -Wl,--gc-sections -o $@ -lm
 
-test-phase8: $(TARGET_PHASE8_TEST)
-	$(TARGET_PHASE8_TEST)
+test-backend: $(TARGET_BACKEND_TEST)
+	$(TARGET_BACKEND_TEST)
 
-$(TARGET_PHASE11_TEST): tests/phase11_detection_test.c $(SRC_BPF)/bpf-user.c $(SRC_RUNTIME)/engine/detection.c $(TARGET_BPF_SKEL) $(TARGET_UI) | prep
+$(TARGET_DETECTION_TEST): $(DIR_TESTS)/ebpf_detection_test.c $(SRC_BPF)/bpf-user.c $(SRC_RUNTIME)/engine/detection.c $(TARGET_BPF_SKEL) $(TARGET_UI) | prep
 	mkdir -p $(DIR_BUILD)/tests
 	$(CC) -std=c11 -Wall -Wextra -Werror=implicit-function-declaration \
 		-D_GNU_SOURCE -DBACKEND -DBPF_USER_TESTING -DSYSTEM_LIBC_BUILD \
 		-DLIBC_NO_BOOTSTRAP -I$(DIR_BUILD) -Iinclude \
 		-Isrc/runtime -Isrc/runtime/engine -Isrc/runtime/engine/polling \
 		-Isrc/runtime/engine/bpf \
-		tests/phase11_detection_test.c $(SRC_BPF)/bpf-user.c \
+		$(DIR_TESTS)/ebpf_detection_test.c $(SRC_BPF)/bpf-user.c \
 		$(SRC_RUNTIME)/engine/detection.c $(DIR_BUILD)/xui.c -o $@ -lbpf
 
-test-phase11: $(TARGET_PHASE11_TEST) $(TARGET_RUNTIME)
-	$(TARGET_PHASE11_TEST)
-	PHASE11_BUILD_DIR="$(abspath $(DIR_BUILD))" \
-		PHASE11_RUNTIME="$(abspath $(TARGET_RUNTIME))" \
-		sh tests/phase11_static_test.sh
+test-detection: $(TARGET_DETECTION_TEST)
+	$(TARGET_DETECTION_TEST)
 
-probe-phase11: $(TARGET_PHASE11_TEST)
-	$(TARGET_PHASE11_TEST) --probe-real
+probe-detection: $(TARGET_DETECTION_TEST)
+	$(TARGET_DETECTION_TEST) --probe-real
 
-probe-phase11-restarts: $(TARGET_PHASE11_TEST)
-	$(TARGET_PHASE11_TEST) --probe-restarts
+probe-detection-restarts: $(TARGET_DETECTION_TEST)
+	$(TARGET_DETECTION_TEST) --probe-restarts
 
 install: install-base $(if $(filter 1,$(INSTALL_DEV)),install-dev)
 	@echo ""

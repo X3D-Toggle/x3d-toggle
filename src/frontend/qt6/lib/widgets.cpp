@@ -147,30 +147,42 @@ static int longestWordWidth(const QFontMetrics &fm, const QString &label)
     int maxW = 0;
     const QStringList words = label.split(
         QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
-    for (const QString &w : words)
-        maxW = std::max(maxW, fm.horizontalAdvance(w));
+    for (const QString &w : words) {
+        maxW = std::max(
+            maxW, std::max(fm.horizontalAdvance(w), fm.boundingRect(w).width()));
+    }
     return maxW;
 }
 
 static QFont fittedButtonFont(const QFont &base, const QString &label,
                               int availW)
 {
-    if (label.isEmpty() || availW <= 20)
+    const int targetW = availW - 4;
+    if (label.isEmpty() || targetW <= 16)
         return base;
     const QFontMetrics fm(base);
     const int maxWord = longestWordWidth(fm, label);
-    if (maxWord <= availW)
+    if (maxWord <= targetW)
         return base;
     QFont shrunk = base;
-    const qreal ratio = static_cast<qreal>(availW) / static_cast<qreal>(maxWord);
+    const qreal ratio =
+        static_cast<qreal>(targetW) / static_cast<qreal>(maxWord);
     if (shrunk.pointSizeF() > 0.0) {
-        const qreal basePt = shrunk.pointSizeF();
-        shrunk.setPointSizeF(std::max(std::max(7.5, basePt - 2.5),
-                                      basePt * ratio));
+        qreal pt = std::max(6.5, shrunk.pointSizeF() * ratio);
+        shrunk.setPointSizeF(pt);
+        while (pt > 6.5 &&
+               longestWordWidth(QFontMetrics(shrunk), label) > targetW) {
+            pt = std::max(6.5, pt - 0.5);
+            shrunk.setPointSizeF(pt);
+        }
     } else if (shrunk.pixelSize() > 0) {
-        const int basePx = shrunk.pixelSize();
-        shrunk.setPixelSize(std::max(std::max(9, basePx - 3),
-                                     static_cast<int>(basePx * ratio)));
+        int px = std::max(8, static_cast<int>(shrunk.pixelSize() * ratio));
+        shrunk.setPixelSize(px);
+        while (px > 8 &&
+               longestWordWidth(QFontMetrics(shrunk), label) > targetW) {
+            --px;
+            shrunk.setPixelSize(px);
+        }
     }
     return shrunk;
 }
@@ -244,12 +256,7 @@ QSize SweepButton::minimumSizeHint() const
         return QSize(0, h);
     const QFontMetrics fm = fontMetrics();
     const int wordW = longestWordWidth(fm, label);
-    int minW = std::max(44, wordW + iconW + 18);
-    if (property("compactSingleAction").toBool()) {
-        const QRect single = fm.boundingRect(
-            QRect(0, 0, 1000, 1000), Qt::AlignCenter, label);
-        minW = std::max(minW, std::min(single.width() + iconW + 22, 180));
-    }
+    const int minW = std::max(44, wordW + iconW + 18);
     return QSize(minW, h);
 }
 
@@ -1914,9 +1921,10 @@ void CardPresenter::relayoutCards(bool force)
         const ThemePreferences prefs = loadThemePreferences();
         m_repositionEnabled = prefs.cardReposition;
         const int configured = std::clamp(prefs.cardColumns, 1, 4);
-        const int minWidthForMulti =
-            (m_page == CARD_PAGE_PROFILE) ? 860 : 560;
-        targetCols = (width() > 0 && width() < minWidthForMulti) ? 1 : configured;
+        const int minColWidth = 420;
+        const int maxFitCols =
+            (width() > 0) ? std::max(1, width() / minColWidth) : configured;
+        targetCols = std::min(configured, maxFitCols);
         for (const LayoutEntry &entry : m_layoutCards) {
             if (!entry.widget || entry.fullWidth)
                 continue;

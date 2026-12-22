@@ -27,6 +27,7 @@
 #include <QAction>
 #include <QCloseEvent>
 #include <QCoreApplication>
+#include <QEvent>
 #include <QGuiApplication>
 #include <QDir>
 #include <QFile>
@@ -38,11 +39,14 @@
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QSaveFile>
+#include <QSignalBlocker>
 #include <QStackedWidget>
 #include <QStatusBar>
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
+
+#include <algorithm>
 
 namespace {
 
@@ -66,7 +70,6 @@ MainWindow::MainWindow(bool pinned, bool startInTray, QWidget *parent)
     , m_sni(new SniController(m_controller, this))
     , m_sidebar(new QListWidget(this))
     , m_stack(new QStackedWidget(this))
-    , m_menuButton(new QToolButton(this))
     , m_sidebarToggle(new QToolButton(this))
     , m_applyButton(new SweepButton(QStringLiteral("Apply"), this))
     , m_cancelButton(new SweepButton(QStringLiteral("Cancel"), this))
@@ -96,10 +99,6 @@ MainWindow::MainWindow(bool pinned, bool startInTray, QWidget *parent)
     auto *headerLayout = new QHBoxLayout(header);
     headerLayout->setContentsMargins(12, 4, 12, 4);
     headerLayout->setSpacing(8);
-    m_menuButton->setObjectName(QStringLiteral("toolsButton"));
-    m_menuButton->setText(QStringLiteral("≡"));
-    m_menuButton->setToolTip(QStringLiteral("Tools"));
-    m_menuButton->setPopupMode(QToolButton::InstantPopup);
     m_sidebarToggle->setObjectName(QStringLiteral("toolsButton"));
     m_sidebarToggle->setText(QStringLiteral("☰"));
     m_sidebarToggle->setToolTip(QStringLiteral("Toggle Navigation"));
@@ -113,20 +112,33 @@ MainWindow::MainWindow(bool pinned, bool startInTray, QWidget *parent)
     auto *headerTitle = new QLabel(QStringLiteral("X3D Toggle"), header);
     headerTitle->setObjectName(QStringLiteral("headerTitle"));
     headerTitle->setAlignment(Qt::AlignCenter);
+    m_headerRightSpacer = new QWidget(header);
+    m_headerRightSpacer->setFixedWidth(m_sidebarToggle->sizeHint().width());
+    m_headerRightSpacer->setVisible(false);
     headerLayout->addWidget(m_sidebarToggle);
-    headerLayout->addWidget(m_menuButton);
     headerLayout->addWidget(headerTitle, 1);
-    headerLayout->addSpacing(m_menuButton->sizeHint().width());
+    headerLayout->addWidget(m_headerRightSpacer);
     root->addWidget(header);
 
     auto *body = new QWidget(central);
+    m_body = body;
+    m_body->installEventFilter(this);
     auto *bodyLayout = new QHBoxLayout(body);
+    m_bodyLayout = bodyLayout;
     bodyLayout->setContentsMargins(0, 0, 0, 0);
     bodyLayout->setSpacing(0);
+
+    m_drawerScrim = new QWidget(body);
+    m_drawerScrim->setObjectName(QStringLiteral("drawerScrim"));
+    m_drawerScrim->setStyleSheet(
+        QStringLiteral("background-color: rgba(0, 0, 0, 145);"));
+    m_drawerScrim->setVisible(false);
+    m_drawerScrim->installEventFilter(this);
 
     auto *sidebarPane = new QWidget(body);
     m_sidebarPane = sidebarPane;
     sidebarPane->setObjectName(QStringLiteral("sidebarPane"));
+    sidebarPane->setAttribute(Qt::WA_StyledBackground, true);
     auto *sidebarLayout = new QVBoxLayout(sidebarPane);
     sidebarLayout->setContentsMargins(8, 10, 8, 10);
     sidebarLayout->setSpacing(6);
@@ -154,7 +166,7 @@ MainWindow::MainWindow(bool pinned, bool startInTray, QWidget *parent)
     bodyLayout->addWidget(m_stack, 1);
     root->addWidget(body, 1);
     setCentralWidget(central);
-    menuBar()->hide();
+    menuBar()->setNativeMenuBar(true);
     statusBar()->hide();
 
     buildPages();
@@ -453,7 +465,8 @@ void MainWindow::openActionDialog(const QString &cardId,
 
 void MainWindow::buildMenus()
 {
-    m_toolsMenu = new QMenu(QStringLiteral("Tools"), this);
+    menuBar()->clear();
+    m_toolsMenu = menuBar()->addMenu(QStringLiteral("&Tools"));
     QMenu *tools = m_toolsMenu;
     tools->addAction(QStringLiteral("Live Telemetry"), this, [this] {
         showDialog(new TelemetryDialog(m_controller, TelemetryKind::Cpu,
@@ -480,7 +493,6 @@ void MainWindow::buildMenus()
     tools->addAction(QStringLiteral("Documentation"), this, [this] {
         showDialog(new DocsDialog(this));
     });
-    m_menuButton->setMenu(m_toolsMenu);
 }
 
 void MainWindow::buildSidebar()
@@ -534,6 +546,8 @@ void MainWindow::navigateTo(int row)
     m_changingSelection = true;
     m_sidebar->setCurrentRow(row);
     m_changingSelection = false;
+    if (m_sidebarOverlay && m_sidebarDrawerOpen && m_sidebarToggle)
+        m_sidebarToggle->setChecked(false);
     updateActions();
     if (!m_pages.at(row).ycruncher)
         (void)m_controller->requestRefresh(m_pages.at(row).page);
@@ -773,6 +787,21 @@ void MainWindow::updateActions()
         m_defaultButton->setEnabled(defaultEn);
 }
 
+bool MainWindow::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == m_drawerScrim && event &&
+        event->type() == QEvent::MouseButtonPress) {
+        if (m_sidebarToggle)
+            m_sidebarToggle->setChecked(false);
+        return true;
+    }
+    if (watched == m_body && event && event->type() == QEvent::Resize &&
+        m_sidebarOverlay && m_sidebarDrawerOpen) {
+        updateResponsiveLayout();
+    }
+    return QMainWindow::eventFilter(watched, event);
+}
+
 void MainWindow::resizeEvent(QResizeEvent *event)
 {
     QMainWindow::resizeEvent(event);
@@ -781,29 +810,58 @@ void MainWindow::resizeEvent(QResizeEvent *event)
 
 void MainWindow::updateResponsiveLayout()
 {
-    if (!m_sidebarPane || !m_sidebarToggle)
+    if (!m_sidebarPane || !m_sidebarToggle || !m_body || !m_bodyLayout)
         return;
     const int w = width();
+    const bool drawerMode = (w < 760);
+    m_sidebarToggle->setVisible(drawerMode);
+    if (m_headerRightSpacer)
+        m_headerRightSpacer->setVisible(drawerMode);
+    if (drawerMode) {
+        if (!m_sidebarOverlay) {
+            m_bodyLayout->removeWidget(m_sidebarPane);
+            m_sidebarPane->setParent(m_body);
+            m_sidebarOverlay = true;
+        }
+        const int drawerW =
+            std::min(232, std::max(204, m_body->width() - 48));
+        m_sidebarPane->setMinimumWidth(drawerW);
+        m_sidebarPane->setMaximumWidth(drawerW);
+        if (m_sidebarDrawerOpen) {
+            if (m_drawerScrim) {
+                m_drawerScrim->setGeometry(m_body->rect());
+                m_drawerScrim->setVisible(true);
+                m_drawerScrim->raise();
+            }
+            m_sidebarPane->setGeometry(0, 0, drawerW, m_body->height());
+            m_sidebarPane->setVisible(true);
+            m_sidebarPane->raise();
+        } else {
+            if (m_drawerScrim)
+                m_drawerScrim->setVisible(false);
+            m_sidebarPane->setVisible(false);
+        }
+        return;
+    }
+
+    if (m_sidebarOverlay) {
+        if (m_drawerScrim)
+            m_drawerScrim->setVisible(false);
+        m_sidebarDrawerOpen = false;
+        {
+            QSignalBlocker blocker(m_sidebarToggle);
+            m_sidebarToggle->setChecked(false);
+        }
+        m_bodyLayout->insertWidget(0, m_sidebarPane);
+        m_sidebarOverlay = false;
+    }
+    m_sidebarPane->setVisible(true);
     if (w >= 960) {
-        m_sidebarToggle->setVisible(false);
-        m_sidebarPane->setVisible(true);
         m_sidebarPane->setMinimumWidth(230);
         m_sidebarPane->setMaximumWidth(242);
-    } else if (w >= 760) {
-        m_sidebarToggle->setVisible(false);
-        m_sidebarPane->setVisible(true);
-        m_sidebarPane->setMinimumWidth(180);
-        m_sidebarPane->setMaximumWidth(196);
-    } else if (w >= 720) {
-        m_sidebarToggle->setVisible(false);
-        m_sidebarPane->setVisible(true);
-        m_sidebarPane->setMinimumWidth(152);
-        m_sidebarPane->setMaximumWidth(166);
     } else {
-        m_sidebarToggle->setVisible(true);
-        m_sidebarPane->setMinimumWidth(156);
-        m_sidebarPane->setMaximumWidth(172);
-        m_sidebarPane->setVisible(m_sidebarDrawerOpen);
+        m_sidebarPane->setMinimumWidth(204);
+        m_sidebarPane->setMaximumWidth(220);
     }
 }
 

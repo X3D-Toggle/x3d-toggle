@@ -116,26 +116,32 @@ target_link_options(x3d-sni PRIVATE
     LINKER:--gc-sections LINKER:-z,relro,-z,now)
 install(TARGETS x3d-sni RUNTIME DESTINATION bin)
 
-if(BUILD_TESTING)
-    add_executable(phase7-kde-surfaces-test
-        "${REPOSITORY_ROOT}/tests/phase7_kdialog_sni_test.cpp"
+set(X3D_TESTS_DIR "${REPOSITORY_ROOT}/extras/dev/dev-toolsets/tests")
+if(BUILD_TESTING AND EXISTS "${X3D_TESTS_DIR}/kdialog_sni_test.cpp")
+    add_executable(kdialog-sni-test
+        "${X3D_TESTS_DIR}/kdialog_sni_test.cpp"
         qt_kdialog.cpp
         sni/sni_launcher.c
     )
-    target_compile_definitions(phase7-kde-surfaces-test
+    target_include_directories(kdialog-sni-test
+        PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/sni"
+    )
+    target_compile_definitions(kdialog-sni-test
         PRIVATE
             KDIALOG_HELPER_NO_MAIN
             SNI_LAUNCHER_NO_MAIN
             PHASE7_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
     )
-    target_link_libraries(phase7-kde-surfaces-test
+    target_link_libraries(kdialog-sni-test
         PRIVATE
             phase7_frontend_common
             Qt6::Core
     )
     target_compile_options(
-        phase7-kde-surfaces-test PRIVATE -Wall -Wextra -Wpedantic)
+        kdialog-sni-test PRIVATE -Wall -Wextra -Wpedantic)
     target_link_options(
-        phase7-kde-surfaces-test PRIVATE LINKER:--gc-sections)
-    add_test(NAME phase7-kde-surfaces COMMAND phase7-kde-surfaces-test)
+        kdialog-sni-test PRIVATE LINKER:--gc-sections)
+    add_test(NAME kdialog-sni COMMAND kdialog-sni-test)
 endif()

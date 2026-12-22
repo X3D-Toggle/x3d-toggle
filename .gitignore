@@ -22,6 +22,7 @@ preview/
 recycled/
 /etc/x3d-toggle.d/
 /tests/
+extras/dev/dev-toolsets/tests/
 docs/DataCube/
 
 # Generated headers, skeletons, resources & binaries

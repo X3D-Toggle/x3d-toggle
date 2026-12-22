@@ -11,6 +11,8 @@ class PageWidget;
 class SniController;
 class YcruncherPage;
 class QCloseEvent;
+class QEvent;
+class QHBoxLayout;
 class QListWidget;
 class QMenu;
 class QPushButton;
@@ -35,6 +37,7 @@ public:
     void requestExplicitExit();
 
 protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
     void closeEvent(QCloseEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
 
@@ -86,12 +89,15 @@ private:
     Controller *m_controller{nullptr};
     SniController *m_sni{nullptr};
     YcruncherPage *m_ycruncherPage{nullptr};
+    QWidget *m_body{nullptr};
+    QHBoxLayout *m_bodyLayout{nullptr};
+    QWidget *m_drawerScrim{nullptr};
     QWidget *m_sidebarPane{nullptr};
     QWidget *m_sidebarActionsBox{nullptr};
     QListWidget *m_sidebar{nullptr};
     QStackedWidget *m_stack{nullptr};
-    QToolButton *m_menuButton{nullptr};
     QToolButton *m_sidebarToggle{nullptr};
+    QWidget *m_headerRightSpacer{nullptr};
     QMenu *m_toolsMenu{nullptr};
     QPushButton *m_applyButton{nullptr};
     QPushButton *m_cancelButton{nullptr};
@@ -103,6 +109,7 @@ private:
     bool m_changingSelection{false};
     bool m_forceClose{false};
     bool m_sidebarDrawerOpen{false};
+    bool m_sidebarOverlay{false};
     PendingAction m_pendingAction{PendingAction::None};
     int m_pendingDestination{-1};
     bool m_pinned{false};

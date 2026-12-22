@@ -1414,7 +1414,24 @@ QStatusBar {
     background: @sidebar@;
     border-top: 1px solid @border@;
 }
-QMenuBar, QMenu {
+QMenuBar {
+    background-color: @headerTop@;
+    color: @text@;
+    border: none;
+    border-bottom: 1px solid @border@;
+    padding: 2px 8px;
+}
+QMenuBar::item {
+    background: transparent;
+    color: @text@;
+    padding: 4px 10px;
+    border-radius: 4px;
+}
+QMenuBar::item:selected {
+    background: @selection@;
+    color: @accent@;
+}
+QMenu {
     background-color: @dropdownBg@;
     color: @text@;
     border: 1px solid @border@;

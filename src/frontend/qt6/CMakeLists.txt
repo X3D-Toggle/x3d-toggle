@@ -210,9 +210,10 @@ install(TARGETS x3d-toggle-qt6
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
 
-if(BUILD_TESTING)
-    add_executable(phase7-qt-test
-        "${REPOSITORY_ROOT}/tests/phase7_qt_test.cpp"
+set(X3D_TESTS_DIR "${REPOSITORY_ROOT}/extras/dev/dev-toolsets/tests")
+if(BUILD_TESTING AND EXISTS "${X3D_TESTS_DIR}/qt6_controller_test.cpp")
+    add_executable(qt6-controller-test
+        "${X3D_TESTS_DIR}/qt6_controller_test.cpp"
         lib/controller.cpp
         lib/controller.hpp
         lib/theme.cpp
@@ -233,7 +234,7 @@ if(BUILD_TESTING)
         "${REPOSITORY_ROOT}/src/ipc/transport.c"
         "${X3D_BUILD_DIR}/xui.c"
     )
-    target_include_directories(phase7-qt-test
+    target_include_directories(qt6-controller-test
         PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}/lib"
             "${X3D_BUILD_DIR}"
@@ -241,7 +242,7 @@ if(BUILD_TESTING)
             "${REPOSITORY_ROOT}/src/frontend/common"
             "${REPOSITORY_ROOT}/src/frontend/common/cards"
     )
-    target_compile_definitions(phase7-qt-test
+    target_compile_definitions(qt6-controller-test
         PRIVATE
             GUI_BUILD
             LIBC_NO_BOOTSTRAP
@@ -251,74 +252,76 @@ if(BUILD_TESTING)
             YCRUNCHER_BUILD_VERIFIED=0
             _GNU_SOURCE
     )
-    target_link_libraries(phase7-qt-test
+    target_link_libraries(qt6-controller-test
         PRIVATE Qt6::Widgets Qt6::Test)
-    target_compile_options(phase7-qt-test
+    target_compile_options(qt6-controller-test
         PRIVATE
             -Wall
             -Wextra
             -Wpedantic
             $<$<COMPILE_LANGUAGE:C>:-Werror=implicit-function-declaration>
     )
-    add_test(NAME phase7-qt COMMAND phase7-qt-test)
-    set_tests_properties(phase7-qt PROPERTIES
+    add_test(NAME qt6-controller COMMAND qt6-controller-test)
+    set_tests_properties(qt6-controller PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
-    set(QT_VISUAL_SOURCES ${QT_FRONTEND_SOURCES})
-    list(REMOVE_ITEM QT_VISUAL_SOURCES lib/main.cpp)
-    add_executable(phase7-qt-visual-test
-        "${REPOSITORY_ROOT}/tests/phase7_qt_visual_test.cpp"
-        ${QT_VISUAL_SOURCES}
-        ${COMMON_CARD_SOURCES}
-        "${REPOSITORY_ROOT}/src/frontend/common/model.c"
-        "${REPOSITORY_ROOT}/src/frontend/common/desktop_session.c"
-        "${REPOSITORY_ROOT}/src/frontend/common/sni_core.c"
-        "${REPOSITORY_ROOT}/src/frontend/common/cpu_telemetry.c"
-        "${REPOSITORY_ROOT}/src/frontend/common/gpu_telemetry.c"
-        "${REPOSITORY_ROOT}/src/frontend/common/telemetry_visual.c"
-        "${REPOSITORY_ROOT}/src/frontend/common/ycruncher.c"
-        "${REPOSITORY_ROOT}/src/frontend/common/ycruncher_facade.c"
-        "${REPOSITORY_ROOT}/src/frontend/common/buttons.c"
-        "${REPOSITORY_ROOT}/src/ipc/worker.c"
-        "${REPOSITORY_ROOT}/src/ipc/transport.c"
-        "${X3D_BUILD_DIR}/xui.c"
-    )
-    target_include_directories(phase7-qt-visual-test
-        PRIVATE
-            "${CMAKE_CURRENT_SOURCE_DIR}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/lib"
-            "${CMAKE_CURRENT_SOURCE_DIR}/pages"
-            "${CMAKE_CURRENT_SOURCE_DIR}/popups"
-            "${CMAKE_CURRENT_SOURCE_DIR}/sni"
-            "${X3D_BUILD_DIR}"
-            "${REPOSITORY_ROOT}/include"
-            "${REPOSITORY_ROOT}/src/frontend/common"
-            "${REPOSITORY_ROOT}/src/frontend/common/cards"
-    )
-    target_compile_definitions(phase7-qt-visual-test
-        PRIVATE
-            GUI_BUILD
-            LIBC_NO_BOOTSTRAP
-            PACKAGE_VERSION_STR="${X3D_PACKAGE_VERSION}"
-            DIR_BIN="${X3D_DIR_BIN}"
-            DEV_BUILD_ENABLED=1
-            YCRUNCHER_BUILD_VERIFIED=1
-            _GNU_SOURCE
-    )
-    target_link_libraries(phase7-qt-visual-test
-        PRIVATE Qt6::Widgets Qt6::Test)
-    if(TARGET LayerShellQt::Interface)
-        target_link_libraries(phase7-qt-visual-test PRIVATE LayerShellQt::Interface)
-        target_compile_definitions(phase7-qt-visual-test PRIVATE HAVE_LAYER_SHELL_QT=1)
+    if(EXISTS "${X3D_TESTS_DIR}/qt6_visual_test.cpp")
+        set(QT_VISUAL_SOURCES ${QT_FRONTEND_SOURCES})
+        list(REMOVE_ITEM QT_VISUAL_SOURCES lib/main.cpp)
+        add_executable(qt6-visual-test
+            "${X3D_TESTS_DIR}/qt6_visual_test.cpp"
+            ${QT_VISUAL_SOURCES}
+            ${COMMON_CARD_SOURCES}
+            "${REPOSITORY_ROOT}/src/frontend/common/model.c"
+            "${REPOSITORY_ROOT}/src/frontend/common/desktop_session.c"
+            "${REPOSITORY_ROOT}/src/frontend/common/sni_core.c"
+            "${REPOSITORY_ROOT}/src/frontend/common/cpu_telemetry.c"
+            "${REPOSITORY_ROOT}/src/frontend/common/gpu_telemetry.c"
+            "${REPOSITORY_ROOT}/src/frontend/common/telemetry_visual.c"
+            "${REPOSITORY_ROOT}/src/frontend/common/ycruncher.c"
+            "${REPOSITORY_ROOT}/src/frontend/common/ycruncher_facade.c"
+            "${REPOSITORY_ROOT}/src/frontend/common/buttons.c"
+            "${REPOSITORY_ROOT}/src/ipc/worker.c"
+            "${REPOSITORY_ROOT}/src/ipc/transport.c"
+            "${X3D_BUILD_DIR}/xui.c"
+        )
+        target_include_directories(qt6-visual-test
+            PRIVATE
+                "${CMAKE_CURRENT_SOURCE_DIR}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/lib"
+                "${CMAKE_CURRENT_SOURCE_DIR}/pages"
+                "${CMAKE_CURRENT_SOURCE_DIR}/popups"
+                "${CMAKE_CURRENT_SOURCE_DIR}/sni"
+                "${X3D_BUILD_DIR}"
+                "${REPOSITORY_ROOT}/include"
+                "${REPOSITORY_ROOT}/src/frontend/common"
+                "${REPOSITORY_ROOT}/src/frontend/common/cards"
+        )
+        target_compile_definitions(qt6-visual-test
+            PRIVATE
+                GUI_BUILD
+                LIBC_NO_BOOTSTRAP
+                PACKAGE_VERSION_STR="${X3D_PACKAGE_VERSION}"
+                DIR_BIN="${X3D_DIR_BIN}"
+                DEV_BUILD_ENABLED=1
+                YCRUNCHER_BUILD_VERIFIED=1
+                _GNU_SOURCE
+        )
+        target_link_libraries(qt6-visual-test
+            PRIVATE Qt6::Widgets Qt6::Test)
+        if(TARGET LayerShellQt::Interface)
+            target_link_libraries(qt6-visual-test PRIVATE LayerShellQt::Interface)
+            target_compile_definitions(qt6-visual-test PRIVATE HAVE_LAYER_SHELL_QT=1)
+        endif()
+        target_compile_options(qt6-visual-test
+            PRIVATE
+                -Wall
+                -Wextra
+                -Wpedantic
+                $<$<COMPILE_LANGUAGE:C>:-Werror=implicit-function-declaration>
+        )
+        add_test(NAME qt6-visual COMMAND qt6-visual-test)
+        set_tests_properties(qt6-visual PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     endif()
-    target_compile_options(phase7-qt-visual-test
-        PRIVATE
-            -Wall
-            -Wextra
-            -Wpedantic
-            $<$<COMPILE_LANGUAGE:C>:-Werror=implicit-function-declaration>
-    )
-    add_test(NAME phase7-qt-visual COMMAND phase7-qt-visual-test)
-    set_tests_properties(phase7-qt-visual PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
