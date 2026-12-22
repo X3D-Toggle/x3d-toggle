@@ -880,7 +880,7 @@ static gtkWIDGET *build(const pgCTX *ctx) {
   gtkWIDGET *perf_toggles[] = {g_cfg.tb_net_slow_idle, g_cfg.tb_net_ecn,
                                g_cfg.tb_net_5g_keepalive,
                                g_cfg.tb_net_coalesce};
-  control_grid_pack_centered(perf_grid, perf_toggles, PG_COUNT(perf_toggles));
+  control_grid_pack_columns(perf_grid, perf_toggles, PG_COUNT(perf_toggles), 2);
   widget_append(nbody, perf_grid);
 
   widget_append(nbody, control_subsection_label_new("Security & Filtering"));

@@ -202,17 +202,26 @@ static gtkWIDGET *build(const pgCTX *ctx) {
   widget_append(page, w_dash);
 
   gtkWIDGET *launch_grid = control_grid_new();
-  widget_set_align(launch_grid, CONTROL_ALIGN_CENTER, CONTROL_ALIGN_CENTER);
-  g_gpu.btn_gpu_lact = control_button_new("LACT");
+  control_grid_set_homogeneous(launch_grid, true, false);
+  control_grid_set_spacing(launch_grid, 10, 0);
+  widget_set_expand(launch_grid, true, false);
   g_gpu.btn_gpu_corectrl = control_button_new("CoreCtrl");
-  widget_set_css_class(g_gpu.btn_gpu_lact, "x3d-primary");
+  g_gpu.btn_gpu_lact = control_button_new("LACT");
   widget_set_css_class(g_gpu.btn_gpu_corectrl, "x3d-primary");
-  widget_set_size_request(g_gpu.btn_gpu_lact, 180, -1);
-  widget_set_size_request(g_gpu.btn_gpu_corectrl, 180, -1);
-  gtkWIDGET *lbtns[] = {g_gpu.btn_gpu_lact, g_gpu.btn_gpu_corectrl};
-  control_grid_pack_centered(launch_grid, lbtns, PG_COUNT(lbtns));
-  widget_set_expand(g_gpu.btn_gpu_lact, false, false);
-  widget_set_expand(g_gpu.btn_gpu_corectrl, false, false);
+  widget_set_css_class(g_gpu.btn_gpu_lact, "x3d-primary");
+  widget_set_expand(g_gpu.btn_gpu_corectrl, true, false);
+  widget_set_expand(g_gpu.btn_gpu_lact, true, false);
+  gtkWIDGET *launch_spacer = control_box_new(false, 0);
+  widget_set_expand(launch_spacer, true, false);
+  gtkWIDGET *cc_slot = control_box_new(false, 0);
+  widget_set_expand(cc_slot, true, false);
+  widget_append(cc_slot, g_gpu.btn_gpu_corectrl);
+  gtkWIDGET *lact_slot = control_box_new(false, 0);
+  widget_set_expand(lact_slot, true, false);
+  widget_append(lact_slot, g_gpu.btn_gpu_lact);
+  control_grid_attach(launch_grid, launch_spacer, 0, 0, 1, 1);
+  control_grid_attach(launch_grid, cc_slot, 1, 0, 1, 1);
+  control_grid_attach(launch_grid, lact_slot, 2, 0, 1, 1);
   widget_append(page, launch_grid);
 
   g_gpu.lbl_gpu_no_tools = pg_subtitle_label(

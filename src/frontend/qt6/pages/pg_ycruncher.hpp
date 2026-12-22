@@ -126,10 +126,13 @@ private:
 
     struct MetricTile {
         QFrame *frame{nullptr};
+        QLabel *label{nullptr};
         QLabel *value{nullptr};
         QLabel *detail{nullptr};
     };
 
+    uint64_t m_manualMemLimit{4};
+    bool m_memAutoActive{true};
     QLabel *m_statusBadge{nullptr};
     QProgressBar *m_progressBar{nullptr};
     QLabel *m_progressMeta{nullptr};
@@ -140,4 +143,5 @@ private:
     QWidget *m_telemetryTailSpacer{nullptr};
     QVBoxLayout *m_telemetryLayout{nullptr};
     QLabel *m_binaryBadge{nullptr};
+    QLabel *m_disclaimerLabel{nullptr};
 };

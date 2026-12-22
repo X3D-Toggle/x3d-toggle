@@ -323,13 +323,14 @@ void MainWindow::buildPages()
         new ThreadPage(m_controller, this), true, false);
     add(QStringLiteral("Developer Options"), CARD_PAGE_DEVELOPER,
         new DeveloperPage(m_controller, this), false, true);
-    add(QStringLiteral("Profile Manager"), CARD_PAGE_PROFILE,
-        new ProfilePage(m_controller, this));
 
     m_ycruncherPage = new YcruncherPage(this);
     m_pages.push_back({QStringLiteral("Y-Cruncher"), CARD_PAGE_COUNT, nullptr,
                        m_ycruncherPage, false, false, true});
     m_stack->addWidget(m_ycruncherPage);
+
+    add(QStringLiteral("Profile Manager"), CARD_PAGE_PROFILE,
+        new ProfilePage(m_controller, this));
 
     add(QStringLiteral("Extras"), CARD_PAGE_EXTRAS,
         new ExtrasPage(m_controller, this));
@@ -487,19 +488,17 @@ void MainWindow::buildSidebar()
     m_sidebar->clear();
     for (int index = 0; index < m_pages.size(); ++index) {
         const PageEntry &entry = m_pages.at(index);
-        const QString label =
-            (entry.advanced || entry.developer)
-                ? (QStringLiteral("    ") + entry.title)
-                : entry.title;
+        QString label = entry.title;
+        if (entry.ycruncher)
+            label = QStringLiteral("        ") + entry.title;
+        else if (entry.advanced || entry.developer)
+            label = QStringLiteral("    ") + entry.title;
         auto *item = new QListWidgetItem(label, m_sidebar);
         item->setData(Qt::UserRole, index);
-        const bool ycHidden =
-            entry.ycruncher &&
-            (!m_ycruncherPage || !m_ycruncherPage->isAvailable());
-        item->setHidden(entry.developer || entry.advanced || ycHidden);
+        item->setHidden(entry.developer || entry.advanced || entry.ycruncher);
         if (!entry.ycruncher)
             m_pageRows.insert(static_cast<int>(entry.page), index);
-        if (index == 3 || index == 7)
+        if (index == 3 || index == 8)
             item->setFlags(item->flags() | Qt::ItemIsSelectable);
     }
     m_changingSelection = true;
@@ -812,34 +811,43 @@ void MainWindow::syncYcruncherGating()
 {
     if (m_ycruncherPage)
         m_ycruncherPage->reloadState();
-    const bool available = m_ycruncherPage && m_ycruncherPage->isAvailable();
+    const ModelViewState &model = m_controller->modelState();
+    const bool ycVisible =
+        yc_build_verified() &&
+        (model.developerEnabled || model.forceUnsupported) &&
+        yc_state_is_enabled();
     bool changedPage = false;
     for (int index = 0; index < m_pages.size(); ++index) {
         const PageEntry &entry = m_pages.at(index);
         if (!entry.ycruncher)
             continue;
         if (auto *item = m_sidebar->item(index))
-            item->setHidden(!available);
-        if (index == m_currentRow && !available)
+            item->setHidden(!ycVisible);
+        if (index == m_currentRow && !ycVisible)
             changedPage = true;
     }
     if (changedPage)
-        navigateTo(0);
+        navigateTo(m_pageRows.value(static_cast<int>(CARD_PAGE_EXTRAS), 0));
 }
 
 void MainWindow::updateCapabilityGating(const ModelViewState &model)
 {
     bool changedPage = false;
     bool returnToService = false;
+    bool returnToExtras = false;
     for (int index = 0; index < m_pages.size(); ++index) {
         const PageEntry &entry = m_pages.at(index);
         if (entry.ycruncher) {
             const bool ycVisible =
-                m_ycruncherPage && m_ycruncherPage->isAvailable();
+                yc_build_verified() &&
+                (model.developerEnabled || model.forceUnsupported) &&
+                yc_state_is_enabled();
             if (auto *item = m_sidebar->item(index))
                 item->setHidden(!ycVisible);
-            if (index == m_currentRow && !ycVisible)
+            if (index == m_currentRow && !ycVisible) {
                 changedPage = true;
+                returnToExtras = true;
+            }
             continue;
         }
         const bool visible =
@@ -853,12 +861,19 @@ void MainWindow::updateCapabilityGating(const ModelViewState &model)
             changedPage = true;
             if (entry.advanced)
                 returnToService = true;
+            else if (entry.developer)
+                returnToExtras = true;
         }
     }
     if (changedPage) {
-        navigateTo(returnToService
-                       ? m_pageRows.value(static_cast<int>(CARD_PAGE_SERVICE), 0)
+        const int target =
+            returnToExtras
+                ? m_pageRows.value(static_cast<int>(CARD_PAGE_EXTRAS), 0)
+                : (returnToService
+                       ? m_pageRows.value(
+                             static_cast<int>(CARD_PAGE_SERVICE), 0)
                        : 0);
+        navigateTo(target);
     }
 }
 

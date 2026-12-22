@@ -44,6 +44,15 @@ if ! glib-compile-resources --sourcedir=src/frontend/gtk4/resources \
     exit 1
 fi
 
+_yc_verified="${YCRUNCHER_BUILD_VERIFIED:-}"
+if [ -z "$_yc_verified" ]; then
+    if [ "${WITH_DEV:-1}" = "1" ] && { command -v y-cruncher >/dev/null 2>&1 || [ -x /usr/bin/y-cruncher ] || [ -x /usr/local/bin/y-cruncher ] || [ -x /opt/y-cruncher/y-cruncher ] || [ -x /usr/lib/y-cruncher/y-cruncher ]; }; then
+        _yc_verified=1
+    else
+        _yc_verified=0
+    fi
+fi
+
 # shellcheck disable=SC2046,SC2086
 if ! clang $(pkg-config --cflags gtk4 libadwaita-1 gio-unix-2.0 $GTK_X11_PKG) \
     -Wall -Wextra -Werror=implicit-function-declaration -O2 \
@@ -52,6 +61,7 @@ if ! clang $(pkg-config --cflags gtk4 libadwaita-1 gio-unix-2.0 $GTK_X11_PKG) \
     -DPACKAGE_VERSION_STR="\"${PACKAGE_VERSION:-2.2.0}\"" \
     -DDIR_BIN="\"${DIR_BIN:-/etc/x3d-toggle.d}\"" \
     -DDEV_BUILD_ENABLED="${WITH_DEV:-1}" \
+    -DYCRUNCHER_BUILD_VERIFIED="$_yc_verified" \
     -D_GNU_SOURCE -DGUI_BUILD -DLIBC_NO_BOOTSTRAP \
     src/frontend/gtk4/core/*.c src/frontend/gtk4/pages/*.c src/frontend/gtk4/popups/*.c src/frontend/gtk4/api/*.c src/frontend/gtk4/sni/*.c "$X3D_BUILD/gtk-resources.c" \
     src/frontend/common/model.c src/frontend/common/desktop_session.c src/frontend/common/sni_core.c src/frontend/common/cpu_telemetry.c src/frontend/common/gpu_telemetry.c src/frontend/common/telemetry_visual.c src/frontend/common/ycruncher.c src/frontend/common/ycruncher_facade.c src/frontend/common/buttons.c src/frontend/common/cards/*.c \

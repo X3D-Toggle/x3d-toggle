@@ -13,6 +13,11 @@ extern "C" {
 #define YC_SWAP_MAX 16
 #define YC_STRESS_MAX 16
 #define YC_LOG_CHUNK_MAX 4096
+#define YC_SUPPORTED_VERSION "v0.8.7"
+
+#ifndef YCRUNCHER_BUILD_VERIFIED
+#define YCRUNCHER_BUILD_VERIFIED 0
+#endif
 
 /* Operation Modes */
 typedef enum {
@@ -163,6 +168,7 @@ typedef enum {
 /* Persisted Discovery & Validation State (read O(1) at startup) */
 typedef struct {
   bool available;
+  bool enabled;
   bool manual_override;
   char binary_path[YC_PATH_MAX];
   char version[YC_TEXT_MAX];
@@ -232,6 +238,7 @@ typedef struct {
 
 /* Live Telemetry & Post-Run Metrics */
 typedef struct {
+  ycMODE active_mode;
   ycSTATUS status;
   ycSTAGE stage;
   char stage_label[64];
@@ -241,7 +248,7 @@ typedef struct {
   char memory_footprint[64];
   char swap_footprint[64];
 
-  /* Post-run Result Table */
+  /* Post-run Result Table (Bench / Custom / BBP / Verify) */
   char total_compute_time[64];
   char wall_time[64];
   char cpu_utilization[64];
@@ -249,16 +256,40 @@ typedef struct {
   char peak_memory[64];
   char validation_checksum[128];
 
+  /* Post-run Stress Telemetry */
+  char stress_elapsed[64];
+  unsigned stress_iterations;
+  unsigned stress_last_iter_num;
+  bool stress_has_iteration;
+  unsigned stress_passed_count;
+  unsigned stress_failed_count;
+  char stress_speed[64];
+  char stress_ram_alloc[64];
+  double stress_core_gib_sum;
+  unsigned stress_core_count;
+  char stress_reported_mem[64];
+  char stress_last_test[32];
+  char stress_last_result[16];
+  char stress_test_summary[160];
+
+  /* Disk I/O Benchmark Telemetry */
+  char io_read_speed[64];
+  char io_write_speed[64];
+
   /* Detected Hardware / ISA Info */
   char cpu_model[128];
   char topology_summary[128];
   char isa_dispatched[128];
   char numa_summary[128];
+  int pending_topo_section; /* 1=Logical, 2=Physical, 3=NUMA */
+  char topo_logical[32];
+  char topo_physical[32];
 
-  /* Error Surface */
+  /* Error / Completion Surface */
   int exit_code;
   char active_kernel[32];
   char failing_kernel[32];
+  char status_banner[YC_TEXT_MAX];
   char error_banner[YC_TEXT_MAX];
   char logfile_path[YC_PATH_MAX];
   bool used_slave_mode;
@@ -289,6 +320,12 @@ const char *const *yc_mode_labels(void);
 const char *yc_stage_name(ycSTAGE stage);
 const char *yc_status_badge_text(const ycTELEMETRY *telemetry);
 unsigned yc_logical_cpu_count(void);
+unsigned yc_auto_usable_memory_gib(void);
+bool yc_build_verified(void);
+void yc_set_build_verified_override(int state); /* -1=default, 0=off, 1=on */
+const char *yc_license_disclaimer(void);
+bool yc_state_is_enabled(void);
+bool yc_state_set_enabled(bool enabled);
 
 /* Defaults & paths (never locally hardcoded; XDG / env / build DIR_BIN) */
 void yc_config_init_defaults(ycCONFIG *cfg);

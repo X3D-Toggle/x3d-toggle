@@ -301,6 +301,8 @@ void danger_connect_confirmed(gtkWIDGET *widget,
 gtkWIDGET *control_grid_new(void);
 void control_grid_pack_centered(gtkWIDGET *grid, gtkWIDGET *const *items,
                            size_t item_count);
+void control_grid_pack_columns(gtkWIDGET *grid, gtkWIDGET *const *items,
+                               size_t item_count, unsigned cols);
 void control_grid_attach(gtkWIDGET *grid, gtkWIDGET *item, unsigned column,
                     unsigned row, unsigned width, unsigned height);
 void control_grid_set_homogeneous(gtkWIDGET *grid, bool columns, bool rows);
@@ -351,6 +353,7 @@ gtkWIDGET *control_button_new(const char *label);
 gtkWIDGET *control_entry_new(const char *placeholder);
 gtkWIDGET *control_number_new(int minimum, int maximum, int step, int initial);
 gtkWIDGET *control_dropdown_new(const char *const *labels, size_t label_count);
+void control_dropdown_set_compact_closed(gtkWIDGET *dropdown);
 void control_dropdown_set_items(gtkWIDGET *dropdown, const char *const *labels,
                                 size_t label_count);
 gtkWIDGET *control_list_box_new(void);

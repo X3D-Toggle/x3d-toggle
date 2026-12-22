@@ -46,9 +46,12 @@ static struct {
   gtkWIDGET *dd_default_launch;
   unsigned saved_launch_index;
 
+  gtkWIDGET *tb_adv_options;
+  gtkWIDGET *tb_yc_enable;
   gtkWIDGET *tb_dev_mode;
   bool suppress_live_toggles;
 
+  gtkWIDGET *card_yc_bin;
   gtkWIDGET *ent_yc_path;
   gtkWIDGET *lbl_yc_status;
 } g_ext;
@@ -225,6 +228,43 @@ static bool on_theme_apply(gtkWIDGET *w, void *d) {
   return true;
 }
 
+static void sync_dev_mode_toggle(void);
+
+static void on_adv_result(const clientJOB_RESULT *result, void *userdata) {
+  (void)userdata;
+  if (!result || result->error != ERR_SUCCESS) {
+    pg_notify(&g_ext.ctx, "Failed to persist Advanced Options state");
+    sync_dev_mode_toggle();
+    return;
+  }
+  if (g_ext.ctx.poll_dashboard_now)
+    g_ext.ctx.poll_dashboard_now(g_ext.ctx.frame);
+}
+
+static void on_adv_options_changed(gtkWIDGET *tb, void *d) {
+  (void)d;
+  if (g_ext.suppress_live_toggles)
+    return;
+  bool enabled = widget_get_active(tb);
+  client_set_adv_enabled(g_ext.ctx.ipc, enabled);
+  if (g_ext.ctx.sync_sidebar_gating)
+    g_ext.ctx.sync_sidebar_gating(g_ext.ctx.frame);
+  const buttonSPEC *btn = button_find("advanced");
+  if (btn)
+    (void)client_queue_button(g_ext.ctx.ipc, btn, enabled, false,
+                              on_adv_result, NULL);
+}
+
+static void on_yc_enable_changed(gtkWIDGET *tb, void *d) {
+  (void)d;
+  if (g_ext.suppress_live_toggles)
+    return;
+  bool enabled = widget_get_active(tb);
+  (void)yc_state_set_enabled(enabled);
+  if (g_ext.ctx.sync_sidebar_gating)
+    g_ext.ctx.sync_sidebar_gating(g_ext.ctx.frame);
+}
+
 static void on_dev_mode_result(const clientJOB_RESULT *result, void *userdata) {
   (void)userdata;
   if (!result || result->error != ERR_SUCCESS)
@@ -237,6 +277,7 @@ static void on_dev_mode_changed(gtkWIDGET *tb, void *d) {
     return;
   bool active = widget_get_active(tb);
   client_set_dev_enabled(g_ext.ctx.ipc, active);
+  sync_dev_mode_toggle();
   if (g_ext.ctx.sync_sidebar_gating)
     g_ext.ctx.sync_sidebar_gating(g_ext.ctx.frame);
   const buttonSPEC *btn = button_find("developer");
@@ -246,10 +287,20 @@ static void on_dev_mode_changed(gtkWIDGET *tb, void *d) {
 }
 
 static void sync_dev_mode_toggle(void) {
-  if (!g_ext.tb_dev_mode)
-    return;
+  bool dev = client_get_dev_enabled(g_ext.ctx.ipc);
+  bool adv = client_get_adv_enabled(g_ext.ctx.ipc);
+  bool show_yc = yc_build_verified() && dev;
   g_ext.suppress_live_toggles = true;
-  widget_set_active(g_ext.tb_dev_mode, client_get_dev_enabled(g_ext.ctx.ipc));
+  if (g_ext.tb_dev_mode)
+    widget_set_active(g_ext.tb_dev_mode, dev);
+  if (g_ext.tb_adv_options)
+    widget_set_active(g_ext.tb_adv_options, adv);
+  if (g_ext.tb_yc_enable) {
+    widget_set_visible(g_ext.tb_yc_enable, show_yc);
+    widget_set_active(g_ext.tb_yc_enable, yc_state_is_enabled());
+  }
+  if (g_ext.card_yc_bin)
+    widget_set_visible(g_ext.card_yc_bin, show_yc);
   g_ext.suppress_live_toggles = false;
 }
 
@@ -423,6 +474,7 @@ static gtkWIDGET *build(const pgCTX *ctx) {
   staged_connect_apply(stg_ln, on_launcher_apply, NULL);
 
   gtkWIDGET *imm_yc = immediate_new("Y-CRUNCHER BINARY PATH");
+  g_ext.card_yc_bin = imm_yc;
   gtkWIDGET *yc_body = immediate_body(imm_yc);
   gtkWIDGET *yc_pick_row = control_box_new(false, 8);
   g_ext.ent_yc_path = control_entry_new("Exact path to y-cruncher binary");
@@ -456,18 +508,39 @@ static gtkWIDGET *build(const pgCTX *ctx) {
   widget_connect_clicked(btn_doc, on_doc_viewer_clicked, NULL);
 
   gtkWIDGET *danger = danger_new(
-      "EMERGENCY OVERRIDE",
+      NULL,
       "Resets all hardware and runtime states to stock defaults, returns CCD "
       "and CPPC control to native kernel drivers, and erases saved profiles.",
       "EMERGENCY OVERRIDE", "Execute Emergency Override?",
       "This will reset all states to hardware defaults, return control to "
       "native kernel drivers, and erase saved profiles. Proceed?");
-  control_card_grid_append(card_grid, danger);
+  control_card_grid_append_named(card_grid, danger, "emergency-override");
   danger_connect_confirmed(danger, on_emergency_confirmed, NULL);
 
+  gtkWIDGET *gates = card_current_new(NULL, false);
+  gtkWIDGET *gbody = card_current_body(gates);
+
+  gtkWIDGET *adv_yc_row = control_box_new(false, 10);
+  widget_set_align(adv_yc_row, CONTROL_ALIGN_START, CONTROL_ALIGN_CENTER);
+  g_ext.tb_adv_options = control_toggle_new("Advanced Options");
+  widget_set_expand(g_ext.tb_adv_options, false, false);
+  widget_connect_changed(g_ext.tb_adv_options, on_adv_options_changed, NULL);
+  g_ext.tb_yc_enable = control_toggle_new("Y-Cruncher");
+  widget_set_expand(g_ext.tb_yc_enable, false, false);
+  widget_connect_changed(g_ext.tb_yc_enable, on_yc_enable_changed, NULL);
+  widget_append(adv_yc_row, g_ext.tb_adv_options);
+  widget_append(adv_yc_row, g_ext.tb_yc_enable);
+  widget_append(gbody, adv_yc_row);
+
+  gtkWIDGET *dev_row = control_box_new(false, 10);
+  widget_set_align(dev_row, CONTROL_ALIGN_START, CONTROL_ALIGN_CENTER);
   g_ext.tb_dev_mode = control_toggle_new("Developer Options");
+  widget_set_expand(g_ext.tb_dev_mode, false, false);
   widget_connect_changed(g_ext.tb_dev_mode, on_dev_mode_changed, NULL);
-  control_card_grid_append(card_grid, g_ext.tb_dev_mode);
+  widget_append(dev_row, g_ext.tb_dev_mode);
+  widget_append(gbody, dev_row);
+
+  control_card_grid_append_named(card_grid, gates, "developer-options");
 
   widgets_register_page_root(CARD_PAGE_EXTRAS, page);
   widgets_register_card_grid(CARD_PAGE_EXTRAS, card_grid);
@@ -478,6 +551,8 @@ static gtkWIDGET *build(const pgCTX *ctx) {
       "  X3D Toggle  v" PACKAGE_VERSION_STR "  •  Author: Pyrotiger\n"
       "  Release Year: 2026  •  License: GPLv3");
   widget_append(card_current_body(about), about_lbl);
+  gtkWIDGET *yc_notice = pg_subtitle_label(yc_license_disclaimer());
+  widget_append(card_current_body(about), yc_notice);
   card_current_set_hover_hint(
       about, "Click to view the repository for the project.");
   card_current_connect_activated(about, on_about_clicked, NULL);

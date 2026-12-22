@@ -166,7 +166,10 @@ void YcruncherPage::cbWatches(int pipeFd, int auxFd, void *ctx)
 QComboBox *YcruncherPage::makeCombo(ycOPT_GROUP group, QWidget *parent)
 {
     auto *combo = new QComboBox(parent);
-    combo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    combo->setMinimumWidth(140);
+    combo->setMaximumWidth(268);
+    combo->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+    combo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
     styleComboBoxPopup(combo);
     size_t count = 0;
     const char *const *labels = yc_facade_options(group, &count);
@@ -232,19 +235,18 @@ QWidget *YcruncherPage::makeFormRow(const char *title, const char *subtitle,
             lay->addWidget(control);
         }
     } else {
-        auto *textBox = new QWidget(row);
-        auto *textLay = new QVBoxLayout(textBox);
+        auto *textLay = new QVBoxLayout();
         textLay->setContentsMargins(0, 0, 0, 0);
         textLay->setSpacing(2);
 
         auto *titleLbl =
-            new QLabel(QString::fromUtf8(title ? title : ""), textBox);
+            new QLabel(QString::fromUtf8(title ? title : ""), row);
         titleLbl->setProperty("rowTitle", true);
         titleLbl->setWordWrap(true);
         textLay->addWidget(titleLbl);
 
         if (subtitle && subtitle[0]) {
-            auto *subLbl = new QLabel(QString::fromUtf8(subtitle), textBox);
+            auto *subLbl = new QLabel(QString::fromUtf8(subtitle), row);
             subLbl->setProperty("rowSubtitle", true);
             subLbl->setWordWrap(true);
             textLay->addWidget(subLbl);
@@ -253,8 +255,7 @@ QWidget *YcruncherPage::makeFormRow(const char *title, const char *subtitle,
         auto *lay = new QHBoxLayout(row);
         lay->setContentsMargins(0, 6, 0, 8);
         lay->setSpacing(12);
-        textBox->setMinimumWidth(0);
-        lay->addWidget(textBox, 1);
+        lay->addLayout(textLay, 1);
         if (control)
             lay->addWidget(control, 0, Qt::AlignVCenter);
     }
@@ -275,7 +276,7 @@ QWidget *YcruncherPage::buildRowWidget(const ycROW_DESC &r, QWidget *parent)
             connect(cb, &QComboBox::currentIndexChanged, this,
                     &YcruncherPage::onControlChanged);
         }
-        return makeFormRow(r.title, r.subtitle, cb, true, parent);
+        return makeFormRow(r.title, r.subtitle, cb, false, parent);
     }
     case YC_ROW_CHECKBOX: {
         auto *chk = new QCheckBox(
@@ -315,8 +316,10 @@ QWidget *YcruncherPage::buildRowWidget(const ycROW_DESC &r, QWidget *parent)
         auto *sp = new QSpinBox(box);
         sp->setRange(r.min_val, maxVal);
         sp->setSingleStep(stepVal);
-        sp->setFixedWidth(96);
+        sp->setFixedWidth(88);
         auto *cb = makeCombo(r.opt_group, box);
+        cb->setMinimumWidth(120);
+        cb->setMaximumWidth(224);
         registerField(r.field_a, sp, FieldKind::Number);
         registerField(r.field_b, cb, FieldKind::Dropdown);
         if (isVisibilityTrigger(r.field_b)) {
@@ -324,8 +327,8 @@ QWidget *YcruncherPage::buildRowWidget(const ycROW_DESC &r, QWidget *parent)
                     &YcruncherPage::onControlChanged);
         }
         hl->addWidget(sp);
-        hl->addWidget(cb, 1);
-        return makeFormRow(r.title, r.subtitle, box, true, parent);
+        hl->addWidget(cb);
+        return makeFormRow(r.title, r.subtitle, box, false, parent);
     }
     case YC_ROW_CHECK_NUMBER: {
         auto *box = new QWidget(parent);
@@ -351,12 +354,34 @@ QWidget *YcruncherPage::buildRowWidget(const ycROW_DESC &r, QWidget *parent)
         return makeFormRow(r.title, r.subtitle, box, true, parent);
     }
     case YC_ROW_DROPDOWN_ENTRY: {
-        auto *box = new QWidget(parent);
-        auto *vl = new QVBoxLayout(box);
-        vl->setContentsMargins(0, 0, 0, 0);
-        vl->setSpacing(6);
-        auto *cb = makeCombo(r.opt_group, box);
-        auto *ent = new QLineEdit(box);
+        auto *row = new QWidget(parent);
+        row->setObjectName(QStringLiteral("cardItem"));
+        auto *outer = new QVBoxLayout(row);
+        outer->setContentsMargins(0, 6, 0, 8);
+        outer->setSpacing(6);
+
+        auto *topWidget = new QWidget(row);
+        auto *top = new QHBoxLayout(topWidget);
+        top->setContentsMargins(0, 0, 0, 0);
+        top->setSpacing(12);
+        auto *titleLbl =
+            new QLabel(QString::fromUtf8(r.title ? r.title : ""), topWidget);
+        titleLbl->setProperty("rowTitle", true);
+        titleLbl->setWordWrap(true);
+        auto *cb = makeCombo(r.opt_group, topWidget);
+        cb->setMaximumWidth(248);
+        top->addWidget(titleLbl, 1);
+        top->addWidget(cb, 0, Qt::AlignVCenter);
+        outer->addWidget(topWidget);
+
+        if (r.subtitle && r.subtitle[0]) {
+            auto *subLbl = new QLabel(QString::fromUtf8(r.subtitle), row);
+            subLbl->setProperty("rowSubtitle", true);
+            subLbl->setWordWrap(true);
+            outer->addWidget(subLbl);
+        }
+
+        auto *ent = new QLineEdit(row);
         ent->setMinimumWidth(0);
         ent->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         if (r.label_b)
@@ -367,9 +392,8 @@ QWidget *YcruncherPage::buildRowWidget(const ycROW_DESC &r, QWidget *parent)
             connect(cb, &QComboBox::currentIndexChanged, this,
                     &YcruncherPage::onControlChanged);
         }
-        vl->addWidget(cb);
-        vl->addWidget(ent);
-        return makeFormRow(r.title, r.subtitle, box, true, parent);
+        outer->addWidget(ent);
+        return row;
     }
     case YC_ROW_DUAL_CHECKBOX: {
         auto *box = new QWidget(parent);
@@ -462,10 +486,11 @@ QWidget *YcruncherPage::buildRowWidget(const ycROW_DESC &r, QWidget *parent)
         const ycACTION_DESC *presets = yc_facade_stress_presets(&presetCount);
         for (size_t i = 0; i < presetCount; ++i) {
             bl->addWidget(makeActionButton(presets[i], bar),
-                          static_cast<int>(i / 2), static_cast<int>(i % 2));
+                          static_cast<int>(i / 3), static_cast<int>(i % 3));
         }
         bl->setColumnStretch(0, 1);
         bl->setColumnStretch(1, 1);
+        bl->setColumnStretch(2, 1);
         vl->addWidget(bar);
 
         auto *grid = new QGridLayout();
@@ -542,7 +567,7 @@ QGroupBox *YcruncherPage::buildCard(const ycCARD_DESC &cd, QWidget *parent)
             tl->addWidget(val);
             tl->addWidget(det);
             tilesGrid->addWidget(tile, i / 2, i % 2);
-            m_metricTiles[static_cast<size_t>(i)] = {tile, val, det};
+            m_metricTiles[static_cast<size_t>(i)] = {tile, lbl, val, det};
         }
         tilesGrid->setColumnStretch(0, 1);
         tilesGrid->setColumnStretch(1, 1);
@@ -597,13 +622,21 @@ QGroupBox *YcruncherPage::buildCard(const ycCARD_DESC &cd, QWidget *parent)
 
     if (cd.id == YC_CARD_ENGINE) {
         lay->setContentsMargins(16, 10, 16, 12);
-        lay->setSpacing(4);
+        lay->setSpacing(6);
         card->setProperty("footerCard", true);
         m_binaryBadge = new QLabel(card);
         m_binaryBadge->setProperty("summaryValue", true);
         m_binaryBadge->setWordWrap(true);
         m_binaryBadge->setTextInteractionFlags(Qt::TextSelectableByMouse);
         lay->addWidget(m_binaryBadge);
+
+        m_disclaimerLabel =
+            new QLabel(QString::fromUtf8(yc_license_disclaimer()), card);
+        m_disclaimerLabel->setObjectName(QStringLiteral("ycDisclaimerLabel"));
+        m_disclaimerLabel->setProperty("rowSubtitle", true);
+        m_disclaimerLabel->setWordWrap(true);
+        m_disclaimerLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        lay->addWidget(m_disclaimerLabel);
         return card;
     }
 
@@ -617,28 +650,23 @@ QGroupBox *YcruncherPage::buildCard(const ycCARD_DESC &cd, QWidget *parent)
         auto *bar = new QFrame(card);
         bar->setObjectName(QStringLiteral("actionBar"));
         bar->setProperty("hasDivider", true);
-        if (cd.action_count > 3) {
-            auto *gl = new QGridLayout(bar);
-            gl->setContentsMargins(0, 10, 0, 0);
-            gl->setHorizontalSpacing(8);
-            gl->setVerticalSpacing(8);
-            for (size_t i = 0; i < cd.action_count; ++i) {
-                const int rowIdx = static_cast<int>(i / 2);
-                const int colIdx = static_cast<int>(i % 2);
-                const bool spanTwo =
-                    (i + 1 == cd.action_count) && (cd.action_count % 2 == 1);
-                gl->addWidget(makeActionButton(cd.actions[i], bar), rowIdx,
-                              colIdx, 1, spanTwo ? 2 : 1);
+        auto *gl = new QGridLayout(bar);
+        gl->setContentsMargins(0, 10, 0, 0);
+        gl->setHorizontalSpacing(8);
+        gl->setVerticalSpacing(8);
+        for (size_t i = 0; i < cd.action_count; ++i) {
+            gl->addWidget(makeActionButton(cd.actions[i], bar),
+                          static_cast<int>(i / 3), static_cast<int>(i % 3), 1,
+                          1);
+        }
+        for (int c = 0; c < 3; ++c)
+            gl->setColumnStretch(c, 1);
+        if (cd.action_count < 3) {
+            for (int c = static_cast<int>(cd.action_count); c < 3; ++c) {
+                gl->addItem(new QSpacerItem(0, 0, QSizePolicy::Expanding,
+                                            QSizePolicy::Minimum),
+                            0, c);
             }
-            gl->setColumnStretch(0, 1);
-            gl->setColumnStretch(1, 1);
-        } else {
-            auto *bl = new QHBoxLayout(bar);
-            bl->setContentsMargins(0, 10, 0, 0);
-            bl->setSpacing(8);
-            for (size_t i = 0; i < cd.action_count; ++i)
-                bl->addWidget(makeActionButton(cd.actions[i], bar));
-            bl->addStretch(1);
         }
         lay->addWidget(bar);
     }
@@ -1287,8 +1315,27 @@ void YcruncherPage::applyVisibility(const ycVISIBILITY_VIEW &v)
             }
         }
     }
-    if (m_fields[YC_FIELD_MEM_LIMIT])
-        m_fields[YC_FIELD_MEM_LIMIT]->setEnabled(v.mem_limit_enabled);
+    if (auto *sp = qobject_cast<QSpinBox *>(m_fields[YC_FIELD_MEM_LIMIT])) {
+        QSignalBlocker blocker(sp);
+        if (!v.mem_limit_enabled) {
+            if (!m_memAutoActive)
+                m_manualMemLimit = static_cast<uint64_t>(std::max(1, sp->value()));
+            m_memAutoActive = true;
+            sp->setSuffix(QStringLiteral(" GiB"));
+            sp->setValue(static_cast<int>(v.auto_mem_gib));
+            sp->setReadOnly(true);
+            sp->setEnabled(false);
+        } else {
+            sp->setEnabled(true);
+            sp->setReadOnly(false);
+            sp->setSuffix(QString());
+            if (m_memAutoActive) {
+                sp->setValue(
+                    static_cast<int>(m_manualMemLimit > 0 ? m_manualMemLimit : 4));
+                m_memAutoActive = false;
+            }
+        }
+    }
     if (m_fields[YC_FIELD_THREADS_COUNT])
         m_fields[YC_FIELD_THREADS_COUNT]->setEnabled(v.thread_spin_enabled);
     if (m_fields[YC_FIELD_AFFINITY_MASK])
@@ -1340,12 +1387,13 @@ void YcruncherPage::renderTelemetry(const ycTELEMETRY_VIEW &v)
     if (m_progressMeta)
         m_progressMeta->setText(QString::fromUtf8(v.meta_text));
 
-    static constexpr int kMetricIndices[4] = {0, 1, 3, 4};
     for (size_t i = 0; i < m_metricTiles.size(); ++i) {
         const auto &tile = m_metricTiles[i];
+        if (tile.label && v.tile_labels[i][0])
+            tile.label->setText(QString::fromUtf8(v.tile_labels[i]));
         QString primary;
         QString detail;
-        splitMetricDisplay(v.result_values[kMetricIndices[i]], primary, detail);
+        splitMetricDisplay(v.tile_values[i], primary, detail);
         if (tile.value)
             tile.value->setText(primary);
         if (tile.detail) {
@@ -1433,6 +1481,8 @@ void YcruncherPage::renderConfig(const ycCONFIG &c, const ycVISIBILITY_VIEW &v)
                                           0);
     }
 
+    m_manualMemLimit = c.mem_limit_value > 0 ? c.mem_limit_value : 4;
+    m_memAutoActive = (c.mem_unit == YC_MEM_AUTO);
     applyVisibility(v);
     m_syncing = false;
 }
@@ -1440,7 +1490,16 @@ void YcruncherPage::renderConfig(const ycCONFIG &c, const ycVISIBILITY_VIEW &v)
 void YcruncherPage::pushUiConfig()
 {
     ycCONFIG c = *yc_facade_config(&m_facade);
+    if (auto *unitCb = qobject_cast<QComboBox *>(m_fields[YC_FIELD_MEM_UNIT])) {
+        yc_facade_set_field_int(&c, YC_FIELD_MEM_UNIT, unitCb->currentIndex());
+    }
     for (int f = YC_FIELD_NONE + 1; f < YC_FIELD_COUNT; ++f) {
+        if (f == YC_FIELD_MEM_UNIT)
+            continue;
+        if (f == YC_FIELD_MEM_LIMIT && c.mem_unit == YC_MEM_AUTO) {
+            c.mem_limit_value = m_manualMemLimit > 0 ? m_manualMemLimit : 4;
+            continue;
+        }
         QWidget *w = m_fields[f];
         if (!w)
             continue;
@@ -1461,6 +1520,8 @@ void YcruncherPage::pushUiConfig()
             if (auto *sp = qobject_cast<QSpinBox *>(w)) {
                 yc_facade_set_field_int(&c, static_cast<ycFIELD_ID>(f),
                                         sp->value());
+                if (f == YC_FIELD_MEM_LIMIT && sp->value() > 0)
+                    m_manualMemLimit = static_cast<uint64_t>(sp->value());
             }
             break;
         case FieldKind::Entry:

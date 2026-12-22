@@ -726,6 +726,7 @@ void yc_facade_compute_visibility(const ycCONFIG *cfg, ycVISIBILITY_VIEW *out) {
     return;
   out->active_mode = cfg->mode;
   out->mem_limit_enabled = (cfg->mem_unit != YC_MEM_AUTO);
+  out->auto_mem_gib = yc_auto_usable_memory_gib();
   out->thread_spin_enabled = !cfg->threads_auto;
   out->affinity_mask_enabled = (cfg->affinity_mode == YC_AFF_CUSTOM_MASK);
   out->sqrt_radicand_visible = (cfg->custom_constant == YC_CONST_SQRTN);
@@ -783,6 +784,14 @@ void yc_facade_format_telemetry(const ycSTATE *state,
   }
 
   out->running = running;
+  out->active_mode = telemetry ? telemetry->active_mode : YC_MODE_BENCH;
+  copy_text(out->tile_labels[0], sizeof(out->tile_labels[0]), "COMPUTE");
+  copy_text(out->tile_labels[1], sizeof(out->tile_labels[1]), "WALL");
+  copy_text(out->tile_labels[2], sizeof(out->tile_labels[2]), "EFFICIENCY");
+  copy_text(out->tile_labels[3], sizeof(out->tile_labels[3]), "PEAK RAM");
+  for (size_t i = 0; i < 4; i++)
+    copy_text(out->tile_values[i], sizeof(out->tile_values[i]), "--");
+
   if (!telemetry) {
     out->status = YC_STATUS_IDLE;
     copy_text(out->status_badge, sizeof(out->status_badge), "IDLE");
@@ -806,10 +815,14 @@ void yc_facade_format_telemetry(const ycSTATE *state,
     char elapsed_str[32], eta_str[32];
     format_fixed_tenths(telemetry->elapsed_sec, elapsed_str, sizeof(elapsed_str));
     format_fixed_tenths(telemetry->eta_sec, eta_str, sizeof(eta_str));
+    const char *mem_disp = telemetry->memory_footprint[0]
+                               ? telemetry->memory_footprint
+                               : (telemetry->stress_ram_alloc[0]
+                                      ? telemetry->stress_ram_alloc
+                                      : "--");
     printf_sn(out->meta_text, sizeof(out->meta_text),
               "Elapsed: %s  |  ETA: %s  |  Memory: %s  |  Swap: %s  |  Plane: %s",
-              elapsed_str, eta_str,
-              telemetry->memory_footprint[0] ? telemetry->memory_footprint : "--",
+              elapsed_str, eta_str, mem_disp,
               telemetry->swap_footprint[0] ? telemetry->swap_footprint : "--",
               telemetry->used_slave_mode ? "TCP Slave JSON" : "One-Shot CLI");
 
@@ -831,6 +844,89 @@ void yc_facade_format_telemetry(const ycSTATE *state,
     if (telemetry->validation_checksum[0])
       copy_text(out->result_values[5], sizeof(out->result_values[5]),
                 telemetry->validation_checksum);
+
+    bool is_stress =
+        (telemetry->active_mode == YC_MODE_STRESS) ||
+        telemetry->stress_has_iteration ||
+        telemetry->stress_speed[0] ||
+        telemetry->stress_passed_count > 0 ||
+        telemetry->stress_failed_count > 0;
+    bool is_iobench =
+        (telemetry->active_mode == YC_MODE_SYSINFO_IO) &&
+        (telemetry->io_read_speed[0] || telemetry->io_write_speed[0]);
+
+    if (is_stress) {
+      copy_text(out->tile_labels[0], sizeof(out->tile_labels[0]), "ELAPSED");
+      copy_text(out->tile_labels[1], sizeof(out->tile_labels[1]), "ITERATIONS");
+      copy_text(out->tile_labels[2], sizeof(out->tile_labels[2]), "SPEED");
+      copy_text(out->tile_labels[3], sizeof(out->tile_labels[3]), "RAM ALLOC");
+
+      if (telemetry->stress_elapsed[0])
+        copy_text(out->tile_values[0], sizeof(out->tile_values[0]),
+                  telemetry->stress_elapsed);
+      else if (telemetry->elapsed_sec > 0.0)
+        copy_text(out->tile_values[0], sizeof(out->tile_values[0]),
+                  elapsed_str);
+
+      if (telemetry->stress_iterations > 0 || telemetry->stress_has_iteration) {
+        if (telemetry->stress_failed_count > 0) {
+          printf_sn(out->tile_values[1], sizeof(out->tile_values[1]),
+                    "%u (%u failed)", telemetry->stress_iterations,
+                    telemetry->stress_failed_count);
+        } else if (telemetry->stress_passed_count > 0) {
+          printf_sn(out->tile_values[1], sizeof(out->tile_values[1]),
+                    "%u (%u passed)", telemetry->stress_iterations,
+                    telemetry->stress_passed_count);
+        } else {
+          printf_sn(out->tile_values[1], sizeof(out->tile_values[1]), "%u",
+                    telemetry->stress_iterations);
+        }
+      }
+
+      if (telemetry->stress_speed[0])
+        copy_text(out->tile_values[2], sizeof(out->tile_values[2]),
+                  telemetry->stress_speed);
+
+      if (telemetry->stress_ram_alloc[0])
+        copy_text(out->tile_values[3], sizeof(out->tile_values[3]),
+                  telemetry->stress_ram_alloc);
+      else if (telemetry->stress_reported_mem[0])
+        copy_text(out->tile_values[3], sizeof(out->tile_values[3]),
+                  telemetry->stress_reported_mem);
+      else if (telemetry->peak_memory[0])
+        copy_text(out->tile_values[3], sizeof(out->tile_values[3]),
+                  telemetry->peak_memory);
+    } else if (is_iobench) {
+      copy_text(out->tile_labels[0], sizeof(out->tile_labels[0]), "READ SPEED");
+      copy_text(out->tile_labels[1], sizeof(out->tile_labels[1]), "WRITE SPEED");
+      copy_text(out->tile_labels[2], sizeof(out->tile_labels[2]), "WALL");
+      copy_text(out->tile_labels[3], sizeof(out->tile_labels[3]), "PEAK RAM");
+      if (telemetry->io_read_speed[0])
+        copy_text(out->tile_values[0], sizeof(out->tile_values[0]),
+                  telemetry->io_read_speed);
+      if (telemetry->io_write_speed[0])
+        copy_text(out->tile_values[1], sizeof(out->tile_values[1]),
+                  telemetry->io_write_speed);
+      copy_text(out->tile_values[2], sizeof(out->tile_values[2]),
+                telemetry->wall_time[0] ? telemetry->wall_time : elapsed_str);
+      if (telemetry->peak_memory[0])
+        copy_text(out->tile_values[3], sizeof(out->tile_values[3]),
+                  telemetry->peak_memory);
+    } else {
+      copy_text(out->tile_values[0], sizeof(out->tile_values[0]),
+                out->result_values[0]);
+      if (telemetry->wall_time[0])
+        copy_text(out->tile_values[1], sizeof(out->tile_values[1]),
+                  telemetry->wall_time);
+      else if (!running && telemetry->status != YC_STATUS_IDLE &&
+               telemetry->elapsed_sec > 0.0)
+        copy_text(out->tile_values[1], sizeof(out->tile_values[1]),
+                  elapsed_str);
+      copy_text(out->tile_values[2], sizeof(out->tile_values[2]),
+                out->result_values[3]);
+      copy_text(out->tile_values[3], sizeof(out->tile_values[3]),
+                out->result_values[4]);
+    }
 
     if (telemetry->cpu_model[0])
       copy_text(out->hw_values[0], sizeof(out->hw_values[0]),
@@ -1161,8 +1257,11 @@ void yc_facade_apply_preset(ycFACADE *facade, ycSTRESS_PRESET preset) {
 bool yc_facade_extras_validate_apply(ycFACADE *opt_facade, const char *path,
                                      ycBINARY_VIEW *view_out,
                                      ycSTATE *state_out) {
+  ycSTATE prev;
+  (void)yc_state_load(&prev);
   ycSTATE validated;
   bool ok = yc_validate_binary(path, &validated);
+  validated.enabled = prev.enabled;
   validated.manual_override = true;
   (void)yc_state_save(&validated);
   if (state_out)
@@ -1179,8 +1278,12 @@ bool yc_facade_extras_validate_apply(ycFACADE *opt_facade, const char *path,
 
 bool yc_facade_extras_reprobe(ycFACADE *opt_facade, ycBINARY_VIEW *view_out,
                               ycSTATE *state_out) {
+  ycSTATE prev;
+  (void)yc_state_load(&prev);
   ycSTATE probed;
   bool ok = yc_probe_system(&probed);
+  probed.enabled = prev.enabled;
+  (void)yc_state_save(&probed);
   if (state_out)
     *state_out = probed;
   if (view_out)

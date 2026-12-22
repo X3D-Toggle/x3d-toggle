@@ -400,6 +400,7 @@ static gtkWIDGET *build(const pgCTX *ctx) {
 
   g_prf.dd_run_default_policy =
       control_dropdown_new(k_run_policy_labels, PG_COUNT(k_run_policy_labels));
+  control_dropdown_set_compact_closed(g_prf.dd_run_default_policy);
   widget_append(
       pol_body,
       control_form_row_new(
@@ -458,10 +459,6 @@ static gtkWIDGET *build(const pgCTX *ctx) {
   g_prf.stg_games_profile = stg_games;
   gtkWIDGET *gbody = staged_body(stg_games);
 
-  g_prf.lbl_games_sys_summary =
-      pg_subtitle_label("Built-in: 0  •  Custom: 0");
-  widget_append(gbody, g_prf.lbl_games_sys_summary);
-
   g_prf.ent_game_name =
       control_entry_new("Game executable substring (e.g. cyberpunk2077)");
   widget_append(gbody, g_prf.ent_game_name);
@@ -481,7 +478,11 @@ static gtkWIDGET *build(const pgCTX *ctx) {
 
   gtkWIDGET *btn_glist = control_popup_button_new("Games List");
   gtkWIDGET *gitems[] = {btn_glist};
-  staged_set_action_bar(stg_games, gitems, PG_COUNT(gitems));
+  widget_append(gbody, control_action_bar_new(gitems, PG_COUNT(gitems)));
+
+  g_prf.lbl_games_sys_summary =
+      pg_subtitle_label("Built-in: 0  •  Custom: 0");
+  widget_append(gbody, g_prf.lbl_games_sys_summary);
   control_card_grid_append(card_grid, stg_games);
 
   widget_connect_clicked(btn_gadd, on_game_add_clicked, NULL);

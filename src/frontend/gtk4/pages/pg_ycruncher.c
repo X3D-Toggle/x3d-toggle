@@ -33,12 +33,15 @@ static struct {
   gtkWIDGET *lbl_status_badge;
   gtkWIDGET *bar_progress;
   gtkWIDGET *lbl_progress_meta;
+  gtkWIDGET *lbl_metric_lbl[4];
   gtkWIDGET *lbl_metric_val[4];
   gtkWIDGET *lbl_metric_det[4];
   gtkWIDGET *lbl_summary_meta;
   gtkWIDGET *exp_raw_log;
   gtkWIDGET *tv_log;
   gtkWIDGET *lbl_binary_badge;
+  uint64_t manual_mem_limit;
+  bool mem_auto_active;
 } g_yc;
 
 static void split_metric_display(const char *raw, char *primary,
@@ -141,8 +144,29 @@ static void apply_visibility(const ycVISIBILITY_VIEW *v) {
                          cards[i].mode_filter == (int)v->active_mode);
     }
   }
-  if (g_yc.fields[YC_FIELD_MEM_LIMIT])
-    widget_set_sensitive(g_yc.fields[YC_FIELD_MEM_LIMIT], v->mem_limit_enabled);
+  if (g_yc.fields[YC_FIELD_MEM_LIMIT]) {
+    bool prev_sync = g_yc.syncing;
+    g_yc.syncing = true;
+    if (!v->mem_limit_enabled) {
+      if (!g_yc.mem_auto_active) {
+        int cur = widget_get_int(g_yc.fields[YC_FIELD_MEM_LIMIT]);
+        if (cur > 0)
+          g_yc.manual_mem_limit = (uint64_t)cur;
+      }
+      g_yc.mem_auto_active = true;
+      widget_set_int(g_yc.fields[YC_FIELD_MEM_LIMIT], (int)v->auto_mem_gib);
+      widget_set_sensitive(g_yc.fields[YC_FIELD_MEM_LIMIT], false);
+    } else {
+      widget_set_sensitive(g_yc.fields[YC_FIELD_MEM_LIMIT], true);
+      if (g_yc.mem_auto_active) {
+        widget_set_int(g_yc.fields[YC_FIELD_MEM_LIMIT],
+                       (int)(g_yc.manual_mem_limit > 0 ? g_yc.manual_mem_limit
+                                                       : 4));
+        g_yc.mem_auto_active = false;
+      }
+    }
+    g_yc.syncing = prev_sync;
+  }
   if (g_yc.fields[YC_FIELD_THREADS_COUNT])
     widget_set_sensitive(g_yc.fields[YC_FIELD_THREADS_COUNT],
                          v->thread_spin_enabled);
@@ -186,12 +210,13 @@ static void on_telemetry_changed(const ycTELEMETRY_VIEW *v, void *ctx) {
                              v->progress_text);
   if (g_yc.lbl_progress_meta)
     control_label_set_text(g_yc.lbl_progress_meta, v->meta_text);
-  static const size_t k_metric_idx[4] = {0, 1, 3, 4};
   for (size_t i = 0; i < 4; i++) {
+    if (g_yc.lbl_metric_lbl[i] && v->tile_labels[i][0])
+      control_label_set_text(g_yc.lbl_metric_lbl[i], v->tile_labels[i]);
     char primary[128];
     char detail[128];
-    split_metric_display(v->result_values[k_metric_idx[i]], primary,
-                         sizeof(primary), detail, sizeof(detail));
+    split_metric_display(v->tile_values[i], primary, sizeof(primary), detail,
+                         sizeof(detail));
     if (g_yc.lbl_metric_val[i])
       control_label_set_text(g_yc.lbl_metric_val[i], primary);
     if (g_yc.lbl_metric_det[i]) {
@@ -273,6 +298,8 @@ static void on_config_changed(const ycCONFIG *c, const ycVISIBILITY_VIEW *v,
       widget_set_active(g_yc.cb_stress_tests[i],
                         (c->stress_tests_mask & (1u << i)) != 0);
   }
+  g_yc.manual_mem_limit = c->mem_limit_value > 0 ? c->mem_limit_value : 4;
+  g_yc.mem_auto_active = (c->mem_unit == YC_MEM_AUTO);
   apply_visibility(v);
   g_yc.syncing = false;
 }
@@ -293,7 +320,19 @@ static void on_notify(const char *msg, void *ctx) {
 
 static void push_ui_config(void) {
   ycCONFIG c = *yc_facade_config(&g_yc.facade);
+  if (g_yc.fields[YC_FIELD_MEM_UNIT]) {
+    yc_facade_set_field_int(
+        &c, YC_FIELD_MEM_UNIT,
+        (int)widget_get_selected(g_yc.fields[YC_FIELD_MEM_UNIT]));
+  }
   for (int f = YC_FIELD_NONE + 1; f < YC_FIELD_COUNT; f++) {
+    if (f == YC_FIELD_MEM_UNIT)
+      continue;
+    if (f == YC_FIELD_MEM_LIMIT && c.mem_unit == YC_MEM_AUTO) {
+      c.mem_limit_value =
+          g_yc.manual_mem_limit > 0 ? g_yc.manual_mem_limit : 4;
+      continue;
+    }
     gtkWIDGET *w = g_yc.fields[f];
     if (!w)
       continue;
@@ -304,9 +343,13 @@ static void push_ui_config(void) {
     case YC_WK_CHECKBOX:
       yc_facade_set_field_bool(&c, (ycFIELD_ID)f, widget_get_active(w));
       break;
-    case YC_WK_NUMBER:
-      yc_facade_set_field_int(&c, (ycFIELD_ID)f, widget_get_int(w));
+    case YC_WK_NUMBER: {
+      int nv = widget_get_int(w);
+      yc_facade_set_field_int(&c, (ycFIELD_ID)f, nv);
+      if (f == YC_FIELD_MEM_LIMIT && nv > 0)
+        g_yc.manual_mem_limit = (uint64_t)nv;
       break;
+    }
     case YC_WK_ENTRY: {
       char buf[YC_PATH_MAX] = {0};
       (void)widget_get_text(w, buf, sizeof(buf));
@@ -472,8 +515,12 @@ static gtkWIDGET *build_row_widget(const ycROW_DESC *r) {
   }
   case YC_ROW_NUM_DROPDOWN: {
     gtkWIDGET *box = control_box_new(false, 8);
+    widget_set_align(box, CONTROL_ALIGN_END, CONTROL_ALIGN_CENTER);
     gtkWIDGET *sp = control_number_new(r->min_val, max_v, step_v, r->min_val);
     gtkWIDGET *dd = make_dropdown(r->opt_group);
+    widget_set_expand(sp, false, false);
+    widget_set_expand(dd, false, false);
+    widget_set_size_request(dd, 140, -1);
     register_field(r->field_a, sp, YC_WK_NUMBER);
     register_field(r->field_b, dd, YC_WK_DROPDOWN);
     if (is_visibility_trigger(r->field_b))
@@ -498,16 +545,18 @@ static gtkWIDGET *build_row_widget(const ycROW_DESC *r) {
     return control_form_row_new(r->title, r->subtitle, box);
   }
   case YC_ROW_DROPDOWN_ENTRY: {
-    gtkWIDGET *box = control_box_new(false, 8);
+    gtkWIDGET *wrap = control_box_new(true, 6);
     gtkWIDGET *dd = make_dropdown(r->opt_group);
     gtkWIDGET *ent = control_entry_new(r->label_b ? r->label_b : "");
     register_field(r->field_a, dd, YC_WK_DROPDOWN);
     register_field(r->field_b, ent, YC_WK_ENTRY);
     if (is_visibility_trigger(r->field_a))
       widget_connect_changed(dd, on_cond, NULL);
-    widget_append(box, dd);
-    widget_append(box, ent);
-    return control_form_row_new(r->title, r->subtitle, box);
+    widget_append(wrap, control_form_row_new(r->title, NULL, dd));
+    if (r->subtitle && r->subtitle[0])
+      widget_append(wrap, pg_subtitle_label(r->subtitle));
+    widget_append(wrap, ent);
+    return wrap;
   }
   case YC_ROW_DUAL_CHECKBOX: {
     gtkWIDGET *box = control_box_new(false, 12);
@@ -619,6 +668,7 @@ static gtkWIDGET *build_card(const ycCARD_DESC *cd) {
       widget_append(tile, val);
       widget_append(tile, det);
       control_grid_attach(tiles, tile, i % 2, i / 2, 1, 1);
+      g_yc.lbl_metric_lbl[i] = lbl;
       g_yc.lbl_metric_val[i] = val;
       g_yc.lbl_metric_det[i] = det;
     }
@@ -643,6 +693,9 @@ static gtkWIDGET *build_card(const ycCARD_DESC *cd) {
     g_yc.lbl_binary_badge = pg_value_label("");
     control_label_set_selectable(g_yc.lbl_binary_badge, true);
     widget_append(card_current_body(card), g_yc.lbl_binary_badge);
+    gtkWIDGET *disc = pg_subtitle_label(yc_license_disclaimer());
+    control_label_set_selectable(disc, true);
+    widget_append(card_current_body(card), disc);
     return card;
   }
 
@@ -752,6 +805,7 @@ const pgMODULE *pg_ycruncher_get_module(void) {
   static const pgMODULE module = {
       .id = "ycruncher",
       .title = "Y-Cruncher",
+      .is_subnav = true,
       .initially_hidden = true,
       .build = build,
       .refresh = refresh,

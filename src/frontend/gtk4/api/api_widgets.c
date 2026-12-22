@@ -1224,8 +1224,8 @@ void control_label_set_selectable(gtkWIDGET *label, bool selectable) {
   gtk_label_set_selectable(GTK_LABEL(label), selectable);
 }
 
-void control_grid_pack_centered(gtkWIDGET *grid, gtkWIDGET *const *items,
-                           size_t item_count) {
+void control_grid_pack_columns(gtkWIDGET *grid, gtkWIDGET *const *items,
+                               size_t item_count, unsigned cols) {
   if (!grid || !GTK_IS_GRID(grid))
     return;
   GtkWidget *native = UI_INTERNAL_WIDGET(grid);
@@ -1237,25 +1237,32 @@ void control_grid_pack_centered(gtkWIDGET *grid, gtkWIDGET *const *items,
   }
   if (!items || item_count == 0)
     return;
+  if (cols < 1)
+    cols = 1;
+  if (cols > 3)
+    cols = 3;
+  gtk_grid_set_column_homogeneous(GTK_GRID(native), TRUE);
 
-  size_t index = 0;
-  int row = 0;
-  while (index < item_count) {
-    size_t remaining = item_count - index;
-    if (remaining >= 2) {
-      GtkWidget *left = UI_INTERNAL_WIDGET(items[index++]);
-      GtkWidget *right = UI_INTERNAL_WIDGET(items[index++]);
-      gtk_widget_set_hexpand(left, TRUE);
-      gtk_widget_set_hexpand(right, TRUE);
-      gtk_grid_attach(GTK_GRID(native), left, 0, row, 1, 1);
-      gtk_grid_attach(GTK_GRID(native), right, 1, row, 1, 1);
-    } else {
-      GtkWidget *item = UI_INTERNAL_WIDGET(items[index++]);
-      gtk_widget_set_hexpand(item, TRUE);
-      gtk_grid_attach(GTK_GRID(native), item, 0, row, 2, 1);
-    }
-    row++;
+  for (size_t index = 0; index < item_count; index++) {
+    if (!items[index])
+      continue;
+    GtkWidget *item = UI_INTERNAL_WIDGET(items[index]);
+    gtk_widget_set_hexpand(item, TRUE);
+    gtk_grid_attach(GTK_GRID(native), item, (int)(index % cols),
+                    (int)(index / cols), 1, 1);
   }
+  if (item_count < cols) {
+    for (unsigned c = (unsigned)item_count; c < cols; c++) {
+      GtkWidget *spacer = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+      gtk_widget_set_hexpand(spacer, TRUE);
+      gtk_grid_attach(GTK_GRID(native), spacer, (int)c, 0, 1, 1);
+    }
+  }
+}
+
+void control_grid_pack_centered(gtkWIDGET *grid, gtkWIDGET *const *items,
+                           size_t item_count) {
+  control_grid_pack_columns(grid, items, item_count, 3);
 }
 
 struct _currentWIDGET {
@@ -1713,23 +1720,33 @@ static void populate_action_box(GtkWidget *box, GtkWidget *grid,
     child = next;
   }
   gtk_box_set_homogeneous(GTK_BOX(box), FALSE);
-  for (size_t i = 0; i < item_count; i++) {
-    if (!items || !items[i])
-      continue;
-    GtkWidget *btn = UI_INTERNAL_WIDGET(items[i]);
-    gtk_widget_set_hexpand(btn, TRUE);
-    GtkWidget *lbl = g_object_get_data(G_OBJECT(btn), "x3d-btn-label");
-    if (lbl && GTK_IS_LABEL(lbl)) {
-      if (item_count == 1) {
-        gtk_label_set_wrap(GTK_LABEL(lbl), FALSE);
-        gtk_label_set_single_line_mode(GTK_LABEL(lbl), TRUE);
-      } else {
+  if (item_count > 0) {
+    GtkWidget *agrid = gtk_grid_new();
+    gtk_grid_set_column_spacing(GTK_GRID(agrid), 10);
+    gtk_grid_set_row_spacing(GTK_GRID(agrid), 10);
+    gtk_grid_set_column_homogeneous(GTK_GRID(agrid), TRUE);
+    gtk_widget_set_hexpand(agrid, TRUE);
+    for (size_t i = 0; i < item_count; i++) {
+      if (!items || !items[i])
+        continue;
+      GtkWidget *btn = UI_INTERNAL_WIDGET(items[i]);
+      gtk_widget_set_hexpand(btn, TRUE);
+      GtkWidget *lbl = g_object_get_data(G_OBJECT(btn), "x3d-btn-label");
+      if (lbl && GTK_IS_LABEL(lbl)) {
         gtk_label_set_single_line_mode(GTK_LABEL(lbl), FALSE);
         label_prevent_word_break(GTK_LABEL(lbl));
         gtk_label_set_justify(GTK_LABEL(lbl), GTK_JUSTIFY_CENTER);
       }
+      gtk_grid_attach(GTK_GRID(agrid), btn, (int)(i % 3), (int)(i / 3), 1, 1);
     }
-    gtk_box_append(GTK_BOX(box), btn);
+    if (item_count < 3) {
+      for (unsigned c = (unsigned)item_count; c < 3; c++) {
+        GtkWidget *spacer = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+        gtk_widget_set_hexpand(spacer, TRUE);
+        gtk_grid_attach(GTK_GRID(agrid), spacer, (int)c, 0, 1, 1);
+      }
+    }
+    gtk_box_append(GTK_BOX(box), agrid);
   }
   if (grid && gtk_widget_get_visible(grid))
     gtk_widget_add_css_class(box, "x3d-action-bar-divided");
@@ -2074,6 +2091,7 @@ void immediate_set_action_bar(gtkWIDGET *widget,
 
 struct _dangerWIDGET {
   gtkBOX parent_instance;
+  GtkWidget *header_box;
   GtkWidget *title_label;
   GtkWidget *description_label;
   GtkWidget *action_button;
@@ -2135,6 +2153,7 @@ static void danger_init(dangerWIDGET *self) {
   gtk_widget_add_css_class(GTK_WIDGET(self), "danger-widget");
 
   GtkWidget *hdr = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+  self->header_box = hdr;
   self->title_label = gtk_label_new("EMERGENCY OVERRIDE");
   gtk_widget_add_css_class(self->title_label, "x3d-widget-title");
   gtk_label_set_xalign(GTK_LABEL(self->title_label), 0.0f);
@@ -2148,21 +2167,21 @@ static void danger_init(dangerWIDGET *self) {
   g_object_set_data(G_OBJECT(self), "x3d-title-label", self->title_label);
   g_object_set_data(G_OBJECT(self), "x3d-drag-handle", hdr);
   gtk_box_append(GTK_BOX(self), hdr);
-  self->description_label = gtk_label_new("");
-  gtk_label_set_wrap(GTK_LABEL(self->description_label), TRUE);
-  gtk_label_set_xalign(GTK_LABEL(self->description_label), 0.0f);
-  gtk_widget_add_css_class(self->description_label, "x3d-gpu-subtitle");
-  gtk_box_append(GTK_BOX(self), self->description_label);
-
   GtkWidget *row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
-  gtk_widget_set_halign(row, GTK_ALIGN_CENTER);
-  gtk_widget_set_margin_top(row, 4);
+  gtk_widget_set_halign(row, GTK_ALIGN_START);
+  gtk_widget_set_margin_top(row, 2);
   self->action_button = gtk_button_new_with_label("EMERGENCY OVERRIDE");
   gtk_widget_add_css_class(self->action_button, "x3d-destructive");
   g_signal_connect(self->action_button, "clicked",
                    G_CALLBACK(on_danger_button_clicked), self);
   gtk_box_append(GTK_BOX(row), self->action_button);
   gtk_box_append(GTK_BOX(self), row);
+
+  self->description_label = gtk_label_new("");
+  gtk_label_set_wrap(GTK_LABEL(self->description_label), TRUE);
+  gtk_label_set_xalign(GTK_LABEL(self->description_label), 0.0f);
+  gtk_widget_add_css_class(self->description_label, "x3d-gpu-subtitle");
+  gtk_box_append(GTK_BOX(self), self->description_label);
 }
 
 gtkWIDGET *danger_new(const char *title, const char *description,
@@ -2170,8 +2189,13 @@ gtkWIDGET *danger_new(const char *title, const char *description,
                                const char *confirm_heading,
                                const char *confirm_body) {
   dangerWIDGET *self = g_object_new(UI_TYPE_DANGER_WIDGET, NULL);
-  if (title)
+  if (title && title[0]) {
     gtk_label_set_text(GTK_LABEL(self->title_label), title);
+  } else {
+    gtk_label_set_text(GTK_LABEL(self->title_label), "");
+    gtk_widget_set_visible(self->header_box, FALSE);
+    g_object_set_data(G_OBJECT(self), "x3d-drag-handle", self);
+  }
   if (description)
     gtk_label_set_text(GTK_LABEL(self->description_label), description);
   if (button_label)
@@ -2262,16 +2286,25 @@ gtkWIDGET *control_action_button_new(const char *label) {
 }
 
 gtkWIDGET *control_action_bar_new(gtkWIDGET *const *buttons, size_t count) {
-  GtkWidget *bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+  GtkWidget *bar = gtk_grid_new();
   gtk_widget_add_css_class(bar, "x3d-action-bar");
+  gtk_grid_set_column_spacing(GTK_GRID(bar), 10);
+  gtk_grid_set_row_spacing(GTK_GRID(bar), 8);
+  gtk_grid_set_column_homogeneous(GTK_GRID(bar), TRUE);
   gtk_widget_set_hexpand(bar, TRUE);
-  gtk_box_set_homogeneous(GTK_BOX(bar), count > 1);
   for (size_t i = 0; i < count; i++) {
     if (!buttons || !buttons[i])
       continue;
     GtkWidget *btn = UI_INTERNAL_WIDGET(buttons[i]);
     gtk_widget_set_hexpand(btn, TRUE);
-    gtk_box_append(GTK_BOX(bar), btn);
+    gtk_grid_attach(GTK_GRID(bar), btn, (int)(i % 3), (int)(i / 3), 1, 1);
+  }
+  if (count < 3) {
+    for (unsigned c = (unsigned)count; c < 3; c++) {
+      GtkWidget *spacer = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+      gtk_widget_set_hexpand(spacer, TRUE);
+      gtk_grid_attach(GTK_GRID(bar), spacer, (int)c, 0, 1, 1);
+    }
   }
   return (gtkWIDGET *)bar;
 }
@@ -2312,6 +2345,63 @@ gtkWIDGET *control_dropdown_new(const char *const *labels, size_t label_count) {
   GtkWidget *dropdown = gtk_drop_down_new(G_LIST_MODEL(list), NULL);
   gtk_drop_down_set_selected(GTK_DROP_DOWN(dropdown), 0);
   return (gtkWIDGET *)dropdown;
+}
+
+static void compact_dd_setup(GtkSignalListItemFactory *factory,
+                             GtkListItem *item, gpointer userdata) {
+  (void)factory;
+  (void)userdata;
+  GtkWidget *label = gtk_label_new("");
+  gtk_label_set_xalign(GTK_LABEL(label), 0.0f);
+  gtk_list_item_set_child(item, label);
+}
+
+static void compact_dd_bind_closed(GtkSignalListItemFactory *factory,
+                                   GtkListItem *item, gpointer userdata) {
+  (void)factory;
+  (void)userdata;
+  GtkWidget *label = gtk_list_item_get_child(item);
+  GtkStringObject *obj = gtk_list_item_get_item(item);
+  if (!GTK_IS_LABEL(label) || !GTK_IS_STRING_OBJECT(obj))
+    return;
+  const char *full = gtk_string_object_get_string(obj);
+  const char *paren = full ? strstr(full, " (") : NULL;
+  if (paren && paren > full) {
+    char *short_lbl = g_strndup(full, (gsize)(paren - full));
+    gtk_label_set_text(GTK_LABEL(label), short_lbl);
+    g_free(short_lbl);
+  } else {
+    gtk_label_set_text(GTK_LABEL(label), full ? full : "");
+  }
+}
+
+static void compact_dd_bind_full(GtkSignalListItemFactory *factory,
+                                 GtkListItem *item, gpointer userdata) {
+  (void)factory;
+  (void)userdata;
+  GtkWidget *label = gtk_list_item_get_child(item);
+  GtkStringObject *obj = gtk_list_item_get_item(item);
+  if (!GTK_IS_LABEL(label) || !GTK_IS_STRING_OBJECT(obj))
+    return;
+  const char *full = gtk_string_object_get_string(obj);
+  gtk_label_set_text(GTK_LABEL(label), full ? full : "");
+}
+
+void control_dropdown_set_compact_closed(gtkWIDGET *dropdown) {
+  if (!dropdown || !GTK_IS_DROP_DOWN(dropdown))
+    return;
+  GtkListItemFactory *closed_fac = gtk_signal_list_item_factory_new();
+  g_signal_connect(closed_fac, "setup", G_CALLBACK(compact_dd_setup), NULL);
+  g_signal_connect(closed_fac, "bind", G_CALLBACK(compact_dd_bind_closed),
+                   NULL);
+  gtk_drop_down_set_factory(GTK_DROP_DOWN(dropdown), closed_fac);
+  g_object_unref(closed_fac);
+
+  GtkListItemFactory *list_fac = gtk_signal_list_item_factory_new();
+  g_signal_connect(list_fac, "setup", G_CALLBACK(compact_dd_setup), NULL);
+  g_signal_connect(list_fac, "bind", G_CALLBACK(compact_dd_bind_full), NULL);
+  gtk_drop_down_set_list_factory(GTK_DROP_DOWN(dropdown), list_fac);
+  g_object_unref(list_fac);
 }
 
 void control_dropdown_set_items(gtkWIDGET *dropdown, const char *const *labels,
@@ -3155,8 +3245,7 @@ gtkWIDGET *control_form_row_new(const char *title, const char *subtitle,
                           gtkWIDGET *control) {
   GtkWidget *native_ctrl = control ? UI_INTERNAL_WIDGET(control) : NULL;
   bool stacked = native_ctrl &&
-                 (GTK_IS_DROP_DOWN(native_ctrl) ||
-                  g_object_get_data(G_OBJECT(native_ctrl), "ui-slider") != NULL);
+                 g_object_get_data(G_OBJECT(native_ctrl), "ui-slider") != NULL;
 
   GtkWidget *row = gtk_box_new(
       stacked ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL,
@@ -3184,8 +3273,13 @@ gtkWIDGET *control_form_row_new(const char *title, const char *subtitle,
   gtk_box_append(GTK_BOX(row), text);
   if (native_ctrl) {
     gtk_widget_set_valign(native_ctrl, GTK_ALIGN_CENTER);
-    if (stacked)
+    if (stacked) {
       gtk_widget_set_hexpand(native_ctrl, TRUE);
+    } else if (GTK_IS_DROP_DOWN(native_ctrl)) {
+      gtk_widget_set_hexpand(native_ctrl, FALSE);
+      gtk_widget_set_halign(native_ctrl, GTK_ALIGN_END);
+      gtk_widget_set_size_request(native_ctrl, 140, -1);
+    }
     gtk_box_append(GTK_BOX(row), native_ctrl);
   }
   return (gtkWIDGET *)row;

@@ -192,6 +192,7 @@ typedef struct {
 typedef struct {
   ycMODE active_mode;
   bool mem_limit_enabled;
+  unsigned auto_mem_gib;
   bool thread_spin_enabled;
   bool affinity_mask_enabled;
   bool sqrt_radicand_visible;
@@ -200,11 +201,14 @@ typedef struct {
 
 typedef struct {
   bool running;
+  ycMODE active_mode;
   ycSTATUS status;
   char status_badge[YC_TEXT_MAX];
   double progress_fraction;
   char progress_text[128];
   char meta_text[256];
+  char tile_labels[4][32];
+  char tile_values[4][128];
   const char *result_keys[YC_RESULT_ROW_COUNT];
   char result_values[YC_RESULT_ROW_COUNT][128];
   const char *hw_keys[YC_HW_ROW_COUNT];

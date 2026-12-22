@@ -23,11 +23,22 @@ fi
 
 printf_step "2,${HAMMER} Compiling Qt6 Frontend"
 
+_yc_verified="${YCRUNCHER_BUILD_VERIFIED:-}"
+if [ -z "$_yc_verified" ]; then
+    if [ "${WITH_DEV:-1}" = "1" ] && { command -v y-cruncher >/dev/null 2>&1 || [ -x /usr/bin/y-cruncher ] || [ -x /usr/local/bin/y-cruncher ] || [ -x /opt/y-cruncher/y-cruncher ] || [ -x /usr/lib/y-cruncher/y-cruncher ]; }; then
+        _yc_verified=1
+    else
+        _yc_verified=0
+    fi
+fi
+
 if ! cmake -B "$X3D_BUILD/frontends/qt6" -S src/frontend/qt6 \
     -DCMAKE_BUILD_TYPE="${CMAKE_BUILD_TYPE:-Release}" \
     -DCMAKE_INSTALL_PREFIX="${USR:-/usr}" \
     -DX3D_BUILD_DIR="$X3D_BUILD" \
     -DX3D_DIR_BIN="${DIR_BIN:-/etc/x3d-toggle.d}" \
+    -DWITH_DEV="${WITH_DEV:-1}" \
+    -DYCRUNCHER_BUILD_VERIFIED="$_yc_verified" \
     -DBUILD_TESTING=OFF \
     -Wno-author; then
     printf_step "2,${XOUT} Error: Qt6 configuration failed."

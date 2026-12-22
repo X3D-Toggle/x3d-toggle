@@ -357,7 +357,7 @@ void frame_sync_sidebar_gating(frameSTATE *frame) {
     return;
   bool advanced = client_get_adv_enabled(frame->ipc);
   bool developer = client_get_dev_enabled(frame->ipc);
-  bool yc_avail = pg_ycruncher_is_available();
+  bool yc_avail = yc_build_verified() && developer && yc_state_is_enabled();
   widgets_sync_caps(frame->ipc);
   const modelSTATE *model = client_model_const(frame->ipc);
   if (model && model->vcache[0])

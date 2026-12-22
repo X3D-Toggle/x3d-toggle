@@ -41,6 +41,23 @@ set(X3D_BUILD_DIR "${REPOSITORY_ROOT}/build" CACHE PATH
     "X3D Toggle generated build output directory")
 set(X3D_DIR_BIN "/etc/x3d-toggle.d" CACHE PATH
     "X3D Toggle system configuration directory")
+option(WITH_DEV "Enable Developer Mode build features" ON)
+if(NOT DEFINED YCRUNCHER_BUILD_VERIFIED)
+    if(WITH_DEV)
+        find_program(_x3d_yc_bin NAMES y-cruncher
+            PATHS /usr/local/bin /usr/bin /opt/y-cruncher /usr/lib/y-cruncher)
+        if(_x3d_yc_bin)
+            set(YCRUNCHER_BUILD_VERIFIED 1 CACHE STRING
+                "y-cruncher binary verified at Developer Mode build time")
+        else()
+            set(YCRUNCHER_BUILD_VERIFIED 0 CACHE STRING
+                "y-cruncher binary verified at Developer Mode build time")
+        endif()
+    else()
+        set(YCRUNCHER_BUILD_VERIFIED 0 CACHE STRING
+            "y-cruncher binary verified at Developer Mode build time")
+    endif()
+endif()
 
 set(COMMON_CARD_SOURCES
     "${REPOSITORY_ROOT}/src/frontend/common/cards/cards.c"
@@ -167,6 +184,7 @@ target_compile_definitions(x3d-toggle-qt6
         PACKAGE_VERSION_STR="${X3D_PACKAGE_VERSION}"
         DIR_BIN="${X3D_DIR_BIN}"
         DEV_BUILD_ENABLED=$<IF:$<BOOL:${WITH_DEV}>,1,0>
+        YCRUNCHER_BUILD_VERIFIED=$<IF:$<AND:$<BOOL:${WITH_DEV}>,$<BOOL:${YCRUNCHER_BUILD_VERIFIED}>>,1,0>
         _GNU_SOURCE
 )
 
@@ -230,6 +248,7 @@ if(BUILD_TESTING)
             PACKAGE_VERSION_STR="${X3D_PACKAGE_VERSION}"
             DIR_BIN="${X3D_DIR_BIN}"
             DEV_BUILD_ENABLED=0
+            YCRUNCHER_BUILD_VERIFIED=0
             _GNU_SOURCE
     )
     target_link_libraries(phase7-qt-test
@@ -282,7 +301,8 @@ if(BUILD_TESTING)
             LIBC_NO_BOOTSTRAP
             PACKAGE_VERSION_STR="${X3D_PACKAGE_VERSION}"
             DIR_BIN="${X3D_DIR_BIN}"
-            DEV_BUILD_ENABLED=0
+            DEV_BUILD_ENABLED=1
+            YCRUNCHER_BUILD_VERIFIED=1
             _GNU_SOURCE
     )
     target_link_libraries(phase7-qt-visual-test

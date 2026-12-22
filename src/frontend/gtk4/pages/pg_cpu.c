@@ -445,10 +445,8 @@ static gtkWIDGET *build(const pgCTX *ctx) {
   g_cpu.tb_cpu_dynepp = dynepp;
   g_cpu.tb_cpu_boost = boost;
 
-  gtkWIDGET *grid_items[] = {dynepp, boost};
+  gtkWIDGET *grid_items[] = {dynepp};
   staged_set_grid_items(stg, grid_items, PG_COUNT(grid_items));
-  gtkWIDGET *action_items[] = {floor_btn};
-  staged_set_action_bar(stg, action_items, PG_COUNT(action_items));
 
   gtkWIDGET *btn_save =
       control_button_new(sys_item_label("save-profile", "Save Profile"));
@@ -456,8 +454,29 @@ static gtkWIDGET *build(const pgCTX *ctx) {
       control_button_new(sys_item_label("load-profile", "Load Profile"));
   widget_set_css_class(btn_save, "x3d-cta-btn");
   widget_set_css_class(btn_load, "x3d-cta-btn");
-  staged_add_left_action(stg, btn_save);
-  staged_add_left_action(stg, btn_load);
+  widget_set_expand(btn_save, true, false);
+  widget_set_expand(btn_load, true, false);
+
+  gtkWIDGET *boost_row = control_grid_new();
+  control_grid_set_homogeneous(boost_row, true, false);
+  control_grid_set_spacing(boost_row, 10, 0);
+  widget_set_expand(boost_row, true, false);
+  widget_set_expand(boost, true, false);
+  gtkWIDGET *boost_spacer = control_box_new(false, 0);
+  widget_set_expand(boost_spacer, true, false);
+  gtkWIDGET *prof_sub = control_grid_new();
+  control_grid_set_homogeneous(prof_sub, true, false);
+  control_grid_set_spacing(prof_sub, 8, 0);
+  widget_set_expand(prof_sub, true, false);
+  control_grid_attach(prof_sub, btn_save, 0, 0, 1, 1);
+  control_grid_attach(prof_sub, btn_load, 1, 0, 1, 1);
+  control_grid_attach(boost_row, boost, 0, 0, 1, 1);
+  control_grid_attach(boost_row, boost_spacer, 1, 0, 1, 1);
+  control_grid_attach(boost_row, prof_sub, 2, 0, 1, 1);
+  widget_append(body, boost_row);
+
+  gtkWIDGET *action_items[] = {floor_btn};
+  staged_set_action_bar(stg, action_items, PG_COUNT(action_items));
 
   staged_watch_control(stg, g_cpu.dd_cpu_pstate);
   staged_watch_control(stg, g_cpu.dd_cpu_gov);
@@ -546,8 +565,21 @@ static gtkWIDGET *build(const pgCTX *ctx) {
   g_cpu.tb_sp_dynepp = sp_dynepp;
   g_cpu.tb_sp_boost = sp_boost;
 
-  gtkWIDGET *sp_grid_items[] = {sp_dynepp, sp_boost};
+  gtkWIDGET *sp_grid_items[] = {sp_dynepp};
   staged_set_grid_items(sp_stg, sp_grid_items, PG_COUNT(sp_grid_items));
+  gtkWIDGET *sp_boost_row = control_grid_new();
+  control_grid_set_homogeneous(sp_boost_row, true, false);
+  control_grid_set_spacing(sp_boost_row, 10, 0);
+  widget_set_expand(sp_boost_row, true, false);
+  widget_set_expand(sp_boost, true, false);
+  gtkWIDGET *sp_spacer1 = control_box_new(false, 0);
+  gtkWIDGET *sp_spacer2 = control_box_new(false, 0);
+  widget_set_expand(sp_spacer1, true, false);
+  widget_set_expand(sp_spacer2, true, false);
+  control_grid_attach(sp_boost_row, sp_boost, 0, 0, 1, 1);
+  control_grid_attach(sp_boost_row, sp_spacer1, 1, 0, 1, 1);
+  control_grid_attach(sp_boost_row, sp_spacer2, 2, 0, 1, 1);
+  widget_append(sp_body, sp_boost_row);
   gtkWIDGET *sp_action_items[] = {sp_floor};
   staged_set_action_bar(sp_stg, sp_action_items, PG_COUNT(sp_action_items));
 

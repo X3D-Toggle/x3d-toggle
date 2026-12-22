@@ -24,7 +24,6 @@ typedef struct {
   gtkWIDGET *dd_runtime_state;
   gtkWIDGET *tb_ebpf_enable;
   gtkWIDGET *tb_systemd_persist;
-  gtkWIDGET *tb_adv_options;
 } svcBEHAVIOR_CONTROLS;
 
 static struct {
@@ -137,17 +136,12 @@ static void sync_conflict_banner(void) {
 static void sync_live_rows(void) {
   const modelSTATE *model = client_model_const(g_svc.ctx.ipc);
   bool boot = model && model->policy.valid && model->policy.boot_enabled;
-  bool adv = client_get_adv_enabled(g_svc.ctx.ipc);
   bool autostart = sni_autostart_is_enabled(NULL) != 0;
   g_svc.suppress_live_toggles = true;
   if (g_svc.main.tb_systemd_persist)
     widget_set_active(g_svc.main.tb_systemd_persist, boot);
-  if (g_svc.main.tb_adv_options)
-    widget_set_active(g_svc.main.tb_adv_options, adv);
   if (g_svc.standalone.tb_systemd_persist)
     widget_set_active(g_svc.standalone.tb_systemd_persist, boot);
-  if (g_svc.standalone.tb_adv_options)
-    widget_set_active(g_svc.standalone.tb_adv_options, adv);
   if (g_svc.tb_autostart)
     widget_set_active(g_svc.tb_autostart, autostart);
   g_svc.suppress_live_toggles = false;
@@ -290,37 +284,6 @@ static void on_systemd_persist_changed(gtkWIDGET *tb, void *d) {
   }
 }
 
-static void on_adv_result(const clientJOB_RESULT *result, void *userdata) {
-  (void)userdata;
-  if (!result || result->error != ERR_SUCCESS) {
-    pg_notify(&g_svc.ctx, "Failed to persist Advanced Options state");
-    sync_live_rows();
-    return;
-  }
-  if (g_svc.ctx.poll_dashboard_now)
-    g_svc.ctx.poll_dashboard_now(g_svc.ctx.frame);
-}
-
-static void on_adv_options_changed(gtkWIDGET *tb, void *d) {
-  (void)d;
-  if (g_svc.suppress_live_toggles)
-    return;
-  bool enabled = widget_get_active(tb);
-  g_svc.suppress_live_toggles = true;
-  if (g_svc.main.tb_adv_options && g_svc.main.tb_adv_options != tb)
-    widget_set_active(g_svc.main.tb_adv_options, enabled);
-  if (g_svc.standalone.tb_adv_options && g_svc.standalone.tb_adv_options != tb)
-    widget_set_active(g_svc.standalone.tb_adv_options, enabled);
-  g_svc.suppress_live_toggles = false;
-  client_set_adv_enabled(g_svc.ctx.ipc, enabled);
-  if (g_svc.ctx.sync_sidebar_gating)
-    g_svc.ctx.sync_sidebar_gating(g_svc.ctx.frame);
-  const buttonSPEC *btn = button_find("advanced");
-  if (btn)
-    (void)client_queue_button(g_svc.ctx.ipc, btn, enabled, false,
-                              on_adv_result, NULL);
-}
-
 static gtkWIDGET *build_service_behavior_card(svcBEHAVIOR_CONTROLS *c,
                                               bool standalone) {
   gtkWIDGET *stg = staged_new("SERVICE BEHAVIOR", standalone);
@@ -354,12 +317,23 @@ static gtkWIDGET *build_service_behavior_card(svcBEHAVIOR_CONTROLS *c,
                           c->dd_runtime_state));
 
   c->tb_watch_mode = control_toggle_new("Watch Mode");
-  c->tb_ebpf_enable = control_toggle_new("eBPF Scheduler");
+  c->tb_ebpf_enable = control_toggle_new("Prefer eBPF Detection");
   c->tb_systemd_persist = control_toggle_new("Systemd Unit");
-  c->tb_adv_options = control_toggle_new("Advanced Options");
-  gtkWIDGET *titems[] = {c->tb_watch_mode, c->tb_ebpf_enable,
-                         c->tb_systemd_persist, c->tb_adv_options};
-  staged_set_grid_items(stg, titems, PG_COUNT(titems));
+  gtkWIDGET *watch_items[] = {c->tb_watch_mode};
+  staged_set_grid_items(stg, watch_items, PG_COUNT(watch_items));
+
+  gtkWIDGET *ebpf_boot_grid = control_grid_new();
+  control_grid_set_homogeneous(ebpf_boot_grid, true, false);
+  control_grid_set_spacing(ebpf_boot_grid, 10, 0);
+  widget_set_expand(ebpf_boot_grid, true, false);
+  widget_set_expand(c->tb_ebpf_enable, true, false);
+  widget_set_expand(c->tb_systemd_persist, true, false);
+  gtkWIDGET *ebpf_spacer = control_box_new(false, 0);
+  widget_set_expand(ebpf_spacer, true, false);
+  control_grid_attach(ebpf_boot_grid, c->tb_ebpf_enable, 0, 0, 1, 1);
+  control_grid_attach(ebpf_boot_grid, ebpf_spacer, 1, 0, 1, 1);
+  control_grid_attach(ebpf_boot_grid, c->tb_systemd_persist, 2, 0, 1, 1);
+  widget_append(body, ebpf_boot_grid);
 
   staged_watch_control(stg, control_slider_widget(c->sc_polling_interval));
   staged_watch_control(stg, control_slider_widget(c->sc_load_threshold));
@@ -370,7 +344,6 @@ static gtkWIDGET *build_service_behavior_card(svcBEHAVIOR_CONTROLS *c,
   staged_watch_control(stg, c->tb_ebpf_enable);
   widget_connect_changed(c->tb_systemd_persist, on_systemd_persist_changed,
                          NULL);
-  widget_connect_changed(c->tb_adv_options, on_adv_options_changed, NULL);
 
   staged_connect_default(stg, on_service_default, c);
   staged_connect_cancel(stg, on_service_cancel, c);

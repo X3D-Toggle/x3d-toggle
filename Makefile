@@ -10,7 +10,7 @@ CFLAGS        		?= -Wall -O2 -Wextra -Werror=implicit-function-declaration -D_GN
 USER_CFLAGS          = -DBPF_NO_PRESERVE_ACCESS_INDEX
 LDFLAGS              = # intentionally empty; linker flags may be provided externally
 HARDEN_LDFLAGS       = $(LDFLAGS) -Wl,-z,relro,-z,now -pie
-INCLUDES             = -I$(DIR_BUILD) -Iinclude -Isrc/frontend/common -Isrc/frontend/common/cards -Iextras/stubs -Isrc/runtime -Isrc/cli -Isrc/runtime/engine -Isrc/runtime/engine/polling -Isrc/runtime/engine/bpf -DPACKAGE_VERSION_STR=\"$(PACKAGE_VERSION)\" -DDEV_BUILD_ENABLED=$(WITH_DEV) -DUSR_LIBS=\"$(USR_LIBS)\" -DVAR_LOGS=\"$(VAR_LOGS)\" -DVAR_AUDITS=\"$(VAR_AUDITS)\" -DVAR_DUMPS=\"$(VAR_DUMPS)\" -DDIR_BIN=\"$(DIR_BIN)\" -DDIR_RUN=\"$(DIR_RUN)\"
+INCLUDES             = -I$(DIR_BUILD) -Iinclude -Isrc/frontend/common -Isrc/frontend/common/cards -Iextras/stubs -Isrc/runtime -Isrc/cli -Isrc/runtime/engine -Isrc/runtime/engine/polling -Isrc/runtime/engine/bpf -DPACKAGE_VERSION_STR=\"$(PACKAGE_VERSION)\" -DDEV_BUILD_ENABLED=$(WITH_DEV) -DYCRUNCHER_BUILD_VERIFIED=$(YCRUNCHER_BUILD_VERIFIED) -DUSR_LIBS=\"$(USR_LIBS)\" -DVAR_LOGS=\"$(VAR_LOGS)\" -DVAR_AUDITS=\"$(VAR_AUDITS)\" -DVAR_DUMPS=\"$(VAR_DUMPS)\" -DDIR_BIN=\"$(DIR_BIN)\" -DDIR_RUN=\"$(DIR_RUN)\"
 LIBS          		 = -lbpf -lsystemd -lpthread -lrt -pthread -lc
 CLI           		 = -DCLI_BUILD
 BACKEND         	 = -DBACKEND
@@ -76,7 +76,7 @@ NAME_ZENITY      = x3d-toggle-zenity
 
 export BUILD_DIR ?= build
 export DIR_BUILD ?= $(BUILD_DIR)
-FRAMEWORK_ENV    = X3D_BUILD="$(abspath $(DIR_BUILD))" X3D_BIN="$(abspath $(BIN))"
+FRAMEWORK_ENV    = X3D_BUILD="$(abspath $(DIR_BUILD))" X3D_BIN="$(abspath $(BIN))" WITH_DEV="$(WITH_DEV)" YCRUNCHER_BUILD_VERIFIED="$(YCRUNCHER_BUILD_VERIFIED)"
 PACKAGE_VERSION  ?= 2.2.0
 PACKAGE_RELEASE  ?= 1
 PACKAGE_SRC      ?= $(DIR_BUILD)/src
@@ -136,6 +136,7 @@ GTK4_CFLAGS      = -Wall -O2 -Wextra -Werror=implicit-function-declaration -I$(D
                    -DPACKAGE_VERSION_STR=\"$(PACKAGE_VERSION)\" \
                    -DDIR_BIN=\"$(DIR_BIN)\" \
                    -DDEV_BUILD_ENABLED=$(WITH_DEV) \
+                   -DYCRUNCHER_BUILD_VERIFIED=$(YCRUNCHER_BUILD_VERIFIED) \
                    -D_GNU_SOURCE -DGUI_BUILD \
                    -DLIBC_NO_BOOTSTRAP -pthread -fPIE
 GTK4_THREAD_LIBS = -pthread
@@ -171,6 +172,11 @@ endif
 # while installing the optional developer payload requires `make install-dev`
 # (or `make install INSTALL_DEV=1`).
 WITH_DEV         ?= 1
+ifeq ($(WITH_DEV),1)
+YCRUNCHER_BUILD_VERIFIED ?= $(shell if command -v y-cruncher >/dev/null 2>&1 || [ -x /usr/bin/y-cruncher ] || [ -x /usr/local/bin/y-cruncher ] || [ -x /opt/y-cruncher/y-cruncher ] || [ -x /usr/lib/y-cruncher/y-cruncher ]; then echo 1; else echo 0; fi)
+else
+YCRUNCHER_BUILD_VERIFIED ?= 0
+endif
 INSTALL_DEV      ?= 0
 SRCS_DEV         = $(if $(filter 1,$(WITH_DEV)),extras/dev/dev-diagnostics.c)
 

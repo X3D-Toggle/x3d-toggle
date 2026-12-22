@@ -30,8 +30,8 @@ void linker_init(const pgCTX *ctx) {
   g_modules[5] = pg_config_get_module();
   g_modules[6] = pg_thread_get_module();
   g_modules[7] = pg_dev_get_module();
-  g_modules[8] = pg_profile_get_module();
-  g_modules[9] = pg_ycruncher_get_module();
+  g_modules[8] = pg_ycruncher_get_module();
+  g_modules[9] = pg_profile_get_module();
   g_modules[10] = pg_extras_get_module();
   g_initialized = ctx != NULL;
 }

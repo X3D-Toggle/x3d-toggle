@@ -45,6 +45,7 @@
 #include <QStandardPaths>
 #include <QStyle>
 #include <QStyleOptionButton>
+#include <QStyleOptionComboBox>
 #include <QStylePainter>
 #include <QToolButton>
 #include <QUrl>
@@ -141,6 +142,39 @@ QColor SweepButton::resolveTextColor() const
     return c.normal;
 }
 
+static int longestWordWidth(const QFontMetrics &fm, const QString &label)
+{
+    int maxW = 0;
+    const QStringList words = label.split(
+        QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
+    for (const QString &w : words)
+        maxW = std::max(maxW, fm.horizontalAdvance(w));
+    return maxW;
+}
+
+static QFont fittedButtonFont(const QFont &base, const QString &label,
+                              int availW)
+{
+    if (label.isEmpty() || availW <= 20)
+        return base;
+    const QFontMetrics fm(base);
+    const int maxWord = longestWordWidth(fm, label);
+    if (maxWord <= availW)
+        return base;
+    QFont shrunk = base;
+    const qreal ratio = static_cast<qreal>(availW) / static_cast<qreal>(maxWord);
+    if (shrunk.pointSizeF() > 0.0) {
+        const qreal basePt = shrunk.pointSizeF();
+        shrunk.setPointSizeF(std::max(std::max(7.5, basePt - 2.5),
+                                      basePt * ratio));
+    } else if (shrunk.pixelSize() > 0) {
+        const int basePx = shrunk.pixelSize();
+        shrunk.setPixelSize(std::max(std::max(9, basePx - 3),
+                                     static_cast<int>(basePx * ratio)));
+    }
+    return shrunk;
+}
+
 bool SweepButton::hasHeightForWidth() const
 {
     return true;
@@ -149,13 +183,14 @@ bool SweepButton::hasHeightForWidth() const
 int SweepButton::heightForWidth(int width) const
 {
     const QString label = displayText();
-    const int padX = 18;
+    const int padX = 12;
     const int padY = 12;
     const int iconW = (!icon().isNull() && !label.isEmpty())
                           ? (iconSize().width() + 6)
                           : 0;
     const int availW = std::max(24, width - padX - iconW);
-    const QRect bounds = fontMetrics().boundingRect(
+    const QFontMetrics fm(fittedButtonFont(font(), label, availW));
+    const QRect bounds = fm.boundingRect(
         QRect(0, 0, availW, 1000), Qt::AlignCenter | Qt::TextWordWrap, label);
     const int contentH =
         std::max(bounds.height(), icon().isNull() ? 0 : iconSize().height());
@@ -186,14 +221,14 @@ QSize SweepButton::sizeHint() const
 QSize SweepButton::minimumSizeHint() const
 {
     const QSizePolicy::Policy hp = sizePolicy().horizontalPolicy();
+    const QString label = displayText();
+    const int iconW = (!icon().isNull() && !label.isEmpty())
+                          ? (iconSize().width() + 6)
+                          : (icon().isNull() ? 0 : iconSize().width());
     if (hp == QSizePolicy::Fixed || hp == QSizePolicy::Maximum ||
         hp == QSizePolicy::Minimum) {
-        const QString label = displayText();
         const int padX = 24;
         const int padY = 12;
-        const int iconW = (!icon().isNull() && !label.isEmpty())
-                              ? (iconSize().width() + 6)
-                              : (icon().isNull() ? 0 : iconSize().width());
         const QRect single = fontMetrics().boundingRect(
             QRect(0, 0, 1000, 1000), Qt::AlignCenter, label);
         const int w = std::max(44, single.width() + iconW + padX);
@@ -205,7 +240,17 @@ QSize SweepButton::minimumSizeHint() const
         return QSize(w, h);
     }
     const int h = width() > 40 ? heightForWidth(width()) : minOuterHeight();
-    return QSize(0, h);
+    if (hp == QSizePolicy::Ignored)
+        return QSize(0, h);
+    const QFontMetrics fm = fontMetrics();
+    const int wordW = longestWordWidth(fm, label);
+    int minW = std::max(44, wordW + iconW + 18);
+    if (property("compactSingleAction").toBool()) {
+        const QRect single = fm.boundingRect(
+            QRect(0, 0, 1000, 1000), Qt::AlignCenter, label);
+        minW = std::max(minW, std::min(single.width() + iconW + 22, 180));
+    }
+    return QSize(minW, h);
 }
 
 void SweepButton::enterEvent(QEnterEvent *event)
@@ -242,19 +287,21 @@ void SweepButton::paintEvent(QPaintEvent *event)
     opt.icon = QIcon();
     p.drawControl(QStyle::CE_PushButtonBevel, opt);
 
-    const QRect content = rect().adjusted(8, 5, -8, -5);
+    const QRect content = rect().adjusted(5, 5, -5, -5);
     const QString label = displayText();
     const bool hasIcon = !icon().isNull();
     const QSize isz = hasIcon ? iconSize() : QSize();
     const int iconGap = (hasIcon && !label.isEmpty()) ? 6 : 0;
 
     p.setRenderHint(QPainter::Antialiasing, true);
-    p.setFont(font());
     p.setPen(resolveTextColor());
 
     if (hasIcon && !label.isEmpty()) {
         const int availW = std::max(16, content.width() - isz.width() - iconGap);
-        const QRect tb = fontMetrics().boundingRect(
+        const QFont drawFont = fittedButtonFont(font(), label, availW);
+        p.setFont(drawFont);
+        const QFontMetrics fm(drawFont);
+        const QRect tb = fm.boundingRect(
             QRect(0, 0, availW, content.height() + 200),
             Qt::AlignCenter | Qt::TextWordWrap, label);
         const int blockW = std::min(content.width(),
@@ -275,6 +322,8 @@ void SweepButton::paintEvent(QPaintEvent *event)
         icon().paint(&p, content, Qt::AlignCenter,
                      isEnabled() ? QIcon::Normal : QIcon::Disabled);
     } else if (!label.isEmpty()) {
+        const QFont drawFont = fittedButtonFont(font(), label, content.width());
+        p.setFont(drawFont);
         p.drawText(content, Qt::AlignCenter | Qt::TextWordWrap, label);
     }
 
@@ -319,6 +368,54 @@ void makeOpaqueComboPopup(QComboBox *combo)
 {
     styleComboBoxPopup(combo);
 }
+
+class CompactLabelComboBox final : public QComboBox {
+public:
+    using QComboBox::QComboBox;
+
+    QSize sizeHint() const override
+    {
+        QSize sz = QComboBox::sizeHint();
+        int maxText = 0;
+        const QFontMetrics fm(font());
+        for (int i = 0; i < count(); ++i) {
+            QString t = itemText(i);
+            const qsizetype p = t.indexOf(QStringLiteral(" ("));
+            if (p > 0)
+                t = t.left(p).trimmed();
+            maxText = std::max(maxText, fm.horizontalAdvance(t));
+        }
+        if (maxText > 0)
+            sz.setWidth(std::max(minimumWidth(), maxText + 52));
+        return sz;
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QStylePainter painter(this);
+        painter.setPen(palette().color(QPalette::Text));
+        QStyleOptionComboBox opt;
+        initStyleOption(&opt);
+        const qsizetype paren = opt.currentText.indexOf(QStringLiteral(" ("));
+        if (paren > 0)
+            opt.currentText = opt.currentText.left(paren).trimmed();
+        painter.drawComplexControl(QStyle::CC_ComboBox, opt);
+        painter.drawControl(QStyle::CE_ComboBoxLabel, opt);
+    }
+
+    void showPopup() override
+    {
+        if (QAbstractItemView *v = view()) {
+            int maxW = width();
+            const QFontMetrics fm(v->font());
+            for (int i = 0; i < count(); ++i)
+                maxW = std::max(maxW, fm.horizontalAdvance(itemText(i)) + 36);
+            v->setMinimumWidth(maxW);
+        }
+        QComboBox::showPopup();
+    }
+};
 
 bool validProfileToken(const QString &value)
 {
@@ -439,30 +536,71 @@ QString subsectionBeforeItem(const QString &cardId, const QString &itemId)
     return {};
 }
 
+int pillColumnsForCard(const QString &specId)
+{
+    if (specId == QStringLiteral("network-settings"))
+        return 2;
+    return 3;
+}
+
 void packPillGrid(QGridLayout *grid, const QVector<QWidget *> &widgets,
                   int maxCols)
 {
     if (!grid)
         return;
     const int n = static_cast<int>(widgets.size());
-    if (n == 1) {
-        grid->setColumnStretch(0, 0);
-        grid->setColumnStretch(1, 1);
-        grid->setColumnStretch(2, 0);
-        QWidget *w = widgets.at(0);
-        w->setMinimumWidth(180);
-        w->setMaximumWidth(360);
-        grid->addWidget(w, 0, 0, 1, 1, Qt::AlignLeft);
+    if (n == 0)
         return;
-    }
-    const int cols = std::max(1, std::min(maxCols, std::max(1, n)));
+    const int cols = std::clamp(maxCols, 1, 3);
     for (int c = 0; c < 3; ++c)
         grid->setColumnStretch(c, c < cols ? 1 : 0);
     for (int idx = 0; idx < n; ++idx) {
         const int r = idx / cols;
         const int c = idx % cols;
-        const bool lastAlone = (idx == n - 1) && (c == 0) && (n > 1);
-        grid->addWidget(widgets.at(idx), r, c, 1, lastAlone ? cols : 1);
+        QWidget *w = widgets.at(idx);
+        w->setMinimumWidth(0);
+        w->setMaximumWidth(QWIDGETSIZE_MAX);
+        QSizePolicy sp(n < cols ? QSizePolicy::Expanding : QSizePolicy::Ignored,
+                       QSizePolicy::Minimum);
+        sp.setHeightForWidth(true);
+        w->setSizePolicy(sp);
+        grid->addWidget(w, r, c, 1, 1);
+    }
+    if (n < cols) {
+        for (int c = n; c < cols; ++c)
+            grid->addItem(
+                new QSpacerItem(0, 0, QSizePolicy::Expanding,
+                                QSizePolicy::Minimum),
+                0, c);
+    }
+}
+
+void packCompactActionGrid(QGridLayout *grid, const QVector<QWidget *> &widgets,
+                           int cols = 3)
+{
+    if (!grid || widgets.isEmpty())
+        return;
+    const int effCols = std::clamp(cols, 1, 3);
+    for (int c = 0; c < effCols; ++c)
+        grid->setColumnStretch(c, 1);
+    const int n = static_cast<int>(widgets.size());
+    for (int idx = 0; idx < n; ++idx) {
+        QWidget *w = widgets.at(idx);
+        w->setMinimumWidth(0);
+        w->setProperty("compactSingleAction", n == 1);
+        QSizePolicy sp(n < effCols ? QSizePolicy::Expanding
+                                   : QSizePolicy::Ignored,
+                       QSizePolicy::Minimum);
+        sp.setHeightForWidth(true);
+        w->setSizePolicy(sp);
+        grid->addWidget(w, idx / effCols, idx % effCols, 1, 1);
+    }
+    if (n < effCols) {
+        for (int c = n; c < effCols; ++c)
+            grid->addItem(
+                new QSpacerItem(0, 0, QSizePolicy::Expanding,
+                                QSizePolicy::Minimum),
+                0, c);
     }
 }
 
@@ -920,6 +1058,22 @@ void CardPresenter::updateSnapshot(
         if (!m_devModeToggle->isEnabled())
             m_devModeToggle->setEnabled(true);
     }
+    const bool showYcControls =
+        yc_build_verified() &&
+        (model.developerEnabled || model.forceUnsupported);
+    if (m_ycEnableToggle) {
+        if (m_ycEnableToggle->isVisible() != showYcControls)
+            m_ycEnableToggle->setVisible(showYcControls);
+        const bool ycOn = yc_state_is_enabled();
+        if (m_ycEnableToggle->isChecked() != ycOn) {
+            QSignalBlocker blocker(m_ycEnableToggle);
+            m_ycEnableToggle->setChecked(ycOn);
+        }
+    }
+    if (m_ycBinaryCard && m_ycBinaryCard->isVisible() != showYcControls) {
+        m_ycBinaryCard->setVisible(showYcControls);
+        relayoutCards(true);
+    }
     if (m_serviceAdvToggle && !m_busy) {
         if (m_serviceAdvToggle->isChecked() != model.advancedEnabled) {
             QSignalBlocker blocker(m_serviceAdvToggle);
@@ -1271,8 +1425,7 @@ void CardPresenter::updateSnapshot(
             card->group->setVisible(anyVisible);
             visibilityChanged = true;
         }
-        const int maxPillCols =
-            itemText(card->spec->id) == QStringLiteral("hardware-modes") ? 3 : 2;
+        const int maxPillCols = pillColumnsForCard(itemText(card->spec->id));
         for (CardState::PillSection &section : card->pillSections) {
             if (!section.grid)
                 continue;
@@ -1928,14 +2081,34 @@ void CardPresenter::buildCards()
         if (const cardSPEC *behavior =
                 m_controller->cardById("service-behavior")) {
             if (CardState *state = buildCard(behavior)) {
-                auto *nestedRow = new QHBoxLayout();
-                nestedRow->setContentsMargins(0, 4, 0, 2);
-                nestedRow->setSpacing(10);
+                ItemState *ebpfItem = nullptr;
+                for (ItemState *it : state->items) {
+                    if (it && it->item &&
+                        itemText(it->item->id) == QStringLiteral("ebpf")) {
+                        ebpfItem = it;
+                        break;
+                    }
+                }
+                if (ebpfItem) {
+                    for (CardState::PillSection &sec : state->pillSections) {
+                        if (sec.items.removeAll(ebpfItem) > 0 && sec.grid) {
+                            sec.grid->removeWidget(ebpfItem->widget);
+                        }
+                    }
+                }
+                auto *nestedGrid = new QGridLayout();
+                nestedGrid->setContentsMargins(0, 6, 0, 2);
+                nestedGrid->setHorizontalSpacing(10);
+                nestedGrid->setColumnStretch(0, 1);
+                nestedGrid->setColumnStretch(1, 1);
+                nestedGrid->setColumnStretch(2, 1);
+
                 m_serviceBootToggle =
                     new SweepButton(QStringLiteral("Systemd Unit"),
                                     state->group);
                 m_serviceBootToggle->setCheckable(true);
                 m_serviceBootToggle->setProperty("toggleButton", true);
+                m_serviceBootToggle->setMinimumWidth(0);
                 m_serviceBootToggle->setSizePolicy(QSizePolicy::Expanding,
                                                    QSizePolicy::Fixed);
                 connect(m_serviceBootToggle, &QPushButton::toggled, this,
@@ -1947,27 +2120,16 @@ void CardPresenter::buildCards()
                                 (void)m_controller->requestRefresh(
                                     CARD_PAGE_SERVICE);
                         });
-                m_serviceAdvToggle =
-                    new SweepButton(QStringLiteral("Advanced Options"),
-                                    state->group);
-                m_serviceAdvToggle->setCheckable(true);
-                m_serviceAdvToggle->setProperty("toggleButton", true);
-                m_serviceAdvToggle->setSizePolicy(QSizePolicy::Expanding,
-                                                  QSizePolicy::Fixed);
-                connect(m_serviceAdvToggle, &QPushButton::toggled, this,
-                        [this](bool enabled) {
-                            const QString cmd =
-                                QStringLiteral("SET_CONFIG ADVANCED_CONFIG_ENABLE %1")
-                                    .arg(enabled ? 1 : 0);
-                            if (m_controller->requestCommands(95, {cmd}))
-                                (void)m_controller->requestRefresh(
-                                    CARD_PAGE_SERVICE);
-                        });
-                nestedRow->addWidget(m_serviceBootToggle, 1);
-                nestedRow->addWidget(m_serviceAdvToggle, 1);
+                if (ebpfItem && ebpfItem->widget)
+                    nestedGrid->addWidget(ebpfItem->widget, 0, 0, 1, 1);
+                nestedGrid->addItem(
+                    new QSpacerItem(0, 0, QSizePolicy::Expanding,
+                                    QSizePolicy::Minimum),
+                    0, 1);
+                nestedGrid->addWidget(m_serviceBootToggle, 0, 2, 1, 1);
                 if (auto *vbox = qobject_cast<QVBoxLayout *>(
                         state->group->layout()))
-                    vbox->addLayout(nestedRow);
+                    vbox->addLayout(nestedGrid);
                 appendLayoutCard(state->group,
                                  QStringLiteral("service-behavior"), false);
             }
@@ -2028,7 +2190,7 @@ void CardPresenter::buildCards()
                         (void)m_controller->requestRefresh(CARD_PAGE_SERVICE);
                 });
         lcBtns.push_back(m_serviceAutostartToggle);
-        packPillGrid(lcGrid, lcBtns, 2);
+        packPillGrid(lcGrid, lcBtns, 3);
         lcLay->addLayout(lcGrid);
         appendLayoutCard(lcGroup, QStringLiteral("lifecycle-modes"), false);
         if (const cardSPEC *desktop =
@@ -2159,6 +2321,11 @@ void CardPresenter::buildCards()
             ycBtnRow->addWidget(ycApplyBtn, 1);
             ycBtnRow->addWidget(ycProbeBtn, 1);
             ycV->addLayout(ycBtnRow);
+            m_ycBinaryCard = ycGroup;
+            m_ycBinaryCard->setVisible(
+                yc_build_verified() &&
+                (m_controller->modelState().developerEnabled ||
+                 m_controller->modelState().forceUnsupported));
             appendLayoutCard(ycGroup, QStringLiteral("ycruncher-binary-path"),
                              false);
 
@@ -2167,9 +2334,9 @@ void CardPresenter::buildCards()
             docsGroup->setMinimumWidth(0);
             docsGroup->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Maximum);
             docsGroup->setProperty("cardMode", QStringLiteral("immediate"));
-            auto *docsLayout = new QVBoxLayout(docsGroup);
+            auto *docsLayout = new QGridLayout(docsGroup);
             docsLayout->setContentsMargins(14, 10, 14, 14);
-            docsLayout->setSpacing(8);
+            docsLayout->setHorizontalSpacing(10);
             auto *docsButton =
                 new SweepButton(QStringLiteral("Document Viewer"), docsGroup);
             docsButton->setProperty("popupAction", true);
@@ -2182,7 +2349,7 @@ void CardPresenter::buildCards()
                 emit actionRequested(QStringLiteral("documentation"),
                                      QStringLiteral("doc-viewer"));
             });
-            docsLayout->addWidget(docsButton);
+            packCompactActionGrid(docsLayout, {docsButton}, 3);
             appendLayoutCard(docsGroup, QStringLiteral("documentation-lore"),
                              false);
 
@@ -2191,6 +2358,10 @@ void CardPresenter::buildCards()
                 if (CardState *state = buildCard(
                         options, QStringLiteral("Emergency Override"),
                         kSafetyItemIds)) {
+                    state->group->setTitle(QString());
+                    state->group->setProperty("titleless", true);
+                    state->group->setAccessibleName(
+                        QStringLiteral("Emergency Override"));
                     state->group->setProperty("cardMode",
                                               QStringLiteral("danger"));
                     if (auto *vb = qobject_cast<QVBoxLayout *>(
@@ -2204,18 +2375,80 @@ void CardPresenter::buildCards()
                             state->group);
                         desc->setProperty("rowSubtitle", true);
                         desc->setWordWrap(true);
-                        vb->insertWidget(0, desc);
+                        vb->addWidget(desc);
                     }
                     appendLayoutCard(state->group,
                                      QStringLiteral("emergency-override"),
                                      false);
                 }
             }
+            auto *gatesBox = new QGroupBox(this);
+            gatesBox->setObjectName(QStringLiteral("extrasFeatureGates"));
+            gatesBox->setMinimumWidth(0);
+            gatesBox->setProperty("titleless", true);
+            gatesBox->setSizePolicy(QSizePolicy::Expanding,
+                                    QSizePolicy::Maximum);
+            auto *gatesLay = new QVBoxLayout(gatesBox);
+            gatesLay->setContentsMargins(0, 2, 0, 2);
+            gatesLay->setSpacing(10);
+
+            auto *advYcRow = new QHBoxLayout();
+            advYcRow->setContentsMargins(0, 0, 0, 0);
+            advYcRow->setSpacing(10);
+            m_serviceAdvToggle =
+                new SweepButton(QStringLiteral("Advanced Options"), gatesBox);
+            m_serviceAdvToggle->setObjectName(
+                QStringLiteral("extrasAdvancedToggle"));
+            m_serviceAdvToggle->setCheckable(true);
+            m_serviceAdvToggle->setProperty("toggleButton", true);
+            m_serviceAdvToggle->setSizePolicy(QSizePolicy::Maximum,
+                                              QSizePolicy::Fixed);
+            connect(m_serviceAdvToggle, &QPushButton::toggled, this,
+                    [this](bool enabled) {
+                        const QString cmd =
+                            QStringLiteral(
+                                "SET_CONFIG ADVANCED_CONFIG_ENABLE %1")
+                                .arg(enabled ? 1 : 0);
+                        if (m_controller->requestCommands(95, {cmd}))
+                            (void)m_controller->requestRefresh(
+                                CARD_PAGE_EXTRAS);
+                    });
+
+            m_ycEnableToggle =
+                new SweepButton(QStringLiteral("Y-Cruncher"), gatesBox);
+            m_ycEnableToggle->setObjectName(
+                QStringLiteral("extrasYcruncherToggle"));
+            m_ycEnableToggle->setCheckable(true);
+            m_ycEnableToggle->setProperty("toggleButton", true);
+            m_ycEnableToggle->setSizePolicy(QSizePolicy::Maximum,
+                                            QSizePolicy::Fixed);
+            m_ycEnableToggle->setChecked(yc_state_is_enabled());
+            const bool initShowYc =
+                yc_build_verified() &&
+                (m_controller->modelState().developerEnabled ||
+                 m_controller->modelState().forceUnsupported);
+            m_ycEnableToggle->setVisible(initShowYc);
+            connect(m_ycEnableToggle, &QPushButton::toggled, this,
+                    [this](bool enabled) {
+                        (void)yc_state_set_enabled(enabled);
+                        emit ycruncherStateChanged();
+                    });
+
+            advYcRow->addWidget(m_serviceAdvToggle, 0);
+            advYcRow->addWidget(m_ycEnableToggle, 0);
+            advYcRow->addStretch(1);
+            gatesLay->addLayout(advYcRow);
+
+            auto *devRow = new QHBoxLayout();
+            devRow->setContentsMargins(0, 0, 0, 0);
+            devRow->setSpacing(10);
             m_devModeToggle =
-                new SweepButton(QStringLiteral("Developer Options"), this);
+                new SweepButton(QStringLiteral("Developer Options"), gatesBox);
+            m_devModeToggle->setObjectName(
+                QStringLiteral("extrasDeveloperToggle"));
             m_devModeToggle->setCheckable(true);
             m_devModeToggle->setProperty("toggleButton", true);
-            m_devModeToggle->setSizePolicy(QSizePolicy::Expanding,
+            m_devModeToggle->setSizePolicy(QSizePolicy::Maximum,
                                            QSizePolicy::Fixed);
             connect(m_devModeToggle, &QPushButton::toggled, this,
                     [this](bool enabled) {
@@ -2226,8 +2459,12 @@ void CardPresenter::buildCards()
                             (void)m_controller->requestRefresh(
                                 CARD_PAGE_EXTRAS);
                     });
-            appendLayoutCard(m_devModeToggle,
-                             QStringLiteral("developer-options"), false);
+            devRow->addWidget(m_devModeToggle, 0);
+            devRow->addStretch(1);
+            gatesLay->addLayout(devRow);
+
+            appendLayoutCard(gatesBox, QStringLiteral("developer-options"),
+                             false);
         } else if (const cardSPEC *desktop =
                        m_controller->cardById("desktop-options")) {
             if (CardState *state = buildCard(
@@ -2272,6 +2509,12 @@ void CardPresenter::buildCards()
             aboutKv->setTextFormat(Qt::RichText);
             aboutKv->setProperty("summaryValue", true);
             aboutKv->setCursor(Qt::PointingHandCursor);
+            auto *ycNotice =
+                new QLabel(QString::fromUtf8(yc_license_disclaimer()),
+                           aboutGroup);
+            ycNotice->setProperty("rowSubtitle", true);
+            ycNotice->setWordWrap(true);
+            ycNotice->setCursor(Qt::PointingHandCursor);
             m_aboutHoverHint = new QLabel(
                 QStringLiteral("Click to view the repository for the project."),
                 aboutGroup);
@@ -2279,10 +2522,12 @@ void CardPresenter::buildCards()
             m_aboutHoverHint->setCursor(Qt::PointingHandCursor);
             m_aboutHoverHint->setVisible(false);
             aboutLayout->addWidget(aboutKv);
+            aboutLayout->addWidget(ycNotice);
             aboutLayout->addWidget(m_aboutHoverHint);
             m_aboutFooter = aboutGroup;
             aboutGroup->installEventFilter(this);
             aboutKv->installEventFilter(this);
+            ycNotice->installEventFilter(this);
             m_aboutHoverHint->installEventFilter(this);
             appendLayoutCard(aboutGroup, QStringLiteral("about"), true);
         }
@@ -2487,9 +2732,12 @@ void CardPresenter::buildGpuPage()
 
     auto *launchRow = new QWidget(this);
     launchRow->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Maximum);
-    auto *launchLayout = new QHBoxLayout(launchRow);
-    launchLayout->setContentsMargins(0, 0, 0, 0);
-    launchLayout->setSpacing(10);
+    auto *launchGrid = new QGridLayout(launchRow);
+    launchGrid->setContentsMargins(0, 0, 0, 0);
+    launchGrid->setHorizontalSpacing(10);
+    launchGrid->setColumnStretch(0, 1);
+    launchGrid->setColumnStretch(1, 1);
+    launchGrid->setColumnStretch(2, 1);
 
     auto launchExternal = [this](const QString &itemId) {
         MutationRequest req;
@@ -2501,25 +2749,25 @@ void CardPresenter::buildGpuPage()
         (void)m_controller->apply({req});
     };
 
-    m_gpuLactButton = new SweepButton(QStringLiteral("LACT"), launchRow);
-    m_gpuLactButton->setProperty("primaryAction", true);
-    m_gpuLactButton->setMinimumWidth(160);
-    m_gpuLactButton->setMaximumWidth(320);
-    m_gpuLactButton->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    connect(m_gpuLactButton, &QPushButton::clicked, this,
-            [launchExternal] { launchExternal(QStringLiteral("launch-lact")); });
-
     m_gpuCoreCtrlButton =
         new SweepButton(QStringLiteral("CoreCtrl"), launchRow);
+    m_gpuCoreCtrlButton->setObjectName(QStringLiteral("gpuCoreCtrlButton"));
     m_gpuCoreCtrlButton->setProperty("primaryAction", true);
-    m_gpuCoreCtrlButton->setMinimumWidth(160);
-    m_gpuCoreCtrlButton->setMaximumWidth(320);
+    m_gpuCoreCtrlButton->setMinimumWidth(0);
     m_gpuCoreCtrlButton->setSizePolicy(QSizePolicy::Expanding,
                                        QSizePolicy::Fixed);
     connect(m_gpuCoreCtrlButton, &QPushButton::clicked, this,
             [launchExternal] {
                 launchExternal(QStringLiteral("launch-corectrl"));
             });
+
+    m_gpuLactButton = new SweepButton(QStringLiteral("LACT"), launchRow);
+    m_gpuLactButton->setObjectName(QStringLiteral("gpuLactButton"));
+    m_gpuLactButton->setProperty("primaryAction", true);
+    m_gpuLactButton->setMinimumWidth(0);
+    m_gpuLactButton->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    connect(m_gpuLactButton, &QPushButton::clicked, this,
+            [launchExternal] { launchExternal(QStringLiteral("launch-lact")); });
 
     m_gpuNoToolsLabel = new QLabel(
         QStringLiteral("No supported GPU launcher installed (LACT, CoreCtrl)"),
@@ -2529,15 +2777,30 @@ void CardPresenter::buildGpuPage()
 
     const bool hasLact = button_launcher_installed("lact") != 0;
     const bool hasCc = button_launcher_installed("corectrl") != 0;
-    m_gpuLactButton->setVisible(hasLact);
     m_gpuCoreCtrlButton->setVisible(hasCc);
+    m_gpuLactButton->setVisible(hasLact);
     m_gpuNoToolsLabel->setVisible(!hasLact && !hasCc);
 
-    launchLayout->addStretch(1);
-    launchLayout->addWidget(m_gpuLactButton, 1);
-    launchLayout->addWidget(m_gpuCoreCtrlButton, 1);
-    launchLayout->addWidget(m_gpuNoToolsLabel, 0);
-    launchLayout->addStretch(1);
+    auto *ccSlot = new QWidget(launchRow);
+    ccSlot->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    auto *ccSlotLay = new QHBoxLayout(ccSlot);
+    ccSlotLay->setContentsMargins(0, 0, 0, 0);
+    ccSlotLay->setSpacing(0);
+    ccSlotLay->addWidget(m_gpuCoreCtrlButton, 1);
+
+    auto *lactSlot = new QWidget(launchRow);
+    lactSlot->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    auto *lactSlotLay = new QHBoxLayout(lactSlot);
+    lactSlotLay->setContentsMargins(0, 0, 0, 0);
+    lactSlotLay->setSpacing(0);
+    lactSlotLay->addWidget(m_gpuLactButton, 1);
+
+    launchGrid->addItem(
+        new QSpacerItem(0, 0, QSizePolicy::Expanding, QSizePolicy::Minimum),
+        0, 0);
+    launchGrid->addWidget(ccSlot, 0, 1, 1, 1);
+    launchGrid->addWidget(lactSlot, 0, 2, 1, 1);
+    launchGrid->addWidget(m_gpuNoToolsLabel, 1, 0, 1, 3);
     appendLayoutCard(launchRow, QStringLiteral("gpu-launchers"), true);
 
     for (const cardSPEC *card : m_controller->cardsForPage(m_page)) {
@@ -2657,8 +2920,9 @@ void CardPresenter::buildThreadPage()
                 auto *bar = new QFrame(state->group);
                 bar->setObjectName(QStringLiteral("actionBar"));
                 bar->setProperty("hasDivider", true);
-                auto *bl = new QHBoxLayout(bar);
+                auto *bl = new QGridLayout(bar);
                 bl->setContentsMargins(0, 8, 0, 2);
+                bl->setHorizontalSpacing(10);
                 auto *topoBtn = new SweepButton(
                     QStringLiteral("Topology Pin/Bind Map"), bar);
                 topoBtn->setProperty("popupAction", true);
@@ -2672,7 +2936,7 @@ void CardPresenter::buildThreadPage()
                         QStringLiteral("irq-affinity-topology"),
                         QStringLiteral("topology-map"));
                 });
-                bl->addWidget(topoBtn, 1);
+                packCompactActionGrid(bl, {topoBtn}, 3);
                 vb->addWidget(bar);
             }
             appendLayoutCard(state->group,
@@ -2708,9 +2972,12 @@ void CardPresenter::buildDeveloperPage()
         auto *bar = new QFrame(group);
         bar->setObjectName(QStringLiteral("actionBar"));
         bar->setProperty("hasDivider", divided);
-        auto *bl = new QHBoxLayout(bar);
+        auto *bl = new QGridLayout(bar);
         bl->setContentsMargins(0, divided ? 8 : 2, 0, 2);
-        bl->setSpacing(10);
+        bl->setHorizontalSpacing(10);
+        bl->setVerticalSpacing(10);
+        QVector<QWidget *> built;
+        built.reserve(buttons.size());
         for (const auto &entry : buttons) {
             auto *btn = new SweepButton(escapeMnemonic(entry.first), bar);
             btn->setProperty("oneshotAction", true);
@@ -2724,8 +2991,9 @@ void CardPresenter::buildDeveloperPage()
                     [this, cardId, itemId] {
                         emit actionRequested(cardId, itemId);
                     });
-            bl->addWidget(btn, 1);
+            built.push_back(btn);
         }
+        packCompactActionGrid(bl, built, 3);
         vb->addWidget(bar);
     };
 
@@ -2750,9 +3018,10 @@ void CardPresenter::buildDeveloperPage()
     ctrlGroup->setMinimumWidth(0);
     ctrlGroup->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Maximum);
     ctrlGroup->setProperty("cardMode", QStringLiteral("immediate"));
-    auto *ctrlLayout = new QHBoxLayout(ctrlGroup);
+    auto *ctrlLayout = new QGridLayout(ctrlGroup);
     ctrlLayout->setContentsMargins(14, 10, 14, 12);
-    ctrlLayout->setSpacing(10);
+    ctrlLayout->setHorizontalSpacing(10);
+    ctrlLayout->setVerticalSpacing(10);
     m_devForceUnsupportedToggle = new SweepButton(
         QStringLiteral("Expose Unsupported Options"), ctrlGroup);
     m_devForceUnsupportedToggle->setCheckable(true);
@@ -2789,8 +3058,8 @@ void CardPresenter::buildDeveloperPage()
                 if (m_controller->requestCommands(99, {cmd}))
                     (void)m_controller->requestRefresh(CARD_PAGE_DEVELOPER);
             });
-    ctrlLayout->addWidget(m_devForceUnsupportedToggle, 1);
-    ctrlLayout->addWidget(m_devDebugLoggingToggle, 1);
+    packPillGrid(ctrlLayout,
+                 {m_devForceUnsupportedToggle, m_devDebugLoggingToggle}, 3);
     appendLayoutCard(ctrlGroup, QStringLiteral("debug-ui-overrides"), false);
 
     /* 3. CLANG-TIDY STATIC ANALYSIS */
@@ -3112,13 +3381,6 @@ void CardPresenter::buildProfilePage()
     gLay->setContentsMargins(14, 10, 14, 12);
     gLay->setSpacing(8);
 
-    m_gamesSummaryLabel = new QLabel(
-        QStringLiteral("Built-in: 0  •  Custom: 0"),
-        gamesGroup);
-    m_gamesSummaryLabel->setProperty("rowSubtitle", true);
-    m_gamesSummaryLabel->setWordWrap(true);
-    gLay->addWidget(m_gamesSummaryLabel);
-
     m_gameNameEdit = new QLineEdit(gamesGroup);
     m_gameNameEdit->setMinimumWidth(0);
     m_gameNameEdit->setPlaceholderText(
@@ -3168,15 +3430,23 @@ void CardPresenter::buildProfilePage()
     auto *gBar = new QFrame(gamesGroup);
     gBar->setObjectName(QStringLiteral("actionBar"));
     gBar->setProperty("hasDivider", true);
-    auto *gBarLay = new QHBoxLayout(gBar);
+    auto *gBarLay = new QGridLayout(gBar);
     gBarLay->setContentsMargins(0, 8, 0, 2);
+    gBarLay->setHorizontalSpacing(10);
     auto *gListBtn = new SweepButton(QStringLiteral("Games List"), gBar);
     gListBtn->setProperty("popupAction", true);
     gListBtn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     connect(gListBtn, &QPushButton::clicked, this,
             &CardPresenter::showGamesListDialog);
-    gBarLay->addWidget(gListBtn, 1);
+    packCompactActionGrid(gBarLay, {gListBtn}, 3);
     gLay->addWidget(gBar);
+
+    m_gamesSummaryLabel = new QLabel(
+        QStringLiteral("Built-in: 0  •  Custom: 0"),
+        gamesGroup);
+    m_gamesSummaryLabel->setProperty("rowSubtitle", true);
+    m_gamesSummaryLabel->setWordWrap(true);
+    gLay->addWidget(m_gamesSummaryLabel);
     appendLayoutCard(gamesGroup, QStringLiteral("games-profile"), gamesOnly);
 
     if (!gamesOnly) {
@@ -3186,18 +3456,18 @@ void CardPresenter::buildProfilePage()
         mgmtGroup->setMinimumWidth(0);
         mgmtGroup->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Maximum);
         mgmtGroup->setProperty("cardMode", QStringLiteral("immediate"));
-        auto *mLay = new QVBoxLayout(mgmtGroup);
+        auto *mLay = new QGridLayout(mgmtGroup);
         mLay->setContentsMargins(14, 10, 14, 12);
+        mLay->setHorizontalSpacing(10);
         auto *mBtn = new SweepButton(QStringLiteral("Management"), mgmtGroup);
         mBtn->setProperty("popupAction", true);
-        mBtn->setMinimumWidth(180);
-        mBtn->setMaximumWidth(340);
+        mBtn->setMinimumWidth(0);
         mBtn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         connect(mBtn, &QPushButton::clicked, this, [this] {
             emit actionRequested(QStringLiteral("profile-manager"),
                                  QStringLiteral("management"));
         });
-        mLay->addWidget(mBtn, 0, Qt::AlignLeft);
+        packCompactActionGrid(mLay, {mBtn}, 3);
         appendLayoutCard(mgmtGroup, QStringLiteral("profile-snapshot-management"),
                          false);
 
@@ -3505,10 +3775,12 @@ CardPresenter::CardState *CardPresenter::buildCard(
         cardLayout->addWidget(m_scxBanner);
     }
 
-    const int maxPillCols =
-        specId == QStringLiteral("hardware-modes") ? 3 : 2;
+    const int maxPillCols = pillColumnsForCard(specId);
     QVector<ItemState *> pendingPills;
     QVector<ItemState *> pendingActions;
+    ItemState *sysProfBoost = nullptr;
+    ItemState *sysProfSave = nullptr;
+    ItemState *sysProfLoad = nullptr;
     int formCount = 0;
     auto flushPills = [&]() {
         if (pendingPills.isEmpty())
@@ -3529,22 +3801,23 @@ CardPresenter::CardState *CardPresenter::buildCard(
     auto flushActions = [&]() {
         if (pendingActions.isEmpty())
             return;
-        const bool isSysProf = specId == QStringLiteral("system-profile");
         auto *bar = new QFrame(state->group);
         bar->setObjectName(QStringLiteral("actionBar"));
         bar->setProperty("hasDivider",
-                         !isSysProf &&
-                             (!state->pillSections.isEmpty() || formCount > 0));
-        auto *barLayout = new QHBoxLayout(bar);
-        barLayout->setContentsMargins(0, isSysProf ? 10 : 8, 0, 2);
-        barLayout->setSpacing(10);
+                         !state->pillSections.isEmpty() || formCount > 0);
+        auto *barLayout = new QGridLayout(bar);
+        barLayout->setContentsMargins(0, 8, 0, 2);
+        barLayout->setHorizontalSpacing(10);
+        barLayout->setVerticalSpacing(10);
+        QVector<QWidget *> actWidgets;
+        actWidgets.reserve(pendingActions.size());
         for (ItemState *act : pendingActions)
-            barLayout->addWidget(act->widget, isSysProf ? 0 : 1);
-        if (isSysProf)
-            barLayout->addStretch(1);
+            actWidgets.push_back(act->widget);
+        packCompactActionGrid(barLayout, actWidgets, 3);
         cardLayout->addWidget(bar);
         pendingActions.clear();
     };
+    const bool isSysProfCard = specId == QStringLiteral("system-profile");
     const bool isNetworking =
         specId == QStringLiteral("network-settings");
     const bool deferPillsToBottom =
@@ -3569,9 +3842,20 @@ CardPresenter::CardState *CardPresenter::buildCard(
             buildItem(state, item, static_cast<qsizetype>(index));
         if (!itemWidget)
             continue;
+        if (isSysProfCard && itemId == QStringLiteral("boost")) {
+            sysProfBoost = state->items.back();
+            continue;
+        }
+        if (isSysProfCard && itemId == QStringLiteral("save-profile")) {
+            sysProfSave = state->items.back();
+            continue;
+        }
+        if (isSysProfCard && itemId == QStringLiteral("load-profile")) {
+            sysProfLoad = state->items.back();
+            continue;
+        }
         const bool isSysProfAction =
-            specId == QStringLiteral("system-profile") &&
-            item->kind == CARD_ITEM_ACTION;
+            isSysProfCard && item->kind == CARD_ITEM_ACTION;
         if (isOneShotActionItem(card, item) || isSysProfAction) {
             pendingActions.push_back(state->items.back());
         } else if (cards_item_is_pill(card, item)) {
@@ -3584,13 +3868,40 @@ CardPresenter::CardState *CardPresenter::buildCard(
         }
     }
     flushPills();
+    if (isSysProfCard && (sysProfBoost || sysProfSave || sysProfLoad)) {
+        auto *spRow = new QGridLayout();
+        spRow->setContentsMargins(0, 8, 0, 2);
+        spRow->setHorizontalSpacing(10);
+        spRow->setColumnStretch(0, 1);
+        spRow->setColumnStretch(1, 1);
+        spRow->setColumnStretch(2, 1);
+        if (sysProfBoost && sysProfBoost->widget)
+            spRow->addWidget(sysProfBoost->widget, 0, 0, 1, 1);
+        spRow->addItem(
+            new QSpacerItem(0, 0, QSizePolicy::Expanding, QSizePolicy::Minimum),
+            0, 1);
+        if (sysProfSave || sysProfLoad) {
+            auto *subGrid = new QGridLayout();
+            subGrid->setContentsMargins(0, 0, 0, 0);
+            subGrid->setHorizontalSpacing(8);
+            subGrid->setColumnStretch(0, 1);
+            subGrid->setColumnStretch(1, 1);
+            if (sysProfSave && sysProfSave->widget)
+                subGrid->addWidget(sysProfSave->widget, 0, 0, 1, 1);
+            if (sysProfLoad && sysProfLoad->widget)
+                subGrid->addWidget(sysProfLoad->widget, 0, 1, 1, 1);
+            spRow->addLayout(subGrid, 0, 2, 1, 1);
+        }
+        cardLayout->addLayout(spRow);
+    }
     flushActions();
     if (specId == QStringLiteral("load-hysteresis")) {
         auto *bar = new QFrame(state->group);
         bar->setObjectName(QStringLiteral("actionBar"));
         bar->setProperty("hasDivider", true);
-        auto *bl = new QHBoxLayout(bar);
+        auto *bl = new QGridLayout(bar);
         bl->setContentsMargins(0, 8, 0, 2);
+        bl->setHorizontalSpacing(10);
         auto *baseBtn = new SweepButton(QStringLiteral("Baselines"), bar);
         baseBtn->setProperty("popupAction", true);
         baseBtn->setMinimumWidth(0);
@@ -3600,16 +3911,16 @@ CardPresenter::CardState *CardPresenter::buildCard(
             emit actionRequested(QStringLiteral("load-hysteresis"),
                                  QStringLiteral("baselines"));
         });
-        bl->addWidget(baseBtn, 1);
+        packCompactActionGrid(bl, {baseBtn}, 3);
         cardLayout->addWidget(bar);
     }
     if (specId == QStringLiteral("kernel-settings")) {
         m_scxActionBar = new QFrame(state->group);
         m_scxActionBar->setObjectName(QStringLiteral("actionBar"));
         m_scxActionBar->setProperty("hasDivider", true);
-        auto *barLayout = new QHBoxLayout(m_scxActionBar);
+        auto *barLayout = new QGridLayout(m_scxActionBar);
         barLayout->setContentsMargins(0, 8, 0, 2);
-        barLayout->setSpacing(10);
+        barLayout->setHorizontalSpacing(10);
         m_scxLaunchButton =
             new SweepButton(QStringLiteral("⧉ SCX Manager"), m_scxActionBar);
         m_scxLaunchButton->setProperty("popupAction", true);
@@ -3617,7 +3928,7 @@ CardPresenter::CardState *CardPresenter::buildCard(
             if (!m_scxBinPath.isEmpty())
                 QProcess::startDetached(m_scxBinPath, {});
         });
-        barLayout->addWidget(m_scxLaunchButton, 1);
+        packCompactActionGrid(barLayout, {m_scxLaunchButton}, 3);
         m_scxActionBar->setVisible(false);
         cardLayout->addWidget(m_scxActionBar);
     }
@@ -3647,9 +3958,7 @@ QWidget *CardPresenter::buildItem(CardState *state, const cardITEM *item,
         isSysProf && item->kind == CARD_ITEM_ACTION;
     const bool isPill = cards_item_is_pill(state->spec, item) != 0;
     const bool isTelemetry = item->kind == CARD_ITEM_TELEMETRY;
-    const bool isStacked =
-        (item->kind == CARD_ITEM_DROPDOWN && !isSysProf) ||
-        item->kind == CARD_ITEM_SLIDER;
+    const bool isStacked = item->kind == CARD_ITEM_SLIDER;
     const QString subtitleText = itemSubtitle(cardId, itemId);
 
     auto *row = new QWidget(state->group);
@@ -3661,8 +3970,20 @@ QWidget *CardPresenter::buildItem(CardState *state, const cardITEM *item,
     if (isTelemetry || isSysProfAction)
         row->setProperty("compactRow", true);
 
+    const bool showText = item->kind != CARD_ITEM_TOGGLE &&
+                          item->kind != CARD_ITEM_ACTION;
+    const bool useInlineGrid =
+        !isStacked && !isPill && !isSysProfAction && !isTelemetry && showText;
+
     QBoxLayout *layout = nullptr;
-    if (isStacked) {
+    QGridLayout *gridLayout = nullptr;
+    if (useInlineGrid) {
+        gridLayout = new QGridLayout(row);
+        gridLayout->setContentsMargins(0, 6, 0, 8);
+        gridLayout->setHorizontalSpacing(10);
+        gridLayout->setVerticalSpacing(2);
+        gridLayout->setColumnStretch(0, 1);
+    } else if (isStacked) {
         layout = new QVBoxLayout(row);
         layout->setContentsMargins(0, 6, 0, 8);
         layout->setSpacing(6);
@@ -3680,34 +4001,67 @@ QWidget *CardPresenter::buildItem(CardState *state, const cardITEM *item,
         }
     }
 
-    auto *textBox = new QWidget(row);
-    textBox->setMinimumWidth(0);
-    auto *textLayout = new QVBoxLayout(textBox);
-    textLayout->setContentsMargins(0, 0, 0, 0);
-    textLayout->setSpacing(2);
-
     auto *label = new QLabel(
         isTelemetry ? (itemText(item->label) + QLatin1Char(':'))
                     : itemText(item->label),
-        textBox);
+        row);
     label->setProperty(isTelemetry ? "summaryLabel" : "rowTitle", true);
     label->setWordWrap(!isTelemetry);
+    if (!isTelemetry) {
+        QSizePolicy lsp(QSizePolicy::Expanding, QSizePolicy::Minimum);
+        lsp.setHeightForWidth(true);
+        label->setSizePolicy(lsp);
+    }
     if (isTelemetry)
         label->setMinimumWidth(196);
-    textLayout->addWidget(label);
+    const bool hasSub =
+        showText && !subtitleText.isEmpty() && !isPill && !isTelemetry;
+    if (useInlineGrid) {
+        gridLayout->addWidget(label, 0, 0, Qt::AlignVCenter);
+        if (hasSub) {
+            auto *sub = new QLabel(subtitleText, row);
+            sub->setProperty("rowSubtitle", true);
+            sub->setWordWrap(true);
+            QSizePolicy ssp(QSizePolicy::Expanding, QSizePolicy::Minimum);
+            ssp.setHeightForWidth(true);
+            sub->setSizePolicy(ssp);
+            gridLayout->addWidget(sub, 1, 0, 1, 2);
+        }
+    } else if (showText) {
+        auto *textLayout = new QVBoxLayout();
+        textLayout->setContentsMargins(0, 0, 0, 0);
+        textLayout->setSpacing(2);
+        textLayout->addWidget(label);
 
-    if (!subtitleText.isEmpty() && !isPill && !isTelemetry) {
-        auto *sub = new QLabel(subtitleText, textBox);
-        sub->setProperty("rowSubtitle", true);
-        sub->setWordWrap(true);
-        textLayout->addWidget(sub);
+        if (hasSub) {
+            auto *sub = new QLabel(subtitleText, row);
+            sub->setProperty("rowSubtitle", true);
+            sub->setWordWrap(true);
+            QSizePolicy ssp(QSizePolicy::Expanding, QSizePolicy::Minimum);
+            ssp.setHeightForWidth(true);
+            sub->setSizePolicy(ssp);
+            textLayout->addWidget(sub);
+        }
+        if (isStacked)
+            layout->addLayout(textLayout);
+        else if (isTelemetry)
+            layout->addLayout(textLayout, 0);
+        else
+            layout->addLayout(textLayout, 1);
+    } else {
+        label->setVisible(false);
     }
-    if (isStacked)
-        layout->addWidget(textBox);
-    else if (isTelemetry)
-        layout->addWidget(textBox, 0);
-    else
-        layout->addWidget(textBox, 1);
+
+    auto addControl = [&](QWidget *w, int stretch = 0,
+                          Qt::Alignment align = {}) {
+        if (gridLayout) {
+            gridLayout->addWidget(w, 0, 1, 1, 1, align);
+            if (stretch > 0)
+                gridLayout->setColumnStretch(1, stretch);
+        } else if (layout) {
+            layout->addWidget(w, stretch, align);
+        }
+    };
 
     const QString initial = itemText(item->default_value);
     itemState->baseline = initial;
@@ -3736,7 +4090,6 @@ QWidget *CardPresenter::buildItem(CardState *state, const cardITEM *item,
         tsp.setHeightForWidth(true);
         itemState->toggle->setSizePolicy(tsp);
         itemState->toggle->setChecked(boolValue(initial));
-        textBox->setVisible(false);
         layout->addWidget(itemState->toggle, 1);
         connect(itemState->toggle, &QPushButton::toggled, this,
                 [this, itemState](bool checked) {
@@ -3801,7 +4154,7 @@ QWidget *CardPresenter::buildItem(CardState *state, const cardITEM *item,
                         itemState->slider->setValue(value);
                     });
         } else {
-            layout->addWidget(itemState->number, 0, Qt::AlignVCenter);
+            addControl(itemState->number, 0, Qt::AlignVCenter);
         }
         connect(itemState->number, &QSpinBox::valueChanged, this,
                 [this, itemState](int) { changed(itemState); });
@@ -3810,22 +4163,18 @@ QWidget *CardPresenter::buildItem(CardState *state, const cardITEM *item,
         break;
     }
     case CARD_ITEM_DROPDOWN:
-        itemState->dropdown = new QComboBox(row);
-        makeOpaqueComboPopup(itemState->dropdown);
-        if (isSysProf) {
-            itemState->dropdown->setMinimumWidth(120);
-            itemState->dropdown->setSizePolicy(QSizePolicy::Maximum,
-                                               QSizePolicy::Fixed);
-            itemState->dropdown->setSizeAdjustPolicy(
-                QComboBox::AdjustToContents);
+        if (cardId == QStringLiteral("process-policies") &&
+            itemId == QStringLiteral("default-policy")) {
+            itemState->dropdown = new CompactLabelComboBox(row);
         } else {
-            itemState->dropdown->setMinimumWidth(0);
-            itemState->dropdown->setSizePolicy(QSizePolicy::Expanding,
-                                               QSizePolicy::Fixed);
-            itemState->dropdown->setSizeAdjustPolicy(
-                QComboBox::AdjustToMinimumContentsLengthWithIcon);
-            itemState->dropdown->setMinimumContentsLength(6);
+            itemState->dropdown = new QComboBox(row);
         }
+        makeOpaqueComboPopup(itemState->dropdown);
+        itemState->dropdown->setMinimumWidth(140);
+        itemState->dropdown->setMaximumWidth(210);
+        itemState->dropdown->setSizePolicy(QSizePolicy::Maximum,
+                                           QSizePolicy::Fixed);
+        itemState->dropdown->setSizeAdjustPolicy(QComboBox::AdjustToContents);
         if (localThemeItem(state->spec, item) &&
             itemText(item->id) == QStringLiteral("color")) {
             for (qsizetype optionIndex = 0;
@@ -3863,7 +4212,7 @@ QWidget *CardPresenter::buildItem(CardState *state, const cardITEM *item,
                             updateGpuTelemetry();
                         }
                     });
-            layout->addWidget(itemState->dropdown);
+            addControl(itemState->dropdown, 0, Qt::AlignVCenter);
             break;
         } else {
             for (size_t optionIndex = 0; optionIndex < item->option_count;
@@ -3881,10 +4230,7 @@ QWidget *CardPresenter::buildItem(CardState *state, const cardITEM *item,
             itemState->dropdown->setCurrentIndex(selectedIndex);
         connect(itemState->dropdown, &QComboBox::currentIndexChanged, this,
                 [this, itemState](int) { changed(itemState); });
-        if (isSysProf)
-            layout->addWidget(itemState->dropdown, 0, Qt::AlignVCenter);
-        else
-            layout->addWidget(itemState->dropdown);
+        addControl(itemState->dropdown, 0, Qt::AlignVCenter);
         break;
     case CARD_ITEM_INPUT:
         itemState->input = new QLineEdit(initial, row);
@@ -3892,7 +4238,7 @@ QWidget *CardPresenter::buildItem(CardState *state, const cardITEM *item,
         itemState->input->setClearButtonEnabled(true);
         connect(itemState->input, &QLineEdit::editingFinished, this,
                 [this, itemState] { changed(itemState); });
-        layout->addWidget(itemState->input, 1);
+        addControl(itemState->input, 1, Qt::AlignVCenter);
         break;
     case CARD_ITEM_ACTION: {
         itemState->action =
@@ -3965,7 +4311,6 @@ QWidget *CardPresenter::buildItem(CardState *state, const cardITEM *item,
                     }
                 });
         layout->addWidget(itemState->action, 1);
-        textBox->setVisible(false);
         break;
     }
     case CARD_ITEM_TOPOLOGY:
@@ -3981,7 +4326,7 @@ QWidget *CardPresenter::buildItem(CardState *state, const cardITEM *item,
                             itemText(itemState->card->spec->id),
                             itemText(itemState->item->id));
                     });
-            layout->addWidget(itemState->action, 0, Qt::AlignRight);
+            addControl(itemState->action, 0, Qt::AlignRight | Qt::AlignVCenter);
             break;
         }
         [[fallthrough]];
@@ -3992,7 +4337,7 @@ QWidget *CardPresenter::buildItem(CardState *state, const cardITEM *item,
         itemState->text->setMinimumHeight(
             item->kind == CARD_ITEM_TOPOLOGY ? 88 : 112);
         itemState->text->setProperty("monospace", true);
-        layout->addWidget(itemState->text, 1);
+        addControl(itemState->text, 1);
         break;
     case CARD_ITEM_COUNT:
         break;

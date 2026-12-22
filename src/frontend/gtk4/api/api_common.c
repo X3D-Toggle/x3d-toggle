@@ -500,6 +500,8 @@ bool shell_add_navigation(shellSTATE *shell, const char *page_id,
   GtkWidget *label = gtk_label_new(title);
   gtk_label_set_xalign(GTK_LABEL(label), 0.0f);
   gtk_label_set_ellipsize(GTK_LABEL(label), PANGO_ELLIPSIZE_END);
+  if (subnav && strcmp(page_id, "ycruncher") == 0)
+    gtk_widget_set_margin_start(label, 14);
   gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(row), label);
   gtk_list_box_append(shell->sidebar_list, row);
   return true;

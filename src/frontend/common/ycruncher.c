@@ -62,15 +62,17 @@ typedef struct {
 } ycSTRESS_ITEM;
 
 static const ycSTRESS_ITEM k_stress_tests[] = {
-    {"BKT",   "BKT",   "BKT (Basecase + Karatsuba + Toom-Cook)",          YC_TEST_BKT},
-    {"BBP",   "BBP",   "BBP (Bailey-Borwein-Plouffe Digit Extraction)",   YC_TEST_BBP},
-    {"SFTv4", "SFTv4", "SFTv4 (Small In-Cache FFT v4)",                   YC_TEST_SFTV4},
-    {"SNT",   "SNT",   "SNT (Small In-Cache NTT63 / N63)",                YC_TEST_SNT},
-    {"SVT",   "SVT",   "SVT (Small In-Cache VSTv3 / VT3)",                YC_TEST_SVT},
-    {"FFTv4", "FFTv4", "FFTv4 (Large Out-of-Cache FFT v4 / AVX-512)",     YC_TEST_FFTV4},
-    {"N63",   "N63",   "N63 (64-bit Number Theoretic Transform / NTT63)", YC_TEST_N63},
-    {"VT3",   "VT3",   "VT3 (Vector-Scalable Transform v3 / VSTv3)",      YC_TEST_VT3},
+    {"BKT",   "BKT",   "BKT",   YC_TEST_BKT},
+    {"BBP",   "BBP",   "BBP",   YC_TEST_BBP},
+    {"SFTv4", "SFTv4", "SFTv4", YC_TEST_SFTV4},
+    {"SNT",   "SNT",   "SNT",   YC_TEST_SNT},
+    {"SVT",   "SVT",   "SVT",   YC_TEST_SVT},
+    {"FFTv4", "FFTv4", "FFTv4", YC_TEST_FFTV4},
+    {"N63",   "N63",   "N63",   YC_TEST_N63},
+    {"VT3",   "VT3",   "VT3",   YC_TEST_VT3},
 };
+
+static int g_build_verified_override = -1;
 
 struct ycSESSION {
   ycLOG_CALLBACK on_log;
@@ -428,6 +430,8 @@ const char *yc_status_badge_text(const ycTELEMETRY *telemetry) {
   case YC_STATUS_RUNNING:
     return "RUNNING";
   case YC_STATUS_PASS:
+    if (telemetry->status_banner[0])
+      return telemetry->status_banner;
     return "PASS — Checksum Verified";
   case YC_STATUS_FAIL:
     if (telemetry->error_banner[0])
@@ -438,6 +442,102 @@ const char *yc_status_badge_text(const ycTELEMETRY *telemetry) {
   default:
     return "IDLE";
   }
+}
+
+unsigned yc_auto_usable_memory_gib(void) {
+  char buf[4096];
+  if (read_entire_file("/proc/meminfo", buf, sizeof(buf)) <= 0)
+    return 4;
+
+  unsigned long long mem_avail = 0;
+  unsigned long long mem_free = 0;
+  unsigned long long buffers = 0;
+  unsigned long long cached = 0;
+  unsigned long long mem_total = 0;
+
+  char *cursor = buf;
+  while (cursor && *cursor) {
+    char *line = cursor;
+    char *nl = strchr(cursor, '\n');
+    if (nl) {
+      *nl = '\0';
+      cursor = nl + 1;
+    } else {
+      cursor = NULL;
+    }
+    const char *colon = strchr(line, ':');
+    if (!colon)
+      continue;
+    const char *p = colon + 1;
+    while (*p == ' ' || *p == '\t')
+      p++;
+    unsigned long long val = (unsigned long long)strtoull(p, NULL, 10);
+    if (strncmp(line, "MemAvailable:", 13) == 0)
+      mem_avail = val;
+    else if (strncmp(line, "MemFree:", 8) == 0)
+      mem_free = val;
+    else if (strncmp(line, "Buffers:", 8) == 0)
+      buffers = val;
+    else if (strncmp(line, "Cached:", 7) == 0)
+      cached = val;
+    else if (strncmp(line, "MemTotal:", 9) == 0)
+      mem_total = val;
+  }
+
+  unsigned long long base_kib = mem_avail;
+  if (base_kib == 0)
+    base_kib = mem_free + buffers + cached;
+  if (base_kib == 0)
+    base_kib = mem_total;
+  if (base_kib == 0)
+    return 4;
+
+  /* Match y-cruncher's ~90% usable memory budget on Linux (leaving OS headroom) */
+  unsigned long long usable_kib = (base_kib * 9ULL) / 10ULL;
+  unsigned long long gib = (usable_kib + 524288ULL) / 1048576ULL;
+  if (gib < 1ULL)
+    gib = 1ULL;
+  if (gib > 2097152ULL)
+    gib = 2097152ULL;
+  return (unsigned)gib;
+}
+
+bool yc_build_verified(void) {
+  if (g_build_verified_override >= 0)
+    return g_build_verified_override != 0;
+  return YCRUNCHER_BUILD_VERIFIED != 0;
+}
+
+void yc_set_build_verified_override(int state) {
+  if (state < 0)
+    g_build_verified_override = -1;
+  else
+    g_build_verified_override = state ? 1 : 0;
+}
+
+const char *yc_license_disclaimer(void) {
+  return "y-cruncher is developed and copyrighted by Alexander J. Yee "
+         "(http://www.numberworld.org/y-cruncher/) and is used under its "
+         "applicable licensing terms. x3d-toggle does not bundle, modify, or "
+         "redistribute the y-cruncher binary; users supply and install their "
+         "own licensed copy externally (Supported Version: "
+         YC_SUPPORTED_VERSION "). By invoking y-cruncher through x3d-toggle, "
+         "you assume all responsibility for compliance with y-cruncher's "
+         "license terms and indemnify X3D-Toggle and its authors/contributors "
+         "from any liability, damages, hardware instability, or third-party "
+         "claims arising from its execution or stress testing.";
+}
+
+bool yc_state_is_enabled(void) {
+  ycSTATE st;
+  return yc_state_load(&st) && st.enabled;
+}
+
+bool yc_state_set_enabled(bool enabled) {
+  ycSTATE st;
+  (void)yc_state_load(&st);
+  st.enabled = enabled;
+  return yc_state_save(&st);
 }
 
 unsigned yc_logical_cpu_count(void) {
@@ -612,6 +712,9 @@ static bool load_state_file(const char *path, ycSTATE *out) {
     } else if (strcmp(key, "ycruncher_available") == 0) {
       parsed.available = parse_bool_val(val);
       saw_key = true;
+    } else if (strcmp(key, "ycruncher_enabled") == 0) {
+      parsed.enabled = parse_bool_val(val);
+      saw_key = true;
     } else if (strcmp(key, "ycruncher_version") == 0) {
       copy_str(parsed.version, sizeof(parsed.version), val);
     } else if (strcmp(key, "ycruncher_isa") == 0) {
@@ -693,13 +796,14 @@ bool yc_state_save(const ycSTATE *state) {
       "# Persisted y-cruncher discovery and override state\n"
       "ycruncher_binary_path=%s\n"
       "ycruncher_available=%s\n"
+      "ycruncher_enabled=%s\n"
       "ycruncher_version=%s\n"
       "ycruncher_isa=%s\n"
       "ycruncher_override=%s\n"
       "ycruncher_status=%s\n",
-      state->binary_path, state->available ? "true" : "false", state->version,
-      state->isa_target, state->manual_override ? "true" : "false",
-      state->status_message);
+      state->binary_path, state->available ? "true" : "false",
+      state->enabled ? "true" : "false", state->version, state->isa_target,
+      state->manual_override ? "true" : "false", state->status_message);
   bool ok = (n > 0 && (size_t)n < sizeof(payload) &&
              write_all(fd, payload, (size_t)n));
   close(fd);
@@ -1844,6 +1948,47 @@ static void detect_active_kernel(ycTELEMETRY *t, const char *line) {
   }
 }
 
+static void collapse_spaces(const char *src, char *dst, size_t dst_size) {
+  if (!dst || dst_size == 0)
+    return;
+  if (!src) {
+    dst[0] = '\0';
+    return;
+  }
+  while (*src && isspace((unsigned char)*src))
+    src++;
+  size_t out = 0;
+  bool in_space = false;
+  for (; *src && out + 1 < dst_size; src++) {
+    if (isspace((unsigned char)*src)) {
+      if (!in_space && out > 0) {
+        dst[out++] = ' ';
+        in_space = true;
+      }
+    } else {
+      dst[out++] = *src;
+      in_space = false;
+    }
+  }
+  while (out > 0 && dst[out - 1] == ' ')
+    out--;
+  dst[out] = '\0';
+}
+
+static void format_gib_sum(double gib, unsigned cores, char *dst,
+                           size_t dst_size) {
+  if (gib < 0.0)
+    gib = 0.0;
+  unsigned long long scaled = (unsigned long long)(gib * 100.0 + 0.5);
+  if (cores > 0) {
+    printf_sn(dst, dst_size, "%llu.%02llu GiB (%u cores)", scaled / 100ULL,
+              scaled % 100ULL, cores);
+  } else {
+    printf_sn(dst, dst_size, "%llu.%02llu GiB", scaled / 100ULL,
+              scaled % 100ULL);
+  }
+}
+
 void yc_telemetry_parse_line(ycTELEMETRY *t, const char *raw_line) {
   if (!t || !raw_line)
     return;
@@ -1854,7 +1999,44 @@ void yc_telemetry_parse_line(ycTELEMETRY *t, const char *raw_line) {
   if (!s || !s[0])
     return;
 
+  if (t->pending_topo_section != 0) {
+    int sec = t->pending_topo_section;
+    t->pending_topo_section = 0;
+    if (isdigit((unsigned char)s[0]) && strchr(s, ':') == NULL) {
+      if (sec == 1) {
+        copy_str(t->topo_logical, sizeof(t->topo_logical), s);
+        if (!t->topology_summary[0]) {
+          printf_sn(t->topology_summary, sizeof(t->topology_summary),
+                    "Logical %s", t->topo_logical);
+        }
+        return;
+      } else if (sec == 2) {
+        copy_str(t->topo_physical, sizeof(t->topo_physical), s);
+        if (t->topo_logical[0]) {
+          printf_sn(t->topology_summary, sizeof(t->topology_summary),
+                    "Logical %s / Physical %s", t->topo_logical,
+                    t->topo_physical);
+        } else {
+          printf_sn(t->topology_summary, sizeof(t->topology_summary),
+                    "Physical %s", t->topo_physical);
+        }
+        return;
+      } else if (sec == 3 && t->numa_summary[0]) {
+        char combined[128];
+        printf_sn(combined, sizeof(combined), "%s %s", t->numa_summary, s);
+        copy_str(t->numa_summary, sizeof(t->numa_summary), combined);
+        return;
+      }
+    }
+  }
+
   detect_active_kernel(t, s);
+
+  if (strstr(s, "Component Stress Tester") != NULL) {
+    t->active_mode = YC_MODE_STRESS;
+    t->stage = YC_STAGE_STRESS;
+    copy_str(t->stage_label, sizeof(t->stage_label), "Component Stress");
+  }
 
   if (strstr(s, "Auto-Selecting:") != NULL) {
     t->stage = YC_STAGE_DISPATCH;
@@ -1906,12 +2088,142 @@ void yc_telemetry_parse_line(ycTELEMETRY *t, const char *raw_line) {
     }
   }
 
+  /* Stress Mode: Iteration & Total Elapsed Time */
+  if (strncmp(s, "Iteration:", 10) == 0) {
+    t->active_mode = YC_MODE_STRESS;
+    t->stage = YC_STAGE_STRESS;
+    copy_str(t->stage_label, sizeof(t->stage_label), "Component Stress");
+    const char *p = s + 10;
+    while (*p == ' ' || *p == '\t')
+      p++;
+    if (isdigit((unsigned char)*p)) {
+      unsigned iter_n = (unsigned)strtoull(p, NULL, 10);
+      t->stress_has_iteration = true;
+      t->stress_last_iter_num = iter_n;
+      if (iter_n + 1U > t->stress_iterations)
+        t->stress_iterations = iter_n + 1U;
+    }
+    const char *et = strstr(s, "Total Elapsed Time:");
+    if (et) {
+      collapse_spaces(et + strlen("Total Elapsed Time:"), t->stress_elapsed,
+                      sizeof(t->stress_elapsed));
+      copy_str(t->wall_time, sizeof(t->wall_time), t->stress_elapsed);
+    }
+  } else if (strstr(s, "Total Elapsed Time:") != NULL) {
+    const char *et = strstr(s, "Total Elapsed Time:");
+    collapse_spaces(et + strlen("Total Elapsed Time:"), t->stress_elapsed,
+                    sizeof(t->stress_elapsed));
+    if (!t->wall_time[0])
+      copy_str(t->wall_time, sizeof(t->wall_time), t->stress_elapsed);
+  }
+
+  /* Stress Mode: Running <TEST>: Passed|Failed   Test Speed: ... */
+  if (strncmp(s, "Running ", 8) == 0) {
+    const char *colon = strchr(s + 8, ':');
+    if (colon && colon > s + 8) {
+      char test_name[32];
+      size_t nlen = (size_t)(colon - (s + 8));
+      if (nlen >= sizeof(test_name))
+        nlen = sizeof(test_name) - 1;
+      memcpy(test_name, s + 8, nlen);
+      test_name[nlen] = '\0';
+      char *trimmed_name = trim_inplace(test_name);
+      const char *after = colon + 1;
+      bool is_pass = str_find_ci(after, "Passed") != NULL;
+      bool is_fail = str_find_ci(after, "Failed") != NULL;
+      if (is_pass || is_fail) {
+        t->active_mode = YC_MODE_STRESS;
+        t->stage = YC_STAGE_STRESS;
+        copy_str(t->stage_label, sizeof(t->stage_label), "Component Stress");
+        copy_str(t->active_kernel, sizeof(t->active_kernel), trimmed_name);
+        copy_str(t->stress_last_test, sizeof(t->stress_last_test), trimmed_name);
+        if (is_fail) {
+          t->stress_failed_count++;
+          copy_str(t->stress_last_result, sizeof(t->stress_last_result),
+                   "Failed");
+          t->status = YC_STATUS_FAIL;
+          t->stage = YC_STAGE_ERROR;
+          copy_str(t->failing_kernel, sizeof(t->failing_kernel), trimmed_name);
+          printf_sn(t->stress_test_summary, sizeof(t->stress_test_summary),
+                    "Running %s: Failed", trimmed_name);
+          printf_sn(t->error_banner, sizeof(t->error_banner),
+                    "FAIL — Running %s: Failed", trimmed_name);
+        } else {
+          t->stress_passed_count++;
+          copy_str(t->stress_last_result, sizeof(t->stress_last_result),
+                   "Passed");
+          printf_sn(t->stress_test_summary, sizeof(t->stress_test_summary),
+                    "Running %s: Passed", trimmed_name);
+          if (t->status != YC_STATUS_FAIL) {
+            printf_sn(t->status_banner, sizeof(t->status_banner),
+                      "PASS — Running %s: Passed", trimmed_name);
+          }
+        }
+        unsigned total_runs = t->stress_passed_count + t->stress_failed_count;
+        if (total_runs > t->stress_iterations)
+          t->stress_iterations = total_runs;
+      }
+    }
+  }
+
+  /* Stress Mode: Test Speed */
+  if (strstr(s, "Test Speed:") != NULL) {
+    const char *sp = strstr(s, "Test Speed:") + strlen("Test Speed:");
+    collapse_spaces(sp, t->stress_speed, sizeof(t->stress_speed));
+  }
+
+  /* Stress Mode: Per-core memory allocation lines ("Core   0:  1.47 GiB  node 0 (100%)") */
+  if (strncmp(s, "Core ", 5) == 0 && strchr(s, ':') != NULL &&
+      (strstr(s, "GiB") != NULL || strstr(s, "MiB") != NULL)) {
+    const char *colon = strchr(s, ':');
+    double val = parse_relaxed_double(colon + 1);
+    if (val > 0.0) {
+      if (strstr(colon + 1, "MiB") != NULL)
+        val /= 1024.0;
+      t->stress_core_gib_sum += val;
+      t->stress_core_count++;
+      format_gib_sum(t->stress_core_gib_sum, t->stress_core_count,
+                     t->stress_ram_alloc, sizeof(t->stress_ram_alloc));
+      copy_str(t->memory_footprint, sizeof(t->memory_footprint),
+               t->stress_ram_alloc);
+      copy_str(t->peak_memory, sizeof(t->peak_memory), t->stress_ram_alloc);
+    }
+  }
+
+  /* Stress Mode header memory total ("2   Memory:             48.5 GiB  ( 1.52 GiB per thread )") */
+  if (strstr(s, "Memory:") != NULL &&
+      strstr(s, "Working Memory") == NULL &&
+      strstr(s, "Usable Memory") == NULL &&
+      strstr(s, "Peak Memory") == NULL &&
+      strstr(s, "Total Memory") == NULL &&
+      (strstr(s, "GiB") != NULL || strstr(s, "MiB") != NULL ||
+       strstr(s, "GB") != NULL || strstr(s, "MB") != NULL)) {
+    const char *mp = strstr(s, "Memory:") + strlen("Memory:");
+    collapse_spaces(mp, t->stress_reported_mem, sizeof(t->stress_reported_mem));
+    if (!t->stress_ram_alloc[0])
+      copy_str(t->stress_ram_alloc, sizeof(t->stress_ram_alloc),
+               t->stress_reported_mem);
+    if (!t->memory_footprint[0])
+      copy_str(t->memory_footprint, sizeof(t->memory_footprint),
+               t->stress_reported_mem);
+    if (!t->peak_memory[0])
+      copy_str(t->peak_memory, sizeof(t->peak_memory), t->stress_reported_mem);
+  }
+
   if (strstr(s, "Working Memory...") != NULL) {
     const char *p = strstr(s, "Working Memory...") + strlen("Working Memory...");
     while (*p == ' ' || *p == '\t')
       p++;
     copy_str(t->memory_footprint, sizeof(t->memory_footprint), p);
     copy_str(t->peak_memory, sizeof(t->peak_memory), p);
+  } else if (strncmp(s, "Peak Memory:", 12) == 0 ||
+             strncmp(s, "Total Memory Used:", 18) == 0) {
+    extract_after_colon(s, t->peak_memory, sizeof(t->peak_memory));
+    if (!t->memory_footprint[0])
+      copy_str(t->memory_footprint, sizeof(t->memory_footprint), t->peak_memory);
+  } else if (strncmp(s, "Usable Memory:", 14) == 0) {
+    if (!t->memory_footprint[0])
+      extract_after_colon(s, t->memory_footprint, sizeof(t->memory_footprint));
   } else if (strstr(s, "Swap Space...") != NULL ||
              strstr(s, "Far Memory...") != NULL) {
     const char *p = strstr(s, "...");
@@ -1934,6 +2246,12 @@ void yc_telemetry_parse_line(ycTELEMETRY *t, const char *raw_line) {
   } else if (strncmp(s, "Multi-core Efficiency:", 22) == 0) {
     extract_after_colon(s, t->multicore_efficiency,
                         sizeof(t->multicore_efficiency));
+  } else if (strncmp(s, "Read Speed:", 11) == 0 ||
+             strncmp(s, "Sequential Read:", 16) == 0) {
+    extract_after_colon(s, t->io_read_speed, sizeof(t->io_read_speed));
+  } else if (strncmp(s, "Write Speed:", 12) == 0 ||
+             strncmp(s, "Sequential Write:", 17) == 0) {
+    extract_after_colon(s, t->io_write_speed, sizeof(t->io_write_speed));
   } else if (strncmp(s, "Validation File:", 16) == 0) {
     if (!t->validation_checksum[0])
       extract_after_colon(s, t->validation_checksum,
@@ -1942,8 +2260,15 @@ void yc_telemetry_parse_line(ycTELEMETRY *t, const char *raw_line) {
     extract_after_colon(s, t->cpu_model, sizeof(t->cpu_model));
   } else if (strncmp(s, "Topology:", 9) == 0) {
     extract_after_colon(s, t->topology_summary, sizeof(t->topology_summary));
+  } else if (strcmp(s, "Logical Cores:") == 0) {
+    t->pending_topo_section = 1;
+  } else if (strcmp(s, "Physical Cores:") == 0) {
+    t->pending_topo_section = 2;
   } else if (strncmp(s, "NUMA Node", 9) == 0) {
     copy_str(t->numa_summary, sizeof(t->numa_summary), s);
+    size_t nlen = strlen(s);
+    if (nlen > 0 && s[nlen - 1] == ':')
+      t->pending_topo_section = 3;
   } else if (strncmp(s, "Tuning Profile:", 15) == 0 && !t->isa_dispatched[0]) {
     extract_after_colon(s, t->isa_dispatched, sizeof(t->isa_dispatched));
   }
@@ -2551,6 +2876,7 @@ bool yc_session_start(ycSESSION *session, const ycSTATE *state,
     return false;
 
   yc_telemetry_reset(&session->telemetry);
+  session->telemetry.active_mode = cfg->mode;
   session->cfg = *cfg;
   session->abort_requested = false;
   session->fallback_attempted = false;
@@ -2873,6 +3199,45 @@ bool yc_session_handle_io(ycSESSION *session) {
       copy_str(session->telemetry.stage_label,
                sizeof(session->telemetry.stage_label), "Completed");
       session->telemetry.progress = 1.0;
+
+      if (session->telemetry.active_mode == YC_MODE_STRESS ||
+          session->telemetry.stress_passed_count > 0) {
+        if (!session->telemetry.stress_elapsed[0] &&
+            session->telemetry.elapsed_sec > 0.0) {
+          unsigned long long cs =
+              (unsigned long long)(session->telemetry.elapsed_sec * 100.0 + 0.5);
+          printf_sn(session->telemetry.stress_elapsed,
+                    sizeof(session->telemetry.stress_elapsed),
+                    "%llu.%02llu seconds", cs / 100ULL, cs % 100ULL);
+        }
+        if (session->telemetry.stress_test_summary[0]) {
+          if (session->telemetry.stress_iterations > 1) {
+            printf_sn(session->telemetry.status_banner,
+                      sizeof(session->telemetry.status_banner),
+                      "PASS — %s (%u iterations)",
+                      session->telemetry.stress_test_summary,
+                      session->telemetry.stress_iterations);
+          } else {
+            printf_sn(session->telemetry.status_banner,
+                      sizeof(session->telemetry.status_banner), "PASS — %s",
+                      session->telemetry.stress_test_summary);
+          }
+        } else {
+          copy_str(session->telemetry.status_banner,
+                   sizeof(session->telemetry.status_banner),
+                   "PASS — Stress Run Completed");
+        }
+      } else if (session->cfg.mode == YC_MODE_SYSINFO_IO) {
+        copy_str(session->telemetry.status_banner,
+                 sizeof(session->telemetry.status_banner),
+                 session->cfg.sysinfo_action == YC_SYSINFO_IOBENCH
+                     ? "PASS — Disk I/O Benchmark Complete"
+                     : "PASS — Hardware & ISA Query Complete");
+      } else if (session->cfg.mode == YC_MODE_BBP) {
+        copy_str(session->telemetry.status_banner,
+                 sizeof(session->telemetry.status_banner),
+                 "PASS — BBP Digit Extraction Complete");
+      }
     }
 
     emit_telemetry(session, true);

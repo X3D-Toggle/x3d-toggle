@@ -289,3 +289,7 @@ sudo make purge
 **Copyright ©️ 2026 Pyrotiger - distributed under the GPLv3 License**
 
 * See [LICENSE](LICENSE) for more information.
+
+### Third-Party Integration Notice (`y-cruncher`)
+
+`y-cruncher` is developed and copyrighted by Alexander J. Yee (http://www.numberworld.org/y-cruncher/) and is used under its applicable licensing terms. `x3d-toggle` does not bundle, modify, or redistribute the `y-cruncher` binary; users supply and install their own licensed copy externally (Supported Version: `v0.8.7`). By invoking `y-cruncher` through `x3d-toggle`, you assume all responsibility for compliance with `y-cruncher`'s license terms and indemnify X3D-Toggle and its authors/contributors from any liability, damages, hardware instability, or third-party claims arising from its execution or stress testing.
