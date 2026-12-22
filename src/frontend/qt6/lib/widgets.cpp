@@ -2388,21 +2388,28 @@ void CardPresenter::buildCards()
             gatesBox->setProperty("titleless", true);
             gatesBox->setSizePolicy(QSizePolicy::Expanding,
                                     QSizePolicy::Maximum);
-            auto *gatesLay = new QVBoxLayout(gatesBox);
-            gatesLay->setContentsMargins(0, 2, 0, 2);
-            gatesLay->setSpacing(10);
+            auto *gatesGrid = new QGridLayout(gatesBox);
+            gatesGrid->setContentsMargins(0, 2, 0, 2);
+            gatesGrid->setHorizontalSpacing(10);
+            gatesGrid->setVerticalSpacing(0);
+            gatesGrid->setColumnStretch(0, 1);
+            gatesGrid->setColumnStretch(1, 1);
+            gatesGrid->setColumnStretch(2, 1);
 
-            auto *advYcRow = new QHBoxLayout();
-            advYcRow->setContentsMargins(0, 0, 0, 0);
-            advYcRow->setSpacing(10);
+            auto makeGatePolicy = []() {
+                QSizePolicy sp(QSizePolicy::Ignored, QSizePolicy::Minimum);
+                sp.setHeightForWidth(true);
+                return sp;
+            };
+
             m_serviceAdvToggle =
                 new SweepButton(QStringLiteral("Advanced Options"), gatesBox);
             m_serviceAdvToggle->setObjectName(
                 QStringLiteral("extrasAdvancedToggle"));
             m_serviceAdvToggle->setCheckable(true);
             m_serviceAdvToggle->setProperty("toggleButton", true);
-            m_serviceAdvToggle->setSizePolicy(QSizePolicy::Maximum,
-                                              QSizePolicy::Fixed);
+            m_serviceAdvToggle->setMinimumWidth(0);
+            m_serviceAdvToggle->setSizePolicy(makeGatePolicy());
             connect(m_serviceAdvToggle, &QPushButton::toggled, this,
                     [this](bool enabled) {
                         const QString cmd =
@@ -2414,14 +2421,37 @@ void CardPresenter::buildCards()
                                 CARD_PAGE_EXTRAS);
                     });
 
+            m_devModeToggle =
+                new SweepButton(QStringLiteral("Developer Options"), gatesBox);
+            m_devModeToggle->setObjectName(
+                QStringLiteral("extrasDeveloperToggle"));
+            m_devModeToggle->setCheckable(true);
+            m_devModeToggle->setProperty("toggleButton", true);
+            m_devModeToggle->setMinimumWidth(0);
+            m_devModeToggle->setSizePolicy(makeGatePolicy());
+            connect(m_devModeToggle, &QPushButton::toggled, this,
+                    [this](bool enabled) {
+                        const QString cmd =
+                            QStringLiteral("SET_CONFIG DEV_ENABLE %1")
+                                .arg(enabled ? 1 : 0);
+                        if (m_controller->requestCommands(97, {cmd}))
+                            (void)m_controller->requestRefresh(
+                                CARD_PAGE_EXTRAS);
+                    });
+
+            auto *ycSlot = new QWidget(gatesBox);
+            ycSlot->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
+            auto *ycSlotLay = new QHBoxLayout(ycSlot);
+            ycSlotLay->setContentsMargins(0, 0, 0, 0);
+            ycSlotLay->setSpacing(0);
             m_ycEnableToggle =
-                new SweepButton(QStringLiteral("Y-Cruncher"), gatesBox);
+                new SweepButton(QStringLiteral("Y-Cruncher"), ycSlot);
             m_ycEnableToggle->setObjectName(
                 QStringLiteral("extrasYcruncherToggle"));
             m_ycEnableToggle->setCheckable(true);
             m_ycEnableToggle->setProperty("toggleButton", true);
-            m_ycEnableToggle->setSizePolicy(QSizePolicy::Maximum,
-                                            QSizePolicy::Fixed);
+            m_ycEnableToggle->setMinimumWidth(0);
+            m_ycEnableToggle->setSizePolicy(makeGatePolicy());
             m_ycEnableToggle->setChecked(yc_state_is_enabled());
             const bool initShowYc =
                 yc_build_verified() &&
@@ -2433,35 +2463,11 @@ void CardPresenter::buildCards()
                         (void)yc_state_set_enabled(enabled);
                         emit ycruncherStateChanged();
                     });
+            ycSlotLay->addWidget(m_ycEnableToggle, 1);
 
-            advYcRow->addWidget(m_serviceAdvToggle, 0);
-            advYcRow->addWidget(m_ycEnableToggle, 0);
-            advYcRow->addStretch(1);
-            gatesLay->addLayout(advYcRow);
-
-            auto *devRow = new QHBoxLayout();
-            devRow->setContentsMargins(0, 0, 0, 0);
-            devRow->setSpacing(10);
-            m_devModeToggle =
-                new SweepButton(QStringLiteral("Developer Options"), gatesBox);
-            m_devModeToggle->setObjectName(
-                QStringLiteral("extrasDeveloperToggle"));
-            m_devModeToggle->setCheckable(true);
-            m_devModeToggle->setProperty("toggleButton", true);
-            m_devModeToggle->setSizePolicy(QSizePolicy::Maximum,
-                                           QSizePolicy::Fixed);
-            connect(m_devModeToggle, &QPushButton::toggled, this,
-                    [this](bool enabled) {
-                        const QString cmd =
-                            QStringLiteral("SET_CONFIG DEV_ENABLE %1")
-                                .arg(enabled ? 1 : 0);
-                        if (m_controller->requestCommands(97, {cmd}))
-                            (void)m_controller->requestRefresh(
-                                CARD_PAGE_EXTRAS);
-                    });
-            devRow->addWidget(m_devModeToggle, 0);
-            devRow->addStretch(1);
-            gatesLay->addLayout(devRow);
+            gatesGrid->addWidget(m_serviceAdvToggle, 0, 0, 1, 1);
+            gatesGrid->addWidget(m_devModeToggle, 0, 1, 1, 1);
+            gatesGrid->addWidget(ycSlot, 0, 2, 1, 1);
 
             appendLayoutCard(gatesBox, QStringLiteral("developer-options"),
                              false);

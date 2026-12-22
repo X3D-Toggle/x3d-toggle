@@ -520,25 +520,30 @@ static gtkWIDGET *build(const pgCTX *ctx) {
   gtkWIDGET *gates = card_current_new(NULL, false);
   gtkWIDGET *gbody = card_current_body(gates);
 
-  gtkWIDGET *adv_yc_row = control_box_new(false, 10);
-  widget_set_align(adv_yc_row, CONTROL_ALIGN_START, CONTROL_ALIGN_CENTER);
-  g_ext.tb_adv_options = control_toggle_new("Advanced Options");
-  widget_set_expand(g_ext.tb_adv_options, false, false);
-  widget_connect_changed(g_ext.tb_adv_options, on_adv_options_changed, NULL);
-  g_ext.tb_yc_enable = control_toggle_new("Y-Cruncher");
-  widget_set_expand(g_ext.tb_yc_enable, false, false);
-  widget_connect_changed(g_ext.tb_yc_enable, on_yc_enable_changed, NULL);
-  widget_append(adv_yc_row, g_ext.tb_adv_options);
-  widget_append(adv_yc_row, g_ext.tb_yc_enable);
-  widget_append(gbody, adv_yc_row);
+  gtkWIDGET *gates_grid = control_grid_new();
+  control_grid_set_homogeneous(gates_grid, true, false);
+  control_grid_set_spacing(gates_grid, 10, 0);
+  widget_set_expand(gates_grid, true, false);
 
-  gtkWIDGET *dev_row = control_box_new(false, 10);
-  widget_set_align(dev_row, CONTROL_ALIGN_START, CONTROL_ALIGN_CENTER);
+  g_ext.tb_adv_options = control_toggle_new("Advanced Options");
+  widget_set_expand(g_ext.tb_adv_options, true, false);
+  widget_connect_changed(g_ext.tb_adv_options, on_adv_options_changed, NULL);
+
   g_ext.tb_dev_mode = control_toggle_new("Developer Options");
-  widget_set_expand(g_ext.tb_dev_mode, false, false);
+  widget_set_expand(g_ext.tb_dev_mode, true, false);
   widget_connect_changed(g_ext.tb_dev_mode, on_dev_mode_changed, NULL);
-  widget_append(dev_row, g_ext.tb_dev_mode);
-  widget_append(gbody, dev_row);
+
+  gtkWIDGET *yc_slot = control_box_new(false, 0);
+  widget_set_expand(yc_slot, true, false);
+  g_ext.tb_yc_enable = control_toggle_new("Y-Cruncher");
+  widget_set_expand(g_ext.tb_yc_enable, true, false);
+  widget_connect_changed(g_ext.tb_yc_enable, on_yc_enable_changed, NULL);
+  widget_append(yc_slot, g_ext.tb_yc_enable);
+
+  control_grid_attach(gates_grid, g_ext.tb_adv_options, 0, 0, 1, 1);
+  control_grid_attach(gates_grid, g_ext.tb_dev_mode, 1, 0, 1, 1);
+  control_grid_attach(gates_grid, yc_slot, 2, 0, 1, 1);
+  widget_append(gbody, gates_grid);
 
   control_card_grid_append_named(card_grid, gates, "developer-options");
 
