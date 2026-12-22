@@ -1,3 +1,4 @@
+# Compiler & build artifacts
 *.o
 *.so
 *.a
@@ -5,27 +6,51 @@
 !config/cards.d/
 *.gch
 *.out
+*.bpf.o
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+CTestTestfile.cmake
+Testing/
+*_autogen/
 
+# Build, runtime & local-only directories
 bin/
 build/
+pkg/
 preview/
 recycled/
+/etc/x3d-toggle.d/
 /tests/
 docs/DataCube/
 
-/vmlinux.h
+# Generated headers, skeletons, resources & binaries
+vmlinux.h
+bpf.skel.h
+gtk-resources.c
 x3d-toggle-xui.h
 x3d-toggle-xui.c
 topology.c
 topology.h
 config.h
-x3d-toggle-runtime
-x3d-toggle-run
-x3d-toggle
-x3d-toggle-gui
+/x3d-toggle-runtime
+/x3d-toggle-run
+/x3d-toggle
+/x3d-toggle-gui
+/x3d-toggle-gtk4
+/x3d-toggle-qt6
+/x3d-toggle-kdialog
+/x3d-toggle-zenity
+/x3d-toggle-web
+/x3d-sni
+/x3d
+/x3d-run
 
+# Logs, dumps & personal dev tools
 *.log
 vgcore.*
+/core
+core.[0-9]*
 extras/dev/logging/audits/*
 !extras/dev/logging/audits/.gitkeep
 extras/dev/logging/coredumps/*
@@ -35,24 +60,34 @@ extras/dev/logging/logs/*
 # Personal lint runner; not shipped to host installs
 extras/dev/dev-toolsets/linter.sh
 
+# Packaging & AUR staging artifacts
 *.pkg.tar.zst
 *.pkg.tar.xz
 /.PKGINFO
+.aur-stage/
 packaging/.SRCINFO
 packaging/src/
 packaging/pkg/
 packaging/tarballs/
 packaging/*.tar.*
 
+# Scratchpads, agent metadata & IDE/editor files
 SCRATCHPAD.md
-
 compile_commands.json
+compile_flags.txt
 skills.json
 .cache/
+.clangd/
 .kdev4/
 .vscode/
 *.code-workspace
 *.kdev4
+*.swp
+*.swo
+*.kate-swp
+*.tmp.*
+*.bak
+*.orig
 *~
 .directory
-*.kate-swp
+.DS_Store
